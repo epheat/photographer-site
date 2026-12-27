@@ -9,7 +9,7 @@
       </div>
       <div class="stat" title="Towers on the map, out of how many your level allows">
         <span>Towers</span>
-        <strong :class="{ full: towerCount >= level.towerLimit }">{{ towerCount }}/{{ level.towerLimit }}</strong>
+        <strong :class="{ full: towerCount >= towerLimit }">{{ towerCount }}/{{ towerLimit }}</strong>
       </div>
       <WaveInfo :waveState="gameState.waveState"/>
       <div class="castle-hp" title="Castle health">
@@ -21,10 +21,17 @@
       <slot />
       <BossBars :bosses="gameState.waveState.bosses" />
       <SynergyDrawer :gameState="gameState" />
+      <WavePreview
+          v-if="buyPhase && !gameOver"
+          :class="{ 'let-through': gameState.playerState.selectedCard != undefined }"
+          :enemies="gameState.waveState.nextWave"
+      />
+      <SpellButton v-if="hasSpell && inBattle" :playerState="gameState.playerState" />
       <Transition name="slide">
         <Shop v-if="showShop && !gameOver" class="shop" :gameState="gameState" @closeShop="showShop = false" />
       </Transition>
       <Announcement :gameState="gameState" />
+      <RelicPicker v-if="gameState.playerState.relicOffer" :relics="gameState.playerState.relicOffer" />
       <div class="game-over" v-if="gameOver">
         <h2>Your castle has fallen</h2>
         <p>You made it to wave {{ gameState.waveState.waveNumber }}.</p>
@@ -32,11 +39,14 @@
       </div>
     </div>
     <div class="bottom">
-      <Bench
-        :towers="gameState.playerState.bench"
-        :selectedCard="gameState.playerState.selectedCard"
-        @toggleSelected="toggleSelected"
-      />
+      <div>
+        <RelicBar :relics="gameState.playerState.relics" />
+        <Bench
+          :towers="gameState.playerState.bench"
+          :selectedCard="gameState.playerState.selectedCard"
+          @toggleSelected="toggleSelected"
+        />
+      </div>
       <SelectedTower :gameState="gameState" />
     </div>
   </div>
@@ -51,13 +61,19 @@ import SynergyDrawer from "@/components/battletd/SynergyDrawer.vue";
 import Announcement from "@/components/battletd/Announcement.vue";
 import BossBars from "@/components/battletd/BossBars.vue";
 import Bench from "@/components/battletd/Bench.vue";
+import RelicBar from "@/components/battletd/RelicBar.vue";
+import RelicPicker from "@/components/battletd/RelicPicker.vue";
+import SpellButton from "@/components/battletd/SpellButton.vue";
+import WavePreview from "@/components/battletd/WavePreview.vue";
 import WaveInfo from "@/components/battletd/WaveInfo.vue";
 import { BattleTDGameState, PlayerState, WavePhase } from "@/phaser/battletd/model/GameState";
-import { PlayerProgress, playerProgress } from "@/phaser/battletd/model/PlayerLevel";
+import { towerLimit } from "@/phaser/battletd/model/Relics";
+import { synergyProgress } from "@/phaser/battletd/model/Synergies";
+import { SynergyId } from "@/phaser/battletd/model/Towers";
 import { BattleTDGameSimulator } from "@/phaser/battletd/model/GameSimulator";
 
 export default defineComponent({
-  components: {Announcement, Bench, BossBars, GameButton, SelectedTower, Shop, SynergyDrawer, WaveInfo},
+  components: {Announcement, Bench, BossBars, GameButton, RelicBar, RelicPicker, SelectedTower, Shop, SpellButton, SynergyDrawer, WaveInfo, WavePreview},
   emits: ['restart'],
   props: {
     gameState: {
@@ -77,8 +93,17 @@ export default defineComponent({
     interest(): number {
       return BattleTDGameSimulator.interestOn(this.gameState.playerState.gold);
     },
-    level(): PlayerProgress {
-      return playerProgress(this.gameState.playerState.xp);
+    towerLimit(): number {
+      return towerLimit(this.gameState.playerState);
+    },
+    buyPhase(): boolean {
+      return this.gameState.waveState.phase == WavePhase.BuyPhase;
+    },
+    inBattle(): boolean {
+      return this.gameState.waveState.phase == WavePhase.BattlePhase;
+    },
+    hasSpell(): boolean {
+      return synergyProgress(this.gameState.mapState, SynergyId.Magic).active != undefined;
     },
     towerCount(): number {
       return Object.keys(this.gameState.mapState.towers).length;
@@ -190,6 +215,11 @@ export default defineComponent({
 .map-area {
   position: relative;
   overflow: hidden; // the shop and the synergies slide in from outside of it
+}
+
+// towers can be built underneath
+.let-through {
+  pointer-events: none;
 }
 
 .shop {

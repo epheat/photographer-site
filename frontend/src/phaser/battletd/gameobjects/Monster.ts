@@ -1,5 +1,7 @@
 import {eventBus, events} from "@/phaser/battletd/events/EventBus";
-import {BossDefinition, bossDefinitions, EnemyDefinition, enemyDefinitions, EnemyRank, EnemyType, getEnemySheet} from "@/phaser/battletd/model/Enemies";
+import {BossDefinition, bossDefinitions, EnemyDefinition, enemyDefinitions, EnemyRank, EnemyTrait, EnemyType, getEnemySheet} from "@/phaser/battletd/model/Enemies";
+import {shieldBreak} from "@/phaser/battletd/gameobjects/effects";
+import {FOCUS_MAX_HITS} from "@/phaser/battletd/model/Synergies";
 import {Direction} from "@/phaser/battletd/model/Common";
 import Vector2 = Phaser.Math.Vector2;
 import FilterMode = Phaser.Textures.FilterMode;
@@ -7,6 +9,10 @@ import FilterMode = Phaser.Textures.FilterMode;
 export interface MonsterProps {
   enemyType: EnemyType;
   hpMultiplier?: number;
+  /** Taken off every hit, if this enemy is armored. */
+  armor?: number;
+  /** Hits that are blocked, if this enemy is shielded. */
+  shieldHits?: number;
   /** Shifts the monster off the center of the path, so that a crowd fills its whole width. */
   laneOffset?: Phaser.Types.Math.Vector2Like;
   /** How far along the path it appears, normalized between 0 and 1. */
@@ -20,6 +26,9 @@ const BURN_PER_TICK = 0.3;
 const BOSS_ABILITY_MILLIS = 5000;
 const BOSS_SLOW_RESISTANCE = 0.5;
 const ENRAGED_SPEED = 2;
+const SOAK_MILLIS = 3000;
+// even the smallest hit gets this much of its damage through armor
+const MIN_ARMORED_DAMAGE = 0.25;
 
 const rankScale: { [key in EnemyRank]: number } = {
   [EnemyRank.Soldier]: 1,
@@ -43,7 +52,15 @@ export class Monster extends Phaser.GameObjects.Container {
   private readonly pathProgressSpeed: number; // amount to move on the path per tick, normalized between 0 and 1
   public pathProgress: number; // progress on the path normalized between 0 and 1
 
+  private readonly trait?: EnemyTrait;
+  private readonly traitIcon?: Phaser.GameObjects.Image;
+  private readonly armor: number;
+  private shieldHits: number;
+  /** Hits taken from archery towers so far. */
+  private focus: number = 0;
+
   private slow = { factor: 0, remaining: 0 };
+  private soak = { bonus: 0, remaining: 0 };
   private rootRemaining: number = 0;
   private rootImmunity: number = 0;
   private burn = { pool: 0, untilTick: 0 };
@@ -70,6 +87,15 @@ export class Monster extends Phaser.GameObjects.Container {
       this.add(this.scene.add.ellipse(0, this.monster.displayHeight * 0.45, this.monster.displayWidth * 0.6, 12, 0x000000, 0.3));
     }
     this.add([this.monster, this.hpBar]);
+    this.trait = enemyDefinition.trait;
+    this.armor = this.trait == EnemyTrait.Armored ? props.armor ?? 0 : 0;
+    this.shieldHits = this.trait == EnemyTrait.Shielded ? props.shieldHits ?? 0 : 0;
+    if (this.trait) {
+      this.traitIcon = this.trait == EnemyTrait.Shielded
+        ? this.scene.add.image(0, 0, this.trait).setScale((this.monster.displayWidth + 8) / 32)
+        : this.scene.add.image(0, -this.monster.displayHeight / 2 - 5, this.trait).setScale(0.8);
+      this.add(this.traitIcon);
+    }
     this.scene.add.existing(this);
     this.scene.physics.add.existing(this);
     // a dragon's sprite is mostly wings and tail
@@ -91,6 +117,11 @@ export class Monster extends Phaser.GameObjects.Container {
       : this.pathProgressSpeed * (1 - this.slow.factor) * (this.isEnraged ? ENRAGED_SPEED : 1);
   }
 
+  /** Loses a fraction of its full health. */
+  public takeFraction(fraction: number): boolean {
+    return this.takeDamage(this.maxHp * fraction);
+  }
+
   private get isEnraged(): boolean {
     return this.boss?.enrages == true && this.hp < this.maxHp / 2;
   }
@@ -99,8 +130,51 @@ export class Monster extends Phaser.GameObjects.Container {
     return Math.max(0, this.hp / this.maxHp);
   }
 
+  public get isSlowed(): boolean {
+    return this.slow.factor > 0;
+  }
+
+  /** What is left of a hit after the shield and the armor. A blocked hit has no effect at all. */
+  public absorb(damage: number, ignoresArmor: boolean): number {
+    if (this.shieldHits > 0) {
+      this.shieldHits--;
+      if (this.shieldHits == 0) {
+        this.traitIcon?.setVisible(false);
+        shieldBreak(this.scene, this);
+      }
+      return 0;
+    }
+    return ignoresArmor ? damage : Math.max(damage * MIN_ARMORED_DAMAGE, damage - this.armor);
+  }
+
+  /** Counts a hit from an archery tower, and returns how many there were before it. */
+  public addFocus(): number {
+    this.focus = Math.min(FOCUS_MAX_HITS, this.focus + 1);
+    return this.focus - 1;
+  }
+
+  /** The strongest soak wins, like with slows. */
+  public applySoak(bonus: number) {
+    if (bonus >= this.soak.bonus) {
+      this.soak = { bonus, remaining: SOAK_MILLIS };
+    }
+  }
+
+  /** Extra damage to take while soaked, as a fraction. */
+  public get soakBonus(): number {
+    return this.soak.bonus;
+  }
+
+  /** The burn damage that is still to come, to pass on when this monster dies. */
+  public get remainingBurn() {
+    return { damage: this.burn.pool, deal: this.dealBurn };
+  }
+
   /** The strongest slow wins, they don't add up. */
   public applySlow(factor: number, duration: number) {
+    if (this.trait == EnemyTrait.Swift) {
+      return;
+    }
     factor *= this.boss ? 1 - BOSS_SLOW_RESISTANCE : 1;
     if (factor >= this.slow.factor) {
       this.slow = { factor, remaining: duration };
@@ -108,7 +182,7 @@ export class Monster extends Phaser.GameObjects.Container {
   }
 
   public applyRoot() {
-    if (this.rootImmunity <= 0 && !this.boss) {
+    if (this.rootImmunity <= 0 && !this.boss && this.trait != EnemyTrait.Swift) {
       this.rootRemaining = ROOT_MILLIS;
       this.rootImmunity = ROOT_MILLIS + ROOT_IMMUNITY_MILLIS;
     }
@@ -125,10 +199,14 @@ export class Monster extends Phaser.GameObjects.Container {
     if (this.slow.remaining <= 0) {
       this.slow.factor = 0;
     }
+    this.soak.remaining -= delta;
+    if (this.soak.remaining <= 0) {
+      this.soak.bonus = 0;
+    }
     this.rootRemaining -= delta;
     this.rootImmunity -= delta;
     this.monster.setTint(this.rootRemaining > 0 ? 0x8fdc5a
-      : this.slow.factor > 0 ? 0x8fc7ff
+      : this.isSlowed || this.soak.bonus > 0 ? 0x8fc7ff
       : this.burn.pool >= 1 || this.isEnraged ? 0xffa060
       : 0xffffff);
 

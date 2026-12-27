@@ -60,7 +60,20 @@ export function createEffectTextures(scene: Phaser.Scene) {
 
   graphics.fillStyle(0x4d2a63).fillCircle(5, 5, 5);
   graphics.fillStyle(0xb4e35a).fillCircle(4, 4, 2).fillCircle(7, 6, 1.5);
-  graphics.generateTexture('spore', 10, 10);
+  graphics.generateTexture('spore', 10, 10).clear();
+
+  // enemy traits
+  graphics.fillStyle(0x2b2f3f).fillRect(0, 0, 9, 6).fillTriangle(0, 6, 9, 6, 4.5, 11);
+  graphics.fillStyle(0xd5dbe6).fillRect(1, 1, 7, 5).fillTriangle(1, 6, 8, 6, 4.5, 9.5);
+  graphics.generateTexture('Armored', 9, 11).clear();
+
+  graphics.fillStyle(0x4a3a00).fillTriangle(0, 0, 6, 4.5, 0, 9).fillTriangle(5, 0, 11, 4.5, 5, 9);
+  graphics.fillStyle(0xffe14a).fillTriangle(1, 2, 4.5, 4.5, 1, 7).fillTriangle(6, 2, 9.5, 4.5, 6, 7);
+  graphics.generateTexture('Swift', 11, 9).clear();
+
+  graphics.fillStyle(0x7fc8ff, 0.25).fillCircle(16, 16, 15);
+  graphics.lineStyle(2, 0xc8ecff, 0.9).strokeCircle(16, 16, 14);
+  graphics.generateTexture('Shielded', 32, 32);
   graphics.destroy();
 }
 
@@ -199,6 +212,59 @@ export function plasmaTrail(scene: Phaser.Scene, projectile: Phaser.GameObjects.
       trail.once(Phaser.GameObjects.Particles.Events.COMPLETE, () => trail.destroy());
     }
   });
+}
+
+/** A shield that has blocked its last hit. */
+export function shieldBreak(scene: Phaser.Scene, at: Point) {
+  burst(scene, 'shield', at, 6, {
+    speed: { min: 30, max: 80 },
+    lifespan: 250,
+    scale: { start: 0.5, end: 0 },
+    tint: 0xc8ecff,
+  });
+}
+
+/** Fire jumping from an enemy that burned to death to the ones around it. */
+export function fireSpread(scene: Phaser.Scene, at: Point) {
+  burst(scene, 'fire-spread', at, 8, {
+    speed: { min: 60, max: 130 },
+    lifespan: 300,
+    scale: { start: 0.8, end: 0 },
+    tint: [0xfff0b0, 0xffa630, 0xe0482a],
+  });
+}
+
+/** Burning ground, which goes out after the given time. */
+export function groundFire(scene: Phaser.Scene, at: Point, radius: number, duration: number) {
+  const ground = scene.add.circle(at.x, at.y, radius, 0xff7a1a, 0.3).setDepth(Depth.Plot);
+  const flames = [-0.45, 0.45].map(side =>
+    scene.add.sprite(at.x + side * radius, at.y, 'fire').setScale(1.5).setDepth(Depth.Plot).play('fireAnim'));
+  scene.tweens.add({
+    targets: [ground, ...flames],
+    alpha: 0,
+    delay: duration * 0.7,
+    duration: duration * 0.3,
+    onComplete: () => [ground, ...flames].forEach(object => object.destroy()),
+  });
+}
+
+/** The player's spell: an arcane blast with lightning striking down all over it. */
+export function spellBlast(scene: Phaser.Scene, at: Point, radius: number) {
+  const ring = scene.add.circle(at.x, at.y, radius, 0xa050ff, 0.5).setStrokeStyle(4, 0xf0d8ff).setDepth(Depth.Effect).setScale(0.1);
+  scene.tweens.add({ targets: ring, scale: 1, alpha: 0, duration: 550, ease: 'Cubic.easeOut', onComplete: () => ring.destroy() });
+  burst(scene, 'spell', at, 40, {
+    speed: { min: 40, max: 260 },
+    lifespan: { min: 300, max: 700 },
+    scale: { start: 1.2, end: 0 },
+    tint: [0xffffff, 0xd9a6ff, 0x8a3df0],
+    blendMode: Phaser.BlendModes.ADD,
+  });
+  for (let i = 0; i < 4; i++) {
+    const angle = i * Math.PI / 2 + Math.random();
+    const target = { x: at.x + Math.cos(angle) * radius * 0.6, y: at.y + Math.sin(angle) * radius * 0.6 };
+    lightning(scene, [{ x: target.x, y: target.y - 160 }, target]);
+  }
+  scene.cameras.main.shake(200, 0.006);
 }
 
 /** An icy ring that spreads over everything a boss is about to freeze. */

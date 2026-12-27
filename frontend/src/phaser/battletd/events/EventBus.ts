@@ -12,6 +12,8 @@ export const events: any = {
   buyXp: "buy-xp",
   sellSelected: "sell-selected",
   skipCooldown: "skip-cooldown",
+  toggleSpell: "toggle-spell",
+  pickRelic: "pick-relic",
   toggleShopLock: "toggle-shop-lock",
 }
 export const eventBus: Phaser.Events.EventEmitter = new Phaser.Events.EventEmitter();

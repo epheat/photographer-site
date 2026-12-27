@@ -1,6 +1,10 @@
 import { GameState, TowerInstance } from "@/phaser/battletd/model/GameState";
 import { EnemyRank } from "@/phaser/battletd/model/Enemies";
-import { SynergyBonuses } from "@/phaser/battletd/model/Synergies";
+import { GROWTH_MAX_ROUNDS, SynergyBonuses, synergyBonuses } from "@/phaser/battletd/model/Synergies";
+import {
+    AXE_THRESHOLD, CHARM_DAMAGE, ECHO_CHANCE, HOURGLASS_FIRE_RATE, PHALANX_DAMAGE, PHALANX_MAX_NEIGHBORS, PRISM_DAMAGE,
+    RelicId, SPYGLASS_RANGE, STORM_JUMPS, WOLF_DAMAGE
+} from "@/phaser/battletd/model/Relics";
 import { getTowerCard } from "@/phaser/battletd/model/Cards";
 import { PLOT_BONUS, SlowEffect, SynergyId, towerDefinitions, TowerId } from "@/phaser/battletd/model/Towers";
 
@@ -66,35 +70,87 @@ export interface TowerStats {
     readonly damage: number,
     readonly reloadTime: number,
     readonly range: number,
+    readonly minRange: number,
     readonly jumps: number,
     readonly slow?: SlowEffect,
+    /** Extra damage to the enemy that was aimed at, as opposed to the ones caught in a blast or behind it. */
+    readonly directBonus: number,
+    /** Extra damage for each earlier hit on the same enemy. */
+    readonly focusBonus: number,
+    /** Extra damage that enemies take after a hit, from any tower. */
+    readonly soak: number,
     /** Extra damage dealt over time, as a fraction of each hit. */
     readonly burn: number,
-    /** Chance for a hit to stop an enemy in its tracks. */
-    readonly rootChance: number,
+    /** Extra damage to enemies that are slowed. */
+    readonly slowedBonus: number,
     /** Chance for an attack to be followed by a second one right away. */
     readonly doubleChance: number,
+    /** Enemies with a smaller fraction of their health left die right away. */
+    readonly executeBelow: number,
+    readonly ignoresArmor: boolean,
+    readonly leavesFire: boolean,
+    readonly xpMultiplier: number,
 }
 
-const MAX_SLOW = 0.75;
+/** Everything around a tower that affects its stats. */
+export interface TowerContext {
+    readonly bonuses: SynergyBonuses,
+    readonly relics: RelicId[],
+    /** Towers within two tiles. */
+    readonly neighbors: number,
+}
 
-export function towerStats(tower: TowerInstance, boosted: boolean = false, bonuses?: SynergyBonuses): TowerStats {
+const NEIGHBOR_DISTANCE = 2;
+
+/** Without a tile, for a tower that isn't on the map, it counts as having no neighbors but doesn't count as alone. */
+export function towerContext({ mapState, playerState }: GameState, tile?: string): TowerContext {
+    const [col, row] = tile?.split(",").map(Number) ?? [];
+    const neighbors = Object.keys(mapState.towers).filter(other => {
+        const [otherCol, otherRow] = other.split(",").map(Number);
+        return other != tile
+            && Math.max(Math.abs(otherCol - col), Math.abs(otherRow - row)) <= NEIGHBOR_DISTANCE;
+    }).length;
+    return { bonuses: synergyBonuses(mapState), relics: playerState.relics, neighbors: tile ? neighbors : -1 };
+}
+
+function relicDamage({ relics, neighbors, bonuses }: TowerContext): number {
+    const wolf = relics.includes(RelicId.LoneWolf) && neighbors == 0 ? WOLF_DAMAGE : 0;
+    const phalanx = relics.includes(RelicId.Phalanx)
+        ? PHALANX_DAMAGE * Math.max(0, Math.min(PHALANX_MAX_NEIGHBORS, neighbors))
+        : 0;
+    const activeSynergies = Object.values(bonuses).filter(bonus => bonus > 0).length;
+    const prism = relics.includes(RelicId.Prism) ? PRISM_DAMAGE * activeSynergies : 0;
+    return 1 + wolf + phalanx + prism;
+}
+
+export function towerStats(tower: TowerInstance, context?: TowerContext, boosted: boolean = false): TowerStats {
     const definition = towerDefinitions[tower.towerId];
+    const { projectile } = definition;
     const upgrade = starUpgrade(tower);
     const plotBonus = boosted ? PLOT_BONUS : 1;
-    const synergy = (id: SynergyId) => definition.synergies.includes(id) ? bonuses?.[id] ?? 0 : 0;
-    const { slow } = definition.projectile;
+    const synergy = (id: SynergyId) => definition.synergies.includes(id) ? context?.bonuses[id] ?? 0 : 0;
+    const has = (relic: RelicId) => context?.relics.includes(relic) ?? false;
     const levelBonus = 1 + DAMAGE_PER_LEVEL * (levelForXp(tower.xp) - 1);
+    const growth = 1 + synergy(SynergyId.Nature) * Math.min(GROWTH_MAX_ROUNDS, tower.roundsSurvived);
     return {
-        damage: definition.projectile.impactDamage * upgrade.damage * levelBonus * plotBonus
-            * (1 + synergy(SynergyId.Artillery)),
-        reloadTime: definition.reloadTime / (upgrade.fireRate ?? 1) / (1 + synergy(SynergyId.Archery)),
-        range: definition.range * (upgrade.range ?? 1) * plotBonus,
-        jumps: (definition.projectile.chain?.jumps ?? 0) + (upgrade.extraJumps ?? 0),
-        slow: slow && { ...slow, factor: Math.min(MAX_SLOW, slow.factor + synergy(SynergyId.Water)) },
+        damage: projectile.impactDamage * upgrade.damage * levelBonus * plotBonus * growth
+            * (context ? relicDamage(context) : 1),
+        reloadTime: definition.reloadTime / (upgrade.fireRate ?? 1) / (has(RelicId.Hourglass) ? 1 + HOURGLASS_FIRE_RATE : 1),
+        range: definition.range * (upgrade.range ?? 1) * plotBonus * (has(RelicId.Spyglass) ? 1 + SPYGLASS_RANGE : 1),
+        minRange: definition.minRange ?? 0,
+        jumps: (projectile.chain?.jumps ?? 0) + (upgrade.extraJumps ?? 0)
+            + (projectile.chain && has(RelicId.BottledStorm) ? STORM_JUMPS : 0),
+        slow: projectile.slow,
+        directBonus: synergy(SynergyId.Artillery),
+        focusBonus: synergy(SynergyId.Archery),
+        soak: synergy(SynergyId.Water),
         burn: synergy(SynergyId.Fire),
-        rootChance: synergy(SynergyId.Nature),
-        doubleChance: synergy(SynergyId.Magic),
+        slowedBonus: has(RelicId.TidalCharm) ? CHARM_DAMAGE : 0,
+        doubleChance: has(RelicId.EchoCrystal) ? ECHO_CHANCE : 0,
+        executeBelow: has(RelicId.HeadsmansAxe) ? AXE_THRESHOLD : 0,
+        ignoresArmor: has(RelicId.Whetstone),
+        leavesFire: has(RelicId.CinderShells),
+        xpMultiplier: has(RelicId.ApprenticeBook) ? 2 : 1,
     };
 }
 

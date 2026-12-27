@@ -1,4 +1,5 @@
 import { TowerId } from "@/phaser/battletd/model/Towers";
+import { RelicId } from "@/phaser/battletd/model/Relics";
 import { EnemyType } from "@/phaser/battletd/model/Enemies";
 
 export class BattleTDGameState implements GameState {
@@ -19,6 +20,10 @@ export class BattleTDGameState implements GameState {
             bench: [],
             selectedCard: undefined,
             selectedTile: undefined,
+            relics: [],
+            relicOffer: undefined,
+            mana: 0,
+            aimingSpell: false,
             castle: {
                 hp: 20,
                 maxHp: 20,
@@ -40,6 +45,7 @@ export class BattleTDGameState implements GameState {
             enemiesRemaining: 0,
             lastIncome: 0,
             lastInterest: 0,
+            nextWave: [],
             spawnQueue: [],
             bosses: [],
             enemyCount: 0,
@@ -68,6 +74,8 @@ export interface TowerInstance {
     readonly towerId: TowerId,
     readonly stars: number,
     xp: number,
+    /** Rounds that it has stood on the map for. */
+    roundsSurvived: number,
 }
 
 export interface PlayerState {
@@ -82,6 +90,13 @@ export interface PlayerState {
     /** The selected tower: an index on the bench, or a tile on the map. At most one of them is set. */
     selectedCard: number | undefined,
     selectedTile: string | undefined,
+    relics: RelicId[],
+    /** The relics to pick one from. The game waits for that. */
+    relicOffer: RelicId[] | undefined,
+    /** Collected by killing enemies while the Magic synergy is active, see BattleTDGameSimulator.SPELL_COST. */
+    mana: number,
+    /** Whether the player is aiming the spell. */
+    aimingSpell: boolean,
 }
 
 export interface MapState {
@@ -110,6 +125,8 @@ export interface WaveState {
     lastIncome: number,
     lastInterest: number,
 
+    /** What the next wave will be made of, so that the player can prepare for it. */
+    nextWave: EnemyType[],
     /** Enemies of the current wave that are yet to appear, in order. */
     spawnQueue: EnemyType[],
     /** The bosses that are on the map right now. */

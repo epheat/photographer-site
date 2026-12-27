@@ -6,7 +6,7 @@
         <span v-for="synergy in synergies" :key="synergy"><SynergyIcon :synergy="synergy" /> {{ synergy }}</span>
       </div>
       <span>Level {{ level }}, {{ Math.round(stats.damage) }} damage</span>
-      <span>{{ (1000 / stats.reloadTime).toFixed(1) }} shots/s, {{ Math.round(stats.range) }} range</span>
+      <span>{{ (1000 / stats.reloadTime).toFixed(1) }} shots/s, {{ range }} range</span>
       <div class="actions">
         <GameButton variant="danger" @click="sell">Sell <span class="coin" /> {{ sellValue(tower) }}</GameButton>
         <span v-if="!placed && atTowerLimit" class="warning">Map full</span>
@@ -20,10 +20,9 @@ import GameButton from "@/components/battletd/GameButton.vue";
 import SynergyIcon from "@/components/battletd/SynergyIcon.vue";
 import { eventBus, events } from "@/phaser/battletd/events/EventBus";
 import { GameState, TowerInstance } from "@/phaser/battletd/model/GameState";
-import { playerProgress } from "@/phaser/battletd/model/PlayerLevel";
-import { synergyBonuses } from "@/phaser/battletd/model/Synergies";
+import { towerLimit } from "@/phaser/battletd/model/Relics";
 import { SynergyId, towerDefinitions } from "@/phaser/battletd/model/Towers";
-import { levelForXp, sellValue, TowerStats, towerStats } from "@/phaser/battletd/model/Upgrades";
+import { levelForXp, sellValue, towerContext, TowerStats, towerStats } from "@/phaser/battletd/model/Upgrades";
 
 export default defineComponent({
   components: {GameButton, SynergyIcon},
@@ -46,17 +45,21 @@ export default defineComponent({
     },
     // leaves out the plot bonus, since that belongs to the spot and not to the tower
     stats(): TowerStats {
-      return towerStats(this.tower!, false, synergyBonuses(this.gameState.mapState));
+      return towerStats(this.tower!, towerContext(this.gameState, this.gameState.playerState.selectedTile));
     },
     synergies(): SynergyId[] {
       return towerDefinitions[this.tower!.towerId].synergies;
+    },
+    range(): string {
+      const { minRange, range } = this.stats;
+      return minRange > 0 ? `${minRange}-${Math.round(range)}` : `${Math.round(range)}`;
     },
     level(): number {
       return levelForXp(this.tower!.xp);
     },
     atTowerLimit(): boolean {
       return Object.keys(this.gameState.mapState.towers).length
-        >= playerProgress(this.gameState.playerState.xp).towerLimit;
+        >= towerLimit(this.gameState.playerState);
     },
   },
   methods: {

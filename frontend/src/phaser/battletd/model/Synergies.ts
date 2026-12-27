@@ -10,33 +10,37 @@ export interface SynergyTier {
 
 export interface SynergyDefinition {
     readonly tiers: SynergyTier[],
+    /** What it does for the towers that belong to it. */
     readonly describe: (percent: number) => string,
 }
 
+export const FOCUS_MAX_HITS = 10;
+export const GROWTH_MAX_ROUNDS = 15;
+
 export const synergyDefinitions: { [key in SynergyId]: SynergyDefinition } = {
     [SynergyId.Archery]: {
-        tiers: [{ count: 2, bonus: 0.15 }, { count: 4, bonus: 0.4 }, { count: 6, bonus: 0.8 }],
-        describe: percent => `+${percent}% fire rate`,
+        tiers: [{ count: 2, bonus: 0.05 }, { count: 4, bonus: 0.1 }, { count: 6, bonus: 0.18 }],
+        describe: percent => `Each hit on an enemy adds ${percent}% to the next ones, up to ${FOCUS_MAX_HITS} times`,
     },
     [SynergyId.Artillery]: {
-        tiers: [{ count: 2, bonus: 0.2 }, { count: 4, bonus: 0.5 }, { count: 6, bonus: 1 }],
-        describe: percent => `+${percent}% damage`,
+        tiers: [{ count: 2, bonus: 0.3 }, { count: 4, bonus: 0.7 }, { count: 6, bonus: 1.2 }],
+        describe: percent => `Direct hits deal ${percent}% more damage`,
     },
     [SynergyId.Fire]: {
-        tiers: [{ count: 2, bonus: 0.25 }, { count: 3, bonus: 0.6 }, { count: 5, bonus: 1.2 }],
-        describe: percent => `Hits burn for ${percent}% extra`,
+        tiers: [{ count: 2, bonus: 0.3 }, { count: 3, bonus: 0.7 }, { count: 5, bonus: 1.4 }],
+        describe: percent => `Hits burn for ${percent}% extra. Fire spreads when an enemy dies`,
     },
     [SynergyId.Magic]: {
-        tiers: [{ count: 2, bonus: 0.15 }, { count: 4, bonus: 0.35 }, { count: 6, bonus: 0.7 }],
-        describe: percent => `${percent}% chance to attack twice`,
+        tiers: [{ count: 2, bonus: 0.25 }, { count: 4, bonus: 0.45 }, { count: 6, bonus: 0.7 }],
+        describe: percent => `Kills charge a spell that takes ${percent}% of enemies' health`,
     },
     [SynergyId.Nature]: {
-        tiers: [{ count: 2, bonus: 0.06 }, { count: 3, bonus: 0.12 }, { count: 5, bonus: 0.25 }],
-        describe: percent => `${percent}% chance to root`,
+        tiers: [{ count: 2, bonus: 0.04 }, { count: 3, bonus: 0.07 }, { count: 5, bonus: 0.12 }],
+        describe: percent => `Towers deal ${percent}% more for each round they've stood, up to ${GROWTH_MAX_ROUNDS}`,
     },
     [SynergyId.Water]: {
-        tiers: [{ count: 2, bonus: 0.1 }, { count: 3, bonus: 0.2 }, { count: 5, bonus: 0.35 }],
-        describe: percent => `Slows ${percent}% more`,
+        tiers: [{ count: 2, bonus: 0.08 }, { count: 3, bonus: 0.14 }, { count: 5, bonus: 0.2 }],
+        describe: percent => `Soaks enemies: they take ${percent}% more damage, and lightning gets twice that`,
     },
 }
 

@@ -110,7 +110,7 @@ export default defineComponent({
       return this.gameState.playerState.bench.length >= BattleTDGameSimulator.BENCH_SIZE;
     },
     refreshCost(): number {
-      return BattleTDGameSimulator.refreshCost(this.gameState.shopState);
+      return BattleTDGameSimulator.refreshCost(this.gameState);
     },
   },
   methods: {

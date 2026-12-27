@@ -5,23 +5,6 @@ import miniNatureTileset from "@/phaser/battletd/assets/tiles/miniworld/nature.p
 import miniThingsTileset from "@/phaser/battletd/assets/tiles/miniworld/things.png";
 import tower from "@/phaser/battletd/assets/tiles/miniworld/tower.png";
 import plot from "@/phaser/battletd/assets/tiles/miniworld/plot.png";
-import orc1 from "@/phaser/battletd/assets/tiles/miniworld/enemies/orc1.png";
-import orc2 from "@/phaser/battletd/assets/tiles/miniworld/enemies/orc2.png";
-import orc3 from "@/phaser/battletd/assets/tiles/miniworld/enemies/orc3.png";
-import orc4 from "@/phaser/battletd/assets/tiles/miniworld/enemies/orc4.png";
-import demon1 from "@/phaser/battletd/assets/tiles/miniworld/enemies/demon1.png";
-import demon2 from "@/phaser/battletd/assets/tiles/miniworld/enemies/demon2.png";
-import demon3 from "@/phaser/battletd/assets/tiles/miniworld/enemies/demon3.png";
-import elk from "@/phaser/battletd/assets/tiles/miniworld/enemies/elk.png";
-import minotaur from "@/phaser/battletd/assets/tiles/miniworld/enemies/minotaur.png";
-import skeleton from "@/phaser/battletd/assets/tiles/miniworld/enemies/skeleton.png";
-import woolly from "@/phaser/battletd/assets/tiles/miniworld/enemies/woolly.png";
-import dragonBlack from "@/phaser/battletd/assets/tiles/miniworld/enemies/dragon_black.png";
-import dragonBlue from "@/phaser/battletd/assets/tiles/miniworld/enemies/dragon_blue.png";
-import dragonGreen from "@/phaser/battletd/assets/tiles/miniworld/enemies/dragon_green.png";
-import dragonPurple from "@/phaser/battletd/assets/tiles/miniworld/enemies/dragon_purple.png";
-import dragonRed from "@/phaser/battletd/assets/tiles/miniworld/enemies/dragon_red.png";
-import yeti from "@/phaser/battletd/assets/tiles/miniworld/enemies/yeti.png";
 import bomb from "@/phaser/battletd/assets/bomb.png";
 import pellet from "@/phaser/battletd/assets/tiles/miniworld/projectiles/pellet.png";
 import pellet2 from "@/phaser/battletd/assets/tiles/miniworld/projectiles/pellet2.png";
@@ -41,10 +24,11 @@ import { tileKey, WavePhase } from "@/phaser/battletd/model/GameState";
 import { SpriteInfo } from "@/phaser/battletd/model/Common";
 import { BattleTDGame } from "@/phaser/battletd/BattleTD";
 import { towerDefinitions, towerSpriteInfos } from "@/phaser/battletd/model/Towers";
-import { levelForXp, MAX_LEVEL, towerStats, xpForLevel } from "@/phaser/battletd/model/Upgrades";
-import { SynergyBonuses, synergyBonuses } from "@/phaser/battletd/model/Synergies";
+import { levelForXp, MAX_LEVEL, towerContext, towerStats, xpForLevel } from "@/phaser/battletd/model/Upgrades";
 import { Tower } from "@/phaser/battletd/gameobjects/Tower";
-import { bossDeath, createEffectTextures, Depth, flyToBench, frostPulse, soldBurst } from "@/phaser/battletd/gameobjects/effects";
+import { bossDeath, createEffectTextures, Depth, fireSpread, flyToBench, frostPulse, groundFire, soldBurst, spellBlast } from "@/phaser/battletd/gameobjects/effects";
+import { enemyImages } from "@/phaser/battletd/model/EnemyImages";
+import { RelicId } from "@/phaser/battletd/model/Relics";
 import { enemyDefinitions, EnemyRank, EnemyType, getEnemySheet } from "@/phaser/battletd/model/Enemies";
 import {BattleTDGameSimulator} from "@/phaser/battletd/model/GameSimulator";
 
@@ -55,29 +39,12 @@ const FREEZE_RADIUS = 110;
 const FREEZE_MILLIS = 2000;
 const SUMMON_COUNT = 3;
 const BOSS_HEAD_START_MILLIS = 2500;
+const FIRE_SPREAD = { radius: 50, targets: 3, fraction: 0.5 };
+const GROUND_FIRE = { tickMillis: 500, ticks: 6 };
+const SPELL_RADIUS = 80;
 // tile ids in map3: water shows wherever the base is water and isn't fully covered by grass
 const WATER_TILE = 226;
 const FULL_GRASS_TILE = 52;
-
-const enemyImages: { [key in EnemyType]: string } = {
-    [EnemyType.Orc1]: orc1,
-    [EnemyType.Orc2]: orc2,
-    [EnemyType.Orc3]: orc3,
-    [EnemyType.Orc4]: orc4,
-    [EnemyType.Demon1]: demon1,
-    [EnemyType.Demon2]: demon2,
-    [EnemyType.Demon3]: demon3,
-    [EnemyType.Elk]: elk,
-    [EnemyType.Minotaur]: minotaur,
-    [EnemyType.Skeleton]: skeleton,
-    [EnemyType.Woolly]: woolly,
-    [EnemyType.Yeti]: yeti,
-    [EnemyType.GreenDragon]: dragonGreen,
-    [EnemyType.BlueDragon]: dragonBlue,
-    [EnemyType.RedDragon]: dragonRed,
-    [EnemyType.PurpleDragon]: dragonPurple,
-    [EnemyType.BlackDragon]: dragonBlack,
-}
 
 export default class GameScene extends Phaser.Scene {
 
@@ -97,13 +64,12 @@ export default class GameScene extends Phaser.Scene {
     private towersByTile: Map<string, Tower> = new Map();
     private plotsByTile: Map<string, TowerPlot> = new Map();
     private rangeIndicator!: Phaser.GameObjects.Arc;
+    private minRangeIndicator!: Phaser.GameObjects.Arc;
     private towerLabel!: Phaser.GameObjects.Text;
     private hoveredTower?: Tower;
     private ghost!: Phaser.GameObjects.Sprite;
 
     public gameSimulator!: BattleTDGameSimulator;
-    /** Bonuses from the towers that are currently on the map. */
-    public synergies!: SynergyBonuses;
 
     constructor() {
         super('game-scene')
@@ -152,8 +118,6 @@ export default class GameScene extends Phaser.Scene {
         this.createPlacementPreview();
 
         this.gameSimulator = (this.game as BattleTDGame).gameSimulator;
-        this.refreshSynergies();
-
         eventBus.on(events.monsterReachedPathEnd, this.takeCastleDamage, this);
         eventBus.on(events.monsterKilled, this.monsterKilled, this);
         eventBus.on(events.bossFreezesTowers, this.freezeTowers, this);
@@ -164,6 +128,8 @@ export default class GameScene extends Phaser.Scene {
         eventBus.on(events.buyXp, this.buyXp, this);
         eventBus.on(events.sellSelected, this.sellSelected, this);
         eventBus.on(events.skipCooldown, this.skipCooldown, this);
+        eventBus.on(events.toggleSpell, this.toggleSpell, this);
+        eventBus.on(events.pickRelic, this.pickRelic, this);
         eventBus.on(events.toggleShopLock, this.toggleShopLock, this);
 
         // Press, drag to adjust, release to build. This works the same for mouse and touch.
@@ -184,6 +150,8 @@ export default class GameScene extends Phaser.Scene {
         eventBus.off(events.buyXp, this.buyXp, this);
         eventBus.off(events.sellSelected, this.sellSelected, this);
         eventBus.off(events.skipCooldown, this.skipCooldown, this);
+        eventBus.off(events.toggleSpell, this.toggleSpell, this);
+        eventBus.off(events.pickRelic, this.pickRelic, this);
         eventBus.off(events.toggleShopLock, this.toggleShopLock, this);
     }
 
@@ -217,7 +185,12 @@ export default class GameScene extends Phaser.Scene {
     update(time: number, delta: number) {
         this.components.update(delta);
 
+        const { waveState } = this.gameSimulator.gameState;
+        const phaseBefore = waveState.phase;
         this.gameSimulator.update(time, delta);
+        if (phaseBefore == WavePhase.BattlePhase && waveState.phase == WavePhase.BuyPhase) {
+            this.refreshTowers(); // some of them grow every round
+        }
 
         if (this.gameSimulator.isGameOver) {
             this.hidePreview();
@@ -235,6 +208,8 @@ export default class GameScene extends Phaser.Scene {
         const monster = new Monster(this, this.monsterPath, this.monsterPathStart.x!, this.monsterPathStart.y!, {
             enemyType,
             hpMultiplier: isBoss ? this.gameSimulator.bossHpMultiplier : this.gameSimulator.enemyHpMultiplier,
+            armor: this.gameSimulator.armor,
+            shieldHits: this.gameSimulator.shieldHits,
             laneOffset: {
                 x: Phaser.Math.Between(-laneWidth, laneWidth),
                 y: Phaser.Math.Between(-laneWidth, laneWidth),
@@ -331,6 +306,7 @@ export default class GameScene extends Phaser.Scene {
 
     private createPlacementPreview() {
         this.rangeIndicator = this.add.circle(0, 0, 1, 0xffffff, 0.15).setDepth(Depth.Overlay).setVisible(false);
+        this.minRangeIndicator = this.add.circle(0, 0, 1, 0xff4444, 0.2).setDepth(Depth.Overlay).setVisible(false);
         this.ghost = this.add.sprite(0, 0, 'buildings_sprites').setDepth(Depth.Overlay).setAlpha(0.8).setVisible(false);
         this.towerLabel = this.add.text(0, 0, '', {
             fontFamily: 'sans-serif',
@@ -366,6 +342,10 @@ export default class GameScene extends Phaser.Scene {
     private showPreview(pointer: Phaser.Input.Pointer) {
         const { selectedCard, bench } = this.gameSimulator.gameState.playerState;
         const tile = this.toTile(pointer);
+        if (this.gameSimulator.gameState.playerState.aimingSpell) {
+            this.showRange({ x: pointer.x, y: pointer.y }, SPELL_RADIUS, 0xc070ff);
+            return;
+        }
         if (selectedCard == undefined) {
             this.ghost.setVisible(false);
             this.hoveredTower = this.towersByTile.get(tile.key);
@@ -382,18 +362,20 @@ export default class GameScene extends Phaser.Scene {
             .setPosition(tile.x, tile.y)
             .setTint(canBuild ? 0xffffff : 0xff4444)
             .setVisible(true);
-        this.showRange(tile, towerStats(bench[selectedCard], boosted, this.synergies).range, color);
+        const { range, minRange } = towerStats(bench[selectedCard], towerContext(this.gameSimulator.gameState, tile.key), boosted);
+        this.showRange(tile, range, color, minRange);
     }
 
     /** The range of the tower being pointed at, or else of the selected one. */
     private showTowerRange() {
         const { selectedTile } = this.gameSimulator.gameState.playerState;
         const tower = this.hoveredTower ?? (selectedTile ? this.towersByTile.get(selectedTile) : undefined);
-        this.showRange(tower ?? { x: 0, y: 0 }, tower?.range, 0xffffff);
+        this.showRange(tower ?? { x: 0, y: 0 }, tower?.range, 0xffffff, tower?.minRange);
     }
 
-    private showRange({ x, y }: { x: number, y: number }, range: number | undefined, color: number) {
+    private showRange({ x, y }: { x: number, y: number }, range: number | undefined, color: number, minRange: number = 0) {
         this.rangeIndicator.setVisible(range != undefined);
+        this.minRangeIndicator.setVisible(range != undefined && minRange > 0).setPosition(x, y).setRadius(minRange);
         if (range != undefined) {
             this.rangeIndicator.setPosition(x, y).setRadius(range).setFillStyle(color, 0.15).setStrokeStyle(1.5, color, 0.8);
         }
@@ -430,6 +412,7 @@ export default class GameScene extends Phaser.Scene {
 
     private monsterKilled(monster: Monster): void {
         this.gameSimulator.enemyKilled(monster.enemyType);
+        this.spreadFire(monster);
         if (monster.rank == EnemyRank.Boss) {
             bossDeath(this, monster);
         }
@@ -445,6 +428,7 @@ export default class GameScene extends Phaser.Scene {
     private selectCard(selectedIndex: number | undefined): void {
         this.gameSimulator.gameState.playerState.selectedCard = selectedIndex;
         this.gameSimulator.gameState.playerState.selectedTile = undefined;
+        this.gameSimulator.gameState.playerState.aimingSpell = false;
         this.setPlotsHighlighted(selectedIndex != undefined);
         this.hidePreview();
     }
@@ -470,14 +454,68 @@ export default class GameScene extends Phaser.Scene {
             this.plotsByTile.get(key)?.vacate();
             tower.destroy();
         });
-        this.refreshSynergies();
+        this.refreshTowers();
         this.setPlotsHighlighted(playerState.selectedCard != undefined);
         this.hidePreview();
     }
 
-    private refreshSynergies() {
-        this.synergies = synergyBonuses(this.gameSimulator.gameState.mapState);
+    private refreshTowers() {
         this.towersByTile.forEach(tower => tower.refreshStats());
+    }
+
+    private toggleSpell(): void {
+        this.gameSimulator.toggleSpell();
+        this.setPlotsHighlighted(false);
+        this.hidePreview();
+    }
+
+    private castSpell(at: Phaser.Types.Math.Vector2Like): void {
+        const damageByRank = this.gameSimulator.castSpell();
+        this.hidePreview();
+        if (!damageByRank) {
+            return;
+        }
+        spellBlast(this, at as Phaser.Math.Vector2, SPELL_RADIUS);
+        this.monstersWithin(at, SPELL_RADIUS).forEach(({ monster }) => monster.takeFraction(damageByRank(monster.rank)));
+    }
+
+    private pickRelic(relic: RelicId): void {
+        this.gameSimulator.pickRelic(relic);
+        this.refreshTowers();
+    }
+
+    public monstersWithin(at: Phaser.Types.Math.Vector2Like, radius: number): { monster: Monster, distance: number }[] {
+        return (this.monsters.getChildren() as Monster[])
+            .map(monster => ({ monster, distance: Phaser.Math.Distance.BetweenPoints(monster, at) }))
+            .filter(({ distance }) => distance <= radius);
+    }
+
+    /** Sets the ground on fire, which hurts everything that walks over it. */
+    public burnGround(at: Phaser.Math.Vector2, radius: number, damage: number, deal: (monster: Monster, damage: number) => void) {
+        const { tickMillis, ticks } = GROUND_FIRE;
+        groundFire(this, at, radius, tickMillis * ticks);
+        this.time.addEvent({
+            delay: tickMillis,
+            repeat: ticks - 1,
+            callback: () => this.monstersWithin(at, radius).forEach(({ monster }) => deal(monster, damage)),
+        });
+    }
+
+    /** An enemy that dies while burning passes the fire on to the ones closest to it. */
+    private spreadFire(from: Monster) {
+        const { damage, deal } = from.remainingBurn;
+        if (!deal || damage < 1) {
+            return;
+        }
+        const { radius, targets, fraction } = FIRE_SPREAD;
+        const closest = this.monstersWithin(from, radius)
+            .filter(({ monster }) => monster != from)
+            .sort((a, b) => a.distance - b.distance)
+            .slice(0, targets);
+        if (closest.length > 0) {
+            fireSpread(this, from);
+            closest.forEach(({ monster }) => monster.applyBurn(damage * fraction, deal));
+        }
     }
 
     private buyXp(): void {
@@ -505,6 +543,10 @@ export default class GameScene extends Phaser.Scene {
     private releasePointer(pointer: Phaser.Input.Pointer): void {
         const tile = this.toTile(pointer);
         const { playerState } = this.gameSimulator.gameState;
+        if (playerState.aimingSpell) {
+            this.castSpell({ x: pointer.x, y: pointer.y });
+            return;
+        }
         if (playerState.selectedCard == undefined) {
             playerState.selectedTile = this.towersByTile.has(tile.key) ? tile.key : undefined;
             this.showTowerRange();
@@ -524,10 +566,10 @@ export default class GameScene extends Phaser.Scene {
             this.drawMap();
         }
 
-        const tower = new Tower(this, tile.x, tile.y, { instance, boosted: plot != undefined });
+        const tower = new Tower(this, tile.x, tile.y, { instance, boosted: plot != undefined, tile: tile.key });
         this.towers.add(tower);
         this.towersByTile.set(tile.key, tower);
-        this.refreshSynergies();
+        this.refreshTowers();
 
         this.setPlotsHighlighted(false);
         this.hidePreview();

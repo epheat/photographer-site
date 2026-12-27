@@ -36,6 +36,18 @@ export enum EnemyRank {
     Boss = 4,
 }
 
+export enum EnemyTrait {
+    Armored = "Armored",
+    Shielded = "Shielded",
+    Swift = "Swift",
+}
+
+export const traitDescriptions: { [key in EnemyTrait]: string } = {
+    [EnemyTrait.Armored]: "Takes little damage from small hits. Burning ignores armor.",
+    [EnemyTrait.Shielded]: "Blocks the first few hits, however big they are.",
+    [EnemyTrait.Swift]: "Can't be slowed or rooted.",
+}
+
 export interface EnemyDefinition {
     readonly enemyType: EnemyType,
     readonly baseHp: number,
@@ -44,6 +56,7 @@ export interface EnemyDefinition {
     readonly baseWeaknesses: DamageType[],
     readonly rank: EnemyRank,
     readonly castleDamage: number,
+    readonly trait?: EnemyTrait,
 }
 
 /** The first wave that each enemy can appear in. Bosses have rounds of their own, see bossesForWave(). */
@@ -130,6 +143,7 @@ export const enemyDefinitions: { [key in EnemyType]: EnemyDefinition } = {
         baseWeaknesses: [ ...elementalDamageTypes ],
         rank: EnemyRank.Leader,
         castleDamage: 1,
+        trait: EnemyTrait.Armored,
     },
     [EnemyType.Orc4]: {
         enemyType: EnemyType.Orc4,
@@ -139,6 +153,7 @@ export const enemyDefinitions: { [key in EnemyType]: EnemyDefinition } = {
         baseWeaknesses: [ DamageType.Piercing ],
         rank: EnemyRank.Elite,
         castleDamage: 1,
+        trait: EnemyTrait.Armored,
     },
     [EnemyType.Demon1]: {
         enemyType: EnemyType.Demon1,
@@ -157,6 +172,7 @@ export const enemyDefinitions: { [key in EnemyType]: EnemyDefinition } = {
         baseWeaknesses: [ DamageType.Ice ],
         rank: EnemyRank.Commander,
         castleDamage: 1,
+        trait: EnemyTrait.Shielded,
     },
     [EnemyType.Demon3]: {
         enemyType: EnemyType.Demon3,
@@ -166,6 +182,7 @@ export const enemyDefinitions: { [key in EnemyType]: EnemyDefinition } = {
         baseWeaknesses: [ DamageType.Ice ],
         rank: EnemyRank.Leader,
         castleDamage: 1,
+        trait: EnemyTrait.Shielded,
     },
     [EnemyType.Elk]: {
         enemyType: EnemyType.Elk,
@@ -175,6 +192,7 @@ export const enemyDefinitions: { [key in EnemyType]: EnemyDefinition } = {
         baseWeaknesses: [ ...elementalDamageTypes ],
         rank: EnemyRank.Leader,
         castleDamage: 2,
+        trait: EnemyTrait.Swift,
     },
     [EnemyType.Minotaur]: {
         enemyType: EnemyType.Minotaur,
@@ -184,6 +202,7 @@ export const enemyDefinitions: { [key in EnemyType]: EnemyDefinition } = {
         baseWeaknesses: [ ...specialDamageTypes ],
         rank: EnemyRank.Elite,
         castleDamage: 2,
+        trait: EnemyTrait.Armored,
     },
     [EnemyType.Skeleton]: {
         enemyType: EnemyType.Skeleton,
@@ -193,6 +212,7 @@ export const enemyDefinitions: { [key in EnemyType]: EnemyDefinition } = {
         baseWeaknesses: [ ...physicalDamageTypes ],
         rank: EnemyRank.Soldier,
         castleDamage: 1,
+        trait: EnemyTrait.Swift,
     },
     [EnemyType.Woolly]: {
         enemyType: EnemyType.Woolly,
@@ -211,6 +231,7 @@ export const enemyDefinitions: { [key in EnemyType]: EnemyDefinition } = {
         baseWeaknesses: [ ],
         rank: EnemyRank.Elite,
         castleDamage: 2,
+        trait: EnemyTrait.Shielded,
     },
     [EnemyType.GreenDragon]: {
         enemyType: EnemyType.GreenDragon,

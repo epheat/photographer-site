@@ -1,6 +1,8 @@
+import { FEATHER_HEAL, GOOSE_GOLD, RELIC_CHOICES, RelicId, towerLimit } from "@/phaser/battletd/model/Relics";
+import { synergyBonuses } from "@/phaser/battletd/model/Synergies";
 import { MersenneTwister } from "@/utils/mersenne-twister";
-import {GameState, ShopState, TowerInstance, WavePhase} from "@/phaser/battletd/model/GameState";
-import {TowerId} from "@/phaser/battletd/model/Towers";
+import {GameState, TowerInstance, WavePhase} from "@/phaser/battletd/model/GameState";
+import {SynergyId, TowerId} from "@/phaser/battletd/model/Towers";
 import {playerProgress, PlayerProgress} from "@/phaser/battletd/model/PlayerLevel";
 import {COPIES_TO_COMBINE, hasBenchRoom, MAX_STARS, sellValue} from "@/phaser/battletd/model/Upgrades";
 import {getTowerCard, RarityType, towerCards} from "@/phaser/battletd/model/Cards";
@@ -35,6 +37,12 @@ export class BattleTDGameSimulator {
     private static readonly ESCORT_SIZE: number = 0.5;
     private static readonly BOSS_BOUNTY: number = 5;
 
+    /** Kills that it takes to charge the spell. */
+    public static readonly SPELL_COST: number = 20;
+    private static readonly SPELL_BOSS_FACTOR: number = 0.2;
+    private static readonly ARMOR: number = 8;
+    private static readonly ARMOR_GROWTH: number = 1.1;
+
     private random: MersenneTwister;
     private nextTowerId: number = 1;
     public gameState: GameState;
@@ -53,12 +61,13 @@ export class BattleTDGameSimulator {
     }
 
     /** Each refresh within a round costs one more than the last. */
-    public static refreshCost(shopState: ShopState): number {
-        return BattleTDGameSimulator.BASE_REFRESH_COST + shopState.refreshes;
+    public static refreshCost({ shopState, playerState }: GameState): number {
+        const discount = playerState.relics.includes(RelicId.MerchantsSeal) ? 1 : 0;
+        return BattleTDGameSimulator.BASE_REFRESH_COST + shopState.refreshes - discount;
     }
 
     public get atTowerLimit(): boolean {
-        return Object.keys(this.gameState.mapState.towers).length >= this.playerLevel.towerLimit;
+        return Object.keys(this.gameState.mapState.towers).length >= towerLimit(this.gameState.playerState);
     }
 
     /** Enemies get tougher every wave, otherwise a growing set of towers would never be threatened. */
@@ -71,6 +80,17 @@ export class BattleTDGameSimulator {
     public get bossHpMultiplier(): number {
         const { waveNumber } = this.gameState.waveState;
         return this.hpGrowth * this.uncappedWaveSize(waveNumber) / Math.sqrt(bossesForWave(waveNumber).length);
+    }
+
+    /** Taken off every hit on an armored enemy. */
+    public get armor(): number {
+        return BattleTDGameSimulator.ARMOR
+            * Math.pow(BattleTDGameSimulator.ARMOR_GROWTH, this.gameState.waveState.waveNumber - 1);
+    }
+
+    /** Hits that a shielded enemy blocks. */
+    public get shieldHits(): number {
+        return 3 + Math.floor(this.gameState.waveState.waveNumber / 8);
     }
 
     private get hpGrowth(): number {
@@ -89,7 +109,7 @@ export class BattleTDGameSimulator {
     }
 
     public update(time: number, delta: number) {
-        if (this.isGameOver) {
+        if (this.isGameOver || this.gameState.playerState.relicOffer) {
             return;
         }
         const waveState = this.gameState.waveState;
@@ -97,6 +117,7 @@ export class BattleTDGameSimulator {
             // battles have no time limit, they end when every enemy is dealt with
             if (waveState.enemiesRemaining <= 0) {
                 this.payWaveIncome();
+                this.offerRelics();
                 this.startBuyPhase();
             }
             return;
@@ -114,7 +135,7 @@ export class BattleTDGameSimulator {
     /** Go straight from the shopping break into battle. */
     public skipCooldown() {
         const waveState = this.gameState.waveState;
-        if (this.isGameOver || waveState.phase == WavePhase.BattlePhase) {
+        if (this.isGameOver || this.gameState.playerState.relicOffer || waveState.phase == WavePhase.BattlePhase) {
             return;
         }
         if (waveState.phase == WavePhase.BuyPhase) {
@@ -127,6 +148,61 @@ export class BattleTDGameSimulator {
         this.gameState.waveState.enemiesRemaining--;
         if (enemyDefinitions[enemyType].rank == EnemyRank.Boss) {
             this.gameState.playerState.gold += BattleTDGameSimulator.BOSS_BOUNTY;
+        }
+        if (this.spellPower > 0) {
+            const { playerState } = this.gameState;
+            playerState.mana = Math.min(BattleTDGameSimulator.SPELL_COST, playerState.mana + 1);
+        }
+    }
+
+    /** The fraction of an enemy's health that the spell takes. */
+    private get spellPower(): number {
+        return synergyBonuses(this.gameState.mapState)[SynergyId.Magic];
+    }
+
+    public get canCastSpell(): boolean {
+        const { playerState, waveState } = this.gameState;
+        return !this.isGameOver
+            && this.spellPower > 0
+            && waveState.phase == WavePhase.BattlePhase
+            && playerState.mana >= BattleTDGameSimulator.SPELL_COST;
+    }
+
+    public toggleSpell() {
+        const { playerState } = this.gameState;
+        playerState.aimingSpell = !playerState.aimingSpell && this.canCastSpell;
+        if (playerState.aimingSpell) {
+            playerState.selectedCard = undefined;
+            playerState.selectedTile = undefined;
+        }
+    }
+
+    /** Uses up the mana. Returns the fraction of its health that each kind of enemy loses. */
+    public castSpell(): ((rank: EnemyRank) => number) | undefined {
+        const { playerState } = this.gameState;
+        playerState.aimingSpell = false;
+        if (!this.canCastSpell) {
+            return undefined;
+        }
+        playerState.mana = 0;
+        const power = this.spellPower;
+        return rank => power * (rank == EnemyRank.Boss ? BattleTDGameSimulator.SPELL_BOSS_FACTOR : 1);
+    }
+
+    /** After a boss wave, the player gets to pick a relic. */
+    private offerRelics() {
+        const { playerState, waveState } = this.gameState;
+        const available = Object.values(RelicId).filter(relic => !playerState.relics.includes(relic));
+        if (bossesForWave(waveState.waveNumber).length > 0 && available.length > 0) {
+            playerState.relicOffer = this.shuffle(available).slice(0, RELIC_CHOICES);
+        }
+    }
+
+    public pickRelic(relic: RelicId) {
+        const { playerState } = this.gameState;
+        if (playerState.relicOffer?.includes(relic)) {
+            playerState.relics.push(relic);
+            playerState.relicOffer = undefined;
         }
     }
 
@@ -150,14 +226,14 @@ export class BattleTDGameSimulator {
             return false;
         }
         shopState.offerings[shopIndex] = null;
-        this.addToBench(card.towerId, 1, 0);
+        this.addToBench(card.towerId);
         return true;
     }
 
     /** Adds a tower to the bench. If that completes a set of three, they are all replaced by one with an extra star. */
-    private addToBench(towerId: TowerId, stars: number, xp: number) {
+    private addToBench(towerId: TowerId, stars: number = 1, xp: number = 0, roundsSurvived: number = 0) {
         const { playerState, mapState } = this.gameState;
-        playerState.bench.push({ id: this.nextTowerId++, towerId, stars, xp });
+        playerState.bench.push({ id: this.nextTowerId++, towerId, stars, xp, roundsSurvived });
 
         const isCopy = (tower: TowerInstance) => tower.towerId == towerId && tower.stars == stars;
         const placed = Object.entries(mapState.towers).filter(([, tower]) => isCopy(tower));
@@ -170,11 +246,16 @@ export class BattleTDGameSimulator {
         playerState.selectedTile = undefined;
         playerState.bench = playerState.bench.filter(tower => !isCopy(tower));
         placed.forEach(([tile]) => delete mapState.towers[tile]);
-        this.addToBench(towerId, stars + 1, copies.reduce((total, tower) => total + tower.xp, 0));
+        this.addToBench(
+            towerId,
+            stars + 1,
+            copies.reduce((total, tower) => total + tower.xp, 0),
+            Math.max(...copies.map(tower => tower.roundsSurvived))
+        );
     }
 
     public buyShopRefresh(): boolean {
-        if (!this.spend(BattleTDGameSimulator.refreshCost(this.gameState.shopState))) {
+        if (!this.spend(BattleTDGameSimulator.refreshCost(this.gameState))) {
             return false;
         }
         this.gameState.shopState.refreshes++;
@@ -248,12 +329,18 @@ export class BattleTDGameSimulator {
     }
 
     private payWaveIncome() {
-        const { playerState, waveState } = this.gameState;
+        const { mapState, playerState, waveState } = this.gameState;
         if (waveState.waveNumber == 0) {
             return; // nothing has been fought yet, this is the start of the game
         }
         waveState.lastIncome = BattleTDGameSimulator.BASE_INCOME
-            + Math.floor(waveState.waveNumber / BattleTDGameSimulator.WAVES_PER_INCOME_RAISE);
+            + Math.floor(waveState.waveNumber / BattleTDGameSimulator.WAVES_PER_INCOME_RAISE)
+            + (playerState.relics.includes(RelicId.GoldenGoose) ? GOOSE_GOLD : 0);
+        if (playerState.relics.includes(RelicId.PhoenixFeather)) {
+            const { castle } = playerState;
+            castle.hp = Math.min(castle.maxHp, castle.hp + FEATHER_HEAL);
+        }
+        Object.values(mapState.towers).forEach(tower => tower.roundsSurvived++);
         waveState.lastInterest = BattleTDGameSimulator.interestOn(playerState.gold);
         this.gainXp(BattleTDGameSimulator.XP_PER_WAVE);
         playerState.gold += waveState.lastIncome + waveState.lastInterest;
@@ -267,6 +354,7 @@ export class BattleTDGameSimulator {
             : BattleTDGameSimulator.BUY_PHASE_TIME_MILLIS;
         waveState.phaseTimeRemainingMillis = waveState.phaseTime;
         shopState.refreshes = 0;
+        waveState.nextWave = this.rollWave(waveState.waveNumber + 1);
         if (!shopState.lock) {
             shopState.offerings = this.rollShop();
         }
@@ -278,7 +366,8 @@ export class BattleTDGameSimulator {
         waveState.phaseTime = BattleTDGameSimulator.PRE_BATTLE_PHASE_TIME_MILLIS;
         waveState.phaseTimeRemainingMillis = waveState.phaseTime;
         waveState.waveNumber++;
-        waveState.spawnQueue = this.rollWave(waveState.waveNumber);
+        waveState.spawnQueue = waveState.nextWave;
+        waveState.nextWave = [];
         waveState.enemyCount = waveState.spawnQueue.length;
         waveState.enemiesRemaining = waveState.enemyCount;
     }

@@ -10,17 +10,25 @@ import {
   towerSpriteInfos
 } from "@/phaser/battletd/model/Towers";
 import { TowerInstance } from "@/phaser/battletd/model/GameState";
-import { killXp, levelForXp, TowerStats, towerStats } from "@/phaser/battletd/model/Upgrades";
+import { EnemyRank } from "@/phaser/battletd/model/Enemies";
+import { killXp, levelForXp, towerContext, TowerStats, towerStats } from "@/phaser/battletd/model/Upgrades";
 import { SpriteInfo } from "@/phaser/battletd/model/Common";
 import FilterMode = Phaser.Textures.FilterMode;
 import ArcadePhysicsCallback = Phaser.Types.Physics.Arcade.ArcadePhysicsCallback;
 
 const DOUBLE_ATTACK_DELAY_MILLIS = 120;
+/** Damage at the very edge of a blast, compared to its center. */
+const EDGE_DAMAGE = 0.3;
+/** Damage of burning ground every time it hurts, compared to the blast that caused it. */
+const GROUND_FIRE_DAMAGE = 0.08;
+const LIGHTNING_SOAK_FACTOR = 2;
 
 export interface TowerProps {
   readonly instance: TowerInstance,
   /** Whether the tower stands on a marked plot. */
   readonly boosted: boolean,
+  /** The map tile it stands on, see tileKey(). */
+  readonly tile: string,
 }
 
 export class Tower extends Phaser.GameObjects.Container {
@@ -28,6 +36,7 @@ export class Tower extends Phaser.GameObjects.Container {
   private readonly reloadIndicator: Phaser.GameObjects.Rectangle;
   public readonly instance: TowerInstance;
   private readonly boosted: boolean;
+  private readonly tile: string;
   private stats: TowerStats;
   private readonly towerDefinition: TowerDefinition;
   private readonly projectiles: Phaser.Physics.Arcade.Group;
@@ -39,8 +48,9 @@ export class Tower extends Phaser.GameObjects.Container {
     super(scene, x, y);
     this.instance = props.instance;
     this.boosted = props.boosted;
+    this.tile = props.tile;
     this.towerDefinition = towerDefinitions[this.instance.towerId];
-    this.stats = towerStats(this.instance, this.boosted);
+    this.stats = towerStats(this.instance, undefined, this.boosted);
     this.towerSprite = this.createTowerSprite();
     this.reloadIndicator = this.createReloadIndicator();
     this.add([this.towerSprite, this.reloadIndicator, ...this.createStars()]);
@@ -51,9 +61,10 @@ export class Tower extends Phaser.GameObjects.Container {
     this.collider = this.scene.physics.add.overlap(this.projectiles, (this.scene as GameScene).monsters, this.hitMonster.bind(this));
   }
 
-  /** To be called whenever something changes that the stats depend on, like the active synergies. */
+  /** To be called whenever something changes that the stats depend on, like the active synergies or the towers around it. */
   public refreshStats() {
-    this.stats = towerStats(this.instance, this.boosted, (this.scene as GameScene).synergies);
+    const { gameState } = (this.scene as GameScene).gameSimulator;
+    this.stats = towerStats(this.instance, towerContext(gameState, this.tile), this.boosted);
   }
 
   /** Keeps the tower from attacking for a while. */
@@ -66,6 +77,10 @@ export class Tower extends Phaser.GameObjects.Container {
     return this.stats.range;
   }
 
+  public get minRange(): number {
+    return this.stats.minRange;
+  }
+
   /** Pick the tower up from the map, along with any shots still in the air. */
   destroy(fromScene?: boolean) {
     if (!fromScene) {
@@ -76,27 +91,45 @@ export class Tower extends Phaser.GameObjects.Container {
     super.destroy(fromScene);
   }
 
-  private hit(monster: Monster, damage: number) {
-    const { slow, burn, rootChance } = this.stats;
+  /** A direct hit is one on the enemy that was aimed at, rather than one that was merely close to it or behind it. */
+  private hit(monster: Monster, damage: number, direct: boolean) {
+    if (!monster.active) {
+      return;
+    }
+    const { slow, soak, burn, directBonus, focusBonus, slowedBonus, executeBelow, ignoresArmor } = this.stats;
+    const { type, rootChance = 0 } = this.towerDefinition.projectile;
+    const isLightning = type == ProjectileType.Lightning || this.towerDefinition.projectile.chain != undefined;
+    const fullDamage = damage
+      * (direct ? 1 + directBonus : 1)
+      * (focusBonus > 0 ? 1 + focusBonus * monster.addFocus() : 1)
+      * (1 + monster.soakBonus * (isLightning ? LIGHTNING_SOAK_FACTOR : 1))
+      * (monster.isSlowed ? 1 + slowedBonus : 1);
+    const absorbed = monster.absorb(fullDamage, ignoresArmor);
+    if (absorbed == 0) {
+      return;
+    }
     if (slow) {
       monster.applySlow(slow.factor, slow.duration);
     }
+    if (soak > 0) {
+      monster.applySoak(soak);
+    }
     if (burn > 0) {
-      monster.applyBurn(damage * burn, this.dealDamage);
+      monster.applyBurn(fullDamage * burn, this.dealDamage);
     }
     if (Math.random() < rootChance) {
       monster.applyRoot();
     }
-    this.dealDamage(monster, damage);
+    const executes = monster.rank != EnemyRank.Boss && monster.hpFraction < executeBelow;
+    this.dealDamage(monster, executes ? Infinity : absorbed);
   }
 
   private dealDamage = (monster: Monster, damage: number) => {
-    // TODO: apply modifiers based on projectile damage type and monster resistances / weaknesses
     if (!monster.takeDamage(damage) || !this.active) {
       return;
     }
     const levelBefore = levelForXp(this.instance.xp);
-    this.instance.xp += killXp[monster.rank];
+    this.instance.xp += killXp[monster.rank] * this.stats.xpMultiplier;
     if (levelForXp(this.instance.xp) > levelBefore) {
       this.refreshStats();
       levelUp(this.scene, this);
@@ -160,7 +193,10 @@ export class Tower extends Phaser.GameObjects.Container {
 
   protected getFurthestInPath(monsters: Phaser.GameObjects.Group): Monster | undefined {
     const monsterUnits = monsters.getChildren() as Monster[];
-    const monstersInRange = monsterUnits.filter(monster => Phaser.Math.Distance.Between(this.x, this.y, monster.x, monster.y) < this.range);
+    const monstersInRange = monsterUnits.filter(monster => {
+      const distance = Phaser.Math.Distance.BetweenPoints(this, monster);
+      return distance < this.range && distance >= this.minRange;
+    });
     if (monstersInRange.length == 0) {
       return;
     }
@@ -254,7 +290,7 @@ export class Tower extends Phaser.GameObjects.Container {
 
   private hitChain(struck: Monster[]) {
     const falloff = this.towerDefinition.projectile.chain?.falloff ?? 1;
-    struck.forEach((monster, i) => this.hit(monster, this.stats.damage * Math.pow(falloff, i)));
+    struck.forEach((monster, i) => this.hit(monster, this.stats.damage * Math.pow(falloff, i), i == 0));
   }
 
   /** The enemies that lightning reaches by jumping onward from its first target, starting with that target. */
@@ -291,9 +327,15 @@ export class Tower extends Phaser.GameObjects.Container {
     const damage = this.stats.damage;
     lobShell(scene, projectileSpriteInfos[type].texture, { x: this.x, y: this.y }, landing, flightTime * 1000, () => {
       explosion(scene, landing, splashRadius, type == ProjectileType.Spore ? sporeColors : fireColors);
-      (scene.monsters.getChildren() as Monster[])
-        .filter(monster => Phaser.Math.Distance.BetweenPoints(monster, landing) <= splashRadius)
-        .forEach(monster => this.hit(monster, damage));
+      if (this.stats.leavesFire && this.active) {
+        scene.burnGround(landing, splashRadius, damage * GROUND_FIRE_DAMAGE, this.dealDamage);
+      }
+      scene.monstersWithin(landing, splashRadius)
+        .sort((a, b) => a.distance - b.distance)
+        .forEach(({ monster, distance }, i) => {
+          const falloff = 1 - (1 - EDGE_DAMAGE) * distance / splashRadius;
+          this.hit(monster, damage * falloff, i == 0);
+        });
     });
   }
 
@@ -385,11 +427,13 @@ export class Tower extends Phaser.GameObjects.Container {
     if (!shot.active || !target.active) {
       return;
     }
+    let isFirstHit = true;
     if (this.towerDefinition.projectile.pierce) {
       const alreadyHit: Set<Monster> = shot.getData('hit') ?? new Set<Monster>();
       if (alreadyHit.has(target)) {
         return;
       }
+      isFirstHit = alreadyHit.size == 0;
       shot.setData('hit', alreadyHit.add(target));
     } else {
       shot.destroy();
@@ -401,7 +445,7 @@ export class Tower extends Phaser.GameObjects.Container {
       }
       this.hitChain(struck);
     } else {
-      this.hit(target, this.stats.damage);
+      this.hit(target, this.stats.damage, isFirstHit);
     }
   }
 }

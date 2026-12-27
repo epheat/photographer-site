@@ -24,7 +24,7 @@
       <dl class="stats">
         <div><dt>Damage</dt><dd>{{ damage }}</dd></div>
         <div><dt>Shots/s</dt><dd>{{ shotsPerSecond }}</dd></div>
-        <div><dt>Range</dt><dd>{{ definition.range }}</dd></div>
+        <div><dt>Range</dt><dd>{{ definition.minRange ? `${definition.minRange}-` : "" }}{{ definition.range }}</dd></div>
       </dl>
       <div class="cost">
         <div class="coin" />

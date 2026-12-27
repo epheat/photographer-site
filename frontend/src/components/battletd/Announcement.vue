@@ -13,6 +13,7 @@ import { defineComponent, PropType } from "vue";
 import Confetti from "@/components/battletd/Confetti.vue";
 import { bossDefinitions, bossesForWave } from "@/phaser/battletd/model/Enemies";
 import { GameState } from "@/phaser/battletd/model/GameState";
+import { towerLimit } from "@/phaser/battletd/model/Relics";
 import { playerLevels, playerProgress } from "@/phaser/battletd/model/PlayerLevel";
 
 interface Message {
@@ -37,14 +38,14 @@ export default defineComponent({
   },
   watch: {
     'gameState.playerState.xp'(xp: number, before: number) {
-      const { level, shopSize, towerLimit } = playerProgress(xp);
+      const { level, shopSize } = playerProgress(xp);
       const levelBefore = playerProgress(before).level;
       if (level > levelBefore) {
         const newSlot = shopSize > playerLevels[levelBefore - 1].shopSize;
         this.message = {
           id: `level-${level}`,
           title: `Level ${level}`,
-          text: `${towerLimit} towers allowed${newSlot ? ", new shop slot" : ""}`,
+          text: `${towerLimit(this.gameState.playerState)} towers allowed${newSlot ? ", new shop slot" : ""}`,
         };
       } else if (level < levelBefore) {
         this.message = undefined; // a new game

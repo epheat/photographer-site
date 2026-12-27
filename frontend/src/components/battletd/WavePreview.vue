@@ -1,0 +1,124 @@
+<template>
+  <div class="battletd-wave-preview">
+    <strong>Next</strong>
+    <div v-for="squad in squads" :key="squad.type" class="squad" :title="squad.trait && traitDescriptions[squad.trait]">
+      <div class="sprite" :style="squad.sprite" />
+      <div>
+        <div class="count">{{ squad.name ?? `x${squad.count}` }}</div>
+        <div v-if="squad.trait" class="trait" :class="squad.trait.toLowerCase()">
+          <GameIcon :path="traitIcons[squad.trait]" /> {{ squad.trait }}
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+<script lang="ts">
+import { defineComponent, PropType, StyleValue } from "vue";
+import GameIcon from "@/components/battletd/GameIcon.vue";
+import { traitIcons } from "@/components/battletd/icons";
+import { enemyImages } from "@/phaser/battletd/model/EnemyImages";
+import {
+  bossDefinitions, enemyDefinitions, EnemyTrait, EnemyType, getEnemySheet, traitDescriptions
+} from "@/phaser/battletd/model/Enemies";
+import { Direction } from "@/phaser/battletd/model/Common";
+
+interface Squad {
+  type: EnemyType,
+  /** Only for bosses. */
+  name?: string,
+  count: number,
+  trait?: EnemyTrait,
+  sprite: StyleValue,
+}
+
+export default defineComponent({
+  components: {GameIcon},
+  props: {
+    enemies: {
+      type: Array as PropType<EnemyType[]>,
+      required: true,
+    },
+  },
+  data() {
+    return {
+      traitDescriptions,
+      traitIcons,
+    }
+  },
+  computed: {
+    squads(): Squad[] {
+      return [...new Set(this.enemies)].map(type => ({
+        type,
+        name: bossDefinitions[type]?.name,
+        count: this.enemies.filter(enemy => enemy == type).length,
+        trait: enemyDefinitions[type].trait,
+        sprite: this.spriteStyle(type),
+      }));
+    },
+  },
+  methods: {
+    /** The first frame of the enemy walking towards the player, always 32 pixels big. */
+    spriteStyle(type: EnemyType): StyleValue {
+      const { columns, walkStart, rows } = getEnemySheet(type);
+      return {
+        backgroundImage: `url(${enemyImages[type]})`,
+        backgroundSize: `${columns * 32}px auto`,
+        backgroundPosition: `${-walkStart * 32}px ${-rows.indexOf(Direction.DOWN) * 32}px`,
+      };
+    },
+  },
+})
+</script>
+
+<style lang="scss" scoped>
+.battletd-wave-preview {
+  position: absolute;
+  bottom: 6px;
+  left: 8px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 5px 12px;
+  border-radius: 10px;
+  background-color: rgba(27, 29, 42, 0.85);
+  font-size: 13px;
+}
+
+.squad {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sprite {
+  width: 32px;
+  height: 32px;
+  image-rendering: pixelated;
+}
+
+.count {
+  font-weight: 700;
+}
+
+.trait {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+
+  .battletd-game-icon {
+    width: 13px;
+    height: 13px;
+  }
+
+  &.armored {
+    color: #d5dbe6;
+  }
+  &.shielded {
+    color: #8fd4ff;
+  }
+  &.swift {
+    color: #ffe14a;
+  }
+}
+</style>
