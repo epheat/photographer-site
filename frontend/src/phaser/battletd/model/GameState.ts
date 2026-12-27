@@ -18,6 +18,7 @@ export class BattleTDGameState implements GameState {
             xp: 0,
             bench: [],
             selectedCard: undefined,
+            selectedTile: undefined,
             castle: {
                 hp: 20,
                 maxHp: 20,
@@ -73,9 +74,12 @@ export interface PlayerState {
         maxHp: number;
     },
     gold: number,
+    /** Total experience, see playerProgress(). */
     xp: number,
     bench: TowerInstance[],
+    /** The selected tower: an index on the bench, or a tile on the map. At most one of them is set. */
     selectedCard: number | undefined,
+    selectedTile: string | undefined,
 }
 
 export interface MapState {

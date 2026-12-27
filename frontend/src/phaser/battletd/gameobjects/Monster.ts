@@ -11,6 +11,11 @@ export interface MonsterProps {
   laneOffset?: Phaser.Types.Math.Vector2Like;
 }
 
+const ROOT_MILLIS = 900;
+const ROOT_IMMUNITY_MILLIS = 2500;
+const BURN_TICK_MILLIS = 400;
+const BURN_PER_TICK = 0.3;
+
 const rankScale: { [key in EnemyRank]: number } = {
   [EnemyRank.Soldier]: 1,
   [EnemyRank.Commander]: 1.1,
@@ -32,6 +37,12 @@ export class Monster extends Phaser.GameObjects.Container {
   private readonly path: Phaser.Curves.Path;
   private readonly pathProgressSpeed: number; // amount to move on the path per tick, normalized between 0 and 1
   public pathProgress: number; // progress on the path normalized between 0 and 1
+
+  private slow = { factor: 0, remaining: 0 };
+  private rootRemaining: number = 0;
+  private rootImmunity: number = 0;
+  private burn = { pool: 0, untilTick: 0 };
+  private dealBurn?: (monster: Monster, damage: number) => void;
 
   constructor(scene: Phaser.Scene, path: Phaser.Curves.Path, x: number, y: number, props: MonsterProps) {
     super(scene, x, y);
@@ -60,8 +71,58 @@ export class Monster extends Phaser.GameObjects.Container {
     this.pathProgress = 0.0;
   }
 
+  /** Path progress per second, after slows and roots. */
+  private get currentSpeed(): number {
+    return this.rootRemaining > 0 ? 0 : this.pathProgressSpeed * (1 - this.slow.factor);
+  }
+
+  /** The strongest slow wins, they don't add up. */
+  public applySlow(factor: number, duration: number) {
+    if (factor >= this.slow.factor) {
+      this.slow = { factor, remaining: duration };
+    }
+  }
+
+  public applyRoot() {
+    if (this.rootImmunity <= 0) {
+      this.rootRemaining = ROOT_MILLIS;
+      this.rootImmunity = ROOT_MILLIS + ROOT_IMMUNITY_MILLIS;
+    }
+  }
+
+  /** Damage that is dealt bit by bit. The callback deals it, so that the tower gets credit for the kill. */
+  public applyBurn(damage: number, deal: (monster: Monster, damage: number) => void) {
+    this.burn.pool += damage;
+    this.dealBurn = deal;
+  }
+
+  private updateEffects(delta: number) {
+    this.slow.remaining -= delta;
+    if (this.slow.remaining <= 0) {
+      this.slow.factor = 0;
+    }
+    this.rootRemaining -= delta;
+    this.rootImmunity -= delta;
+    this.monster.setTint(this.rootRemaining > 0 ? 0x8fdc5a
+      : this.slow.factor > 0 ? 0x8fc7ff
+      : this.burn.pool >= 1 ? 0xffa060
+      : 0xffffff);
+
+    this.burn.untilTick -= delta;
+    if (this.burn.untilTick <= 0 && this.burn.pool > 0) {
+      this.burn.untilTick = BURN_TICK_MILLIS;
+      const damage = this.burn.pool < 1 ? this.burn.pool : this.burn.pool * BURN_PER_TICK;
+      this.burn.pool -= damage;
+      this.dealBurn?.(this, damage);
+    }
+  }
+
   update(time: number, delta: number) {
-    this.pathProgress += this.pathProgressSpeed * delta / 1000;
+    this.updateEffects(delta);
+    if (!this.active) {
+      return; // burned to death
+    }
+    this.pathProgress += this.currentSpeed * delta / 1000;
     if (this.pathProgress >= 1) {
       eventBus.emit(events.monsterReachedPathEnd, this);
       this.destroy();
@@ -72,7 +133,9 @@ export class Monster extends Phaser.GameObjects.Container {
     const nextPosition = this.path.getPoint(this.pathProgress).add(this.laneOffset as Vector2);
     this.setPosition(nextPosition.x, nextPosition.y);
     this.velocity = nextPosition.subtract(currentPosition).scale(1 / delta * 1000);
-    this.playWalk(this.getDirection(this.velocity));
+    if (this.velocity.lengthSq() > 0) {
+      this.playWalk(this.getDirection(this.velocity));
+    }
   }
 
   private playWalk(direction: Direction) {
@@ -86,7 +149,7 @@ export class Monster extends Phaser.GameObjects.Container {
 
   /** Where this monster will be on the path after the given number of seconds. */
   public predictPosition(seconds: number): Vector2 {
-    return this.path.getPoint(Math.min(1, this.pathProgress + this.pathProgressSpeed * seconds)).add(this.laneOffset as Vector2);
+    return this.path.getPoint(Math.min(1, this.pathProgress + this.currentSpeed * seconds)).add(this.laneOffset as Vector2);
   }
 
   /** Returns whether this was the killing blow. */

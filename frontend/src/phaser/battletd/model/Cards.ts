@@ -14,65 +14,51 @@ export interface TowerCard {
     readonly cost: number;
 }
 
-export const rustyCannonTowerCard: TowerCard = {
-    towerId: TowerId.RustyCannon,
-    rarity: RarityType.Common,
-    cost: 2,
+const rarityCosts: { [key in RarityType]: number } = {
+    [RarityType.Common]: 2,
+    [RarityType.Uncommon]: 3,
+    [RarityType.Rare]: 4,
+    [RarityType.Epic]: 5,
+    [RarityType.Legendary]: 6,
 }
 
-export const blastMortarTowerCard: TowerCard = {
-    towerId: TowerId.BlastMortar,
-    rarity: RarityType.Common,
-    cost: 3,
+const towersByRarity: { [key in RarityType]: TowerId[] } = {
+    [RarityType.Common]: [
+        TowerId.RustyCannon,
+        TowerId.BlastMortar,
+        TowerId.PelletGun,
+        TowerId.HuntingBow,
+        TowerId.LeafSlinger,
+        TowerId.WaterUrn,
+        TowerId.EmberCandles,
+    ],
+    [RarityType.Uncommon]: [
+        TowerId.CompoundBow,
+        TowerId.Catapult,
+        TowerId.SpinyCactus,
+        TowerId.IceCrystal,
+        TowerId.SparkTotem,
+    ],
+    [RarityType.Rare]: [
+        TowerId.TeslaCoil,
+        TowerId.Flamethrower,
+        TowerId.Ballista,
+        TowerId.FrostBow,
+        TowerId.SporePot,
+    ],
+    [RarityType.Epic]: [
+        TowerId.ReactorCore,
+        TowerId.StormBow,
+        TowerId.TidePalm,
+    ],
+    [RarityType.Legendary]: [
+        TowerId.ElderTree,
+        TowerId.AuroraDome,
+    ],
 }
 
-export const pelletGunTowerCard: TowerCard = {
-    towerId: TowerId.PelletGun,
-    rarity: RarityType.Common,
-    cost: 2,
-}
-
-export const compoundBowTowerCard: TowerCard = {
-    towerId: TowerId.CompoundBow,
-    rarity: RarityType.Uncommon,
-    cost: 2,
-}
-
-export const catapultTowerCard: TowerCard = {
-    towerId: TowerId.Catapult,
-    rarity: RarityType.Uncommon,
-    cost: 2,
-}
-
-export const teslaCoilTowerCard: TowerCard = {
-    towerId: TowerId.TeslaCoil,
-    rarity: RarityType.Rare,
-    cost: 3,
-}
-
-export const flamethrowerTowerCard: TowerCard = {
-    towerId: TowerId.Flamethrower,
-    rarity: RarityType.Rare,
-    cost: 4,
-}
-
-export const reactorCoreTowerCard: TowerCard = {
-    towerId: TowerId.ReactorCore,
-    rarity: RarityType.Epic,
-    cost: 5,
-}
-
-
-export const towerCards: TowerCard[] = [
-    rustyCannonTowerCard,
-    blastMortarTowerCard,
-    pelletGunTowerCard,
-    compoundBowTowerCard,
-    catapultTowerCard,
-    teslaCoilTowerCard,
-    flamethrowerTowerCard,
-    reactorCoreTowerCard,
-]
+export const towerCards: TowerCard[] = Object.values(RarityType).flatMap(rarity =>
+    towersByRarity[rarity].map(towerId => ({ towerId, rarity, cost: rarityCosts[rarity] })));
 
 export function getTowerCard(towerId: TowerId): TowerCard | undefined {
     return towerCards.find(card => card.towerId == towerId);

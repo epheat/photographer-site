@@ -11,7 +11,7 @@
     />
     <p class="hint" v-if="towers.length == 0">Towers you buy wait here until you place them.</p>
     <p class="hint" v-else-if="selectedCard != undefined && towers.length < 5">
-      Build anywhere on land. Golden plots add {{ plotBonusPercent }}% range and damage.
+      Build on any land. Golden plots add {{ plotBonusPercent }}% range and damage.
     </p>
   </div>
 </template>
@@ -52,12 +52,10 @@ export default defineComponent({
   gap: 8px;
   min-height: 64px;
   padding: 8px;
-  background-color: #abacbf;
-  border-radius: 0 0 6px 6px;
 }
 
 .hint {
-  max-width: 260px;
+  max-width: 230px;
   margin: 0;
   font-size: 14px;
 

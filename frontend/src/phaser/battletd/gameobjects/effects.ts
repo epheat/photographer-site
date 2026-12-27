@@ -19,7 +19,42 @@ export function createEffectTextures(scene: Phaser.Scene) {
   }
   const graphics = scene.make.graphics({}, false);
   graphics.fillStyle(0xffffff).fillCircle(4, 4, 4);
-  graphics.generateTexture('spark', 8, 8);
+  graphics.generateTexture('spark', 8, 8).clear();
+
+  // projectiles, pointing to the right
+  graphics.fillStyle(0x6b4423).fillRect(1, 2, 10, 1);
+  graphics.fillStyle(0xf4f4f4).fillRect(0, 1, 3, 1).fillRect(0, 3, 3, 1).fillTriangle(10, 0, 14, 2.5, 10, 5);
+  graphics.generateTexture('arrow', 14, 5).clear();
+
+  graphics.fillStyle(0x3a2a1a).fillRect(0, 2, 16, 3);
+  graphics.fillStyle(0xc9d3dc).fillTriangle(14, 0, 22, 3.5, 14, 7).fillRect(0, 0, 4, 2).fillRect(0, 5, 4, 2);
+  graphics.generateTexture('bolt', 22, 7).clear();
+
+  graphics.fillStyle(0x2f6b2a).fillEllipse(5, 3, 10, 6);
+  graphics.fillStyle(0x9be05a).fillEllipse(5, 3, 7, 4);
+  graphics.fillStyle(0x2f6b2a).fillRect(1, 3, 8, 1);
+  graphics.generateTexture('leaf', 10, 6).clear();
+
+  graphics.fillStyle(0x2c4a1e).fillTriangle(0, 0, 9, 2.5, 0, 5);
+  graphics.fillStyle(0xe8f5c8).fillRect(0, 2, 5, 1);
+  graphics.generateTexture('thorn', 9, 5).clear();
+
+  graphics.fillStyle(0x2b6fc4).fillCircle(5, 5, 5);
+  graphics.fillStyle(0x6fc1ff).fillCircle(5, 5, 3.5);
+  graphics.fillStyle(0xffffff).fillRect(3, 2, 2, 2);
+  graphics.generateTexture('water', 10, 10).clear();
+
+  graphics.fillStyle(0x4aa3e0).fillTriangle(0, 3.5, 5, 0, 14, 3.5).fillTriangle(0, 3.5, 5, 7, 14, 3.5);
+  graphics.fillStyle(0xe6f8ff).fillTriangle(3, 3.5, 6, 1.5, 12, 3.5);
+  graphics.generateTexture('ice', 14, 7).clear();
+
+  graphics.lineStyle(7, 0x2b6fc4, 0.9).beginPath().arc(0, 15, 12, -1.1, 1.1).strokePath();
+  graphics.lineStyle(3, 0xd8f3ff, 1).beginPath().arc(1, 15, 14, -1.0, 1.0).strokePath();
+  graphics.generateTexture('wave', 18, 30).clear();
+
+  graphics.fillStyle(0x4d2a63).fillCircle(5, 5, 5);
+  graphics.fillStyle(0xb4e35a).fillCircle(4, 4, 2).fillCircle(7, 6, 1.5);
+  graphics.generateTexture('spore', 10, 10);
   graphics.destroy();
 }
 
@@ -75,9 +110,16 @@ function jaggedLine(from: Point, to: Point): Point[] {
   return points;
 }
 
+export interface BlastColors {
+  readonly ring: number,
+  readonly particles: number[],
+}
+export const fireColors: BlastColors = { ring: 0xffa630, particles: [0xfff0b0, 0xffa630, 0xe0482a, 0x5a4a44] };
+export const sporeColors: BlastColors = { ring: 0xa8d84a, particles: [0xe6ffb0, 0xa8d84a, 0x7a4a9c] };
+
 /** A blast whose ring grows to exactly the splash radius, so what you see is what gets hit. */
-export function explosion(scene: Phaser.Scene, at: Point, radius: number) {
-  const ring = scene.add.circle(at.x, at.y, radius, 0xffa630, 0.45)
+export function explosion(scene: Phaser.Scene, at: Point, radius: number, colors: BlastColors = fireColors) {
+  const ring = scene.add.circle(at.x, at.y, radius, colors.ring, 0.45)
     .setStrokeStyle(2, 0xfff0b0)
     .setDepth(Depth.Effect)
     .setScale(0.2);
@@ -93,7 +135,7 @@ export function explosion(scene: Phaser.Scene, at: Point, radius: number) {
     speed: { min: radius, max: radius * 3 },
     lifespan: { min: 200, max: 420 },
     scale: { start: 1, end: 0 },
-    tint: [0xfff0b0, 0xffa630, 0xe0482a, 0x5a4a44],
+    tint: colors.particles,
   });
 }
 
@@ -159,6 +201,16 @@ export function levelUp(scene: Phaser.Scene, at: Point) {
     resolution: 2,
   }).setOrigin(0.5).setDepth(Depth.Effect);
   scene.tweens.add({ targets: label, y: at.y - 28, alpha: 0, delay: 200, duration: 700, onComplete: () => label.destroy() });
+}
+
+/** Gold coins flying out of a tower that was just sold. */
+export function soldBurst(scene: Phaser.Scene, at: Point) {
+  burst(scene, at, 12, {
+    speed: { min: 40, max: 100 },
+    lifespan: 400,
+    scale: { start: 0.8, end: 0.2 },
+    tint: [0xf1f199, 0xc9c946],
+  });
 }
 
 /** A tower being pulled off the map, down towards the bench. */

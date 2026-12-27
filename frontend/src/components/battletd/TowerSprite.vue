@@ -4,11 +4,18 @@
 <script lang="ts">
 import { defineComponent, PropType, StyleValue } from "vue";
 import { TowerId, towerSpriteInfos } from "@/phaser/battletd/model/Towers";
+import nature from "@/phaser/battletd/assets/tiles/miniworld/nature.png";
+import things from "@/phaser/battletd/assets/tiles/miniworld/things.png";
 import buildings from "@/phaser/battletd/assets/tiles/miniworld/buildings.png";
 
-const SHEET_WIDTH = 1024;
 const TILE_SIZE = 16;
-const COLUMNS = SHEET_WIDTH / TILE_SIZE;
+
+// keyed by the texture names that GameScene loads them under
+const sheets: { [texture: string]: { image: string, width: number } } = {
+  buildings_sprites: { image: buildings, width: 1024 },
+  nature_sprites: { image: nature, width: 512 },
+  things_sprites: { image: things, width: 512 },
+};
 
 // Shows the same spritesheet frame that the tower uses on the map.
 export default defineComponent({
@@ -24,14 +31,16 @@ export default defineComponent({
   },
   computed: {
     spriteStyle(): StyleValue {
-      const frame = towerSpriteInfos[this.towerId].frame ?? 0;
+      const { texture, frame = 0 } = towerSpriteInfos[this.towerId];
+      const { image, width } = sheets[texture];
+      const columns = width / TILE_SIZE;
       const size = TILE_SIZE * this.scale;
       return {
         width: `${size}px`,
         height: `${size}px`,
-        backgroundImage: `url(${buildings})`,
-        backgroundSize: `${SHEET_WIDTH * this.scale}px auto`,
-        backgroundPosition: `${-(frame % COLUMNS) * size}px ${-Math.floor(frame / COLUMNS) * size}px`,
+        backgroundImage: `url(${image})`,
+        backgroundSize: `${width * this.scale}px auto`,
+        backgroundPosition: `${-(frame % columns) * size}px ${-Math.floor(frame / columns) * size}px`,
       }
     }
   }

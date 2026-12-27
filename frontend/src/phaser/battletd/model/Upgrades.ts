@@ -1,6 +1,8 @@
 import { GameState, TowerInstance } from "@/phaser/battletd/model/GameState";
 import { EnemyRank } from "@/phaser/battletd/model/Enemies";
-import { PLOT_BONUS, towerDefinitions, TowerId } from "@/phaser/battletd/model/Towers";
+import { SynergyBonuses } from "@/phaser/battletd/model/Synergies";
+import { getTowerCard } from "@/phaser/battletd/model/Cards";
+import { PLOT_BONUS, SlowEffect, SynergyId, towerDefinitions, TowerId } from "@/phaser/battletd/model/Towers";
 
 /**
  * --- STARS --- three of the same tower combine into one with an extra star
@@ -17,7 +19,7 @@ export interface StarUpgrade {
     readonly extraJumps?: number,
 }
 
-// Placement is unlimited, so a combined tower has to clearly beat the three (or nine) towers that went into it.
+// A combined tower has to clearly beat the three (or nine) towers that went into it, even with room to place them all.
 const defaultStarUpgrades: StarUpgrade[] = [{ damage: 1 }, { damage: 3.5 }, { damage: 16 }];
 
 const starUpgrades: { [key in TowerId]?: StarUpgrade[] } = {
@@ -65,24 +67,45 @@ export interface TowerStats {
     readonly reloadTime: number,
     readonly range: number,
     readonly jumps: number,
+    readonly slow?: SlowEffect,
+    /** Extra damage dealt over time, as a fraction of each hit. */
+    readonly burn: number,
+    /** Chance for a hit to stop an enemy in its tracks. */
+    readonly rootChance: number,
 }
 
-export function towerStats(tower: TowerInstance, boosted: boolean = false): TowerStats {
+const MAX_SLOW = 0.75;
+
+export function towerStats(tower: TowerInstance, boosted: boolean = false, bonuses?: SynergyBonuses): TowerStats {
     const definition = towerDefinitions[tower.towerId];
     const upgrade = starUpgrade(tower);
     const plotBonus = boosted ? PLOT_BONUS : 1;
+    const synergy = (id: SynergyId) => definition.synergies.includes(id) ? bonuses?.[id] ?? 0 : 0;
+    const { slow } = definition.projectile;
     const levelBonus = 1 + DAMAGE_PER_LEVEL * (levelForXp(tower.xp) - 1);
     return {
-        damage: definition.projectile.impactDamage * upgrade.damage * levelBonus * plotBonus,
-        reloadTime: definition.reloadTime / (upgrade.fireRate ?? 1),
+        damage: definition.projectile.impactDamage * upgrade.damage * levelBonus * plotBonus
+            * (1 + synergy(SynergyId.Artillery)),
+        reloadTime: definition.reloadTime / (upgrade.fireRate ?? 1) / (1 + synergy(SynergyId.Archery)),
         range: definition.range * (upgrade.range ?? 1) * plotBonus,
         jumps: (definition.projectile.chain?.jumps ?? 0) + (upgrade.extraJumps ?? 0),
+        slow: slow && { ...slow, factor: Math.min(MAX_SLOW, slow.factor + synergy(SynergyId.Water)) },
+        burn: synergy(SynergyId.Elemental),
+        rootChance: synergy(SynergyId.Nature),
     };
 }
 
 /**
  * --- OWNED TOWERS ---
  */
+
+const SELL_FRACTION = 0.75;
+
+/** A bit less than what all of its copies cost, plus a bonus for the experience it has earned. */
+export function sellValue({ towerId, stars, xp }: TowerInstance): number {
+    const paid = (getTowerCard(towerId)?.cost ?? 0) * COPIES_TO_COMBINE ** (stars - 1);
+    return Math.max(1, Math.floor(paid * SELL_FRACTION)) + Math.floor((levelForXp(xp) - 1) / 2);
+}
 
 function isCopy(tower: TowerInstance, towerId: TowerId, stars: number): boolean {
     return tower.towerId == towerId && tower.stars == stars;

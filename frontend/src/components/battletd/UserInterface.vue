@@ -13,22 +13,28 @@
         <div class="hp-bar"><div :style="{ width: `${100 * castle.hp / castle.maxHp}%` }"/></div>
       </div>
     </div>
-    <div class="map-area">
-      <slot />
-      <Transition name="slide">
-        <Shop v-if="showShop && !gameOver" class="shop" :gameState="gameState" @closeShop="showShop = false" />
-      </Transition>
-      <div class="game-over" v-if="gameOver">
-        <h2>Your castle has fallen</h2>
-        <p>You made it to wave {{ gameState.waveState.waveNumber }}.</p>
-        <Button submit @click="$emit('restart')">Play again</Button>
+    <div class="middle">
+      <div class="map-area">
+        <slot />
+        <Transition name="slide">
+          <Shop v-if="showShop && !gameOver" class="shop" :gameState="gameState" @closeShop="showShop = false" />
+        </Transition>
+        <div class="game-over" v-if="gameOver">
+          <h2>Your castle has fallen</h2>
+          <p>You made it to wave {{ gameState.waveState.waveNumber }}.</p>
+          <Button submit @click="$emit('restart')">Play again</Button>
+        </div>
       </div>
+      <SynergyPanel class="side" :gameState="gameState" />
     </div>
-    <Bench
-      :towers="gameState.playerState.bench"
-      :selectedCard="gameState.playerState.selectedCard"
-      @toggleSelected="toggleSelected"
-    />
+    <div class="bottom">
+      <Bench
+        :towers="gameState.playerState.bench"
+        :selectedCard="gameState.playerState.selectedCard"
+        @toggleSelected="toggleSelected"
+      />
+      <SelectedTower class="side" :gameState="gameState" />
+    </div>
   </div>
 </template>
 <script lang="ts">
@@ -36,13 +42,15 @@ import { defineComponent, PropType } from "vue";
 import { events, eventBus } from "@/phaser/battletd/events/EventBus";
 import Shop from "@/components/battletd/Shop.vue";
 import Button from "@/components/Button.vue";
+import SelectedTower from "@/components/battletd/SelectedTower.vue";
+import SynergyPanel from "@/components/battletd/SynergyPanel.vue";
 import Bench from "@/components/battletd/Bench.vue";
 import WaveInfo from "@/components/battletd/WaveInfo.vue";
 import { BattleTDGameState, PlayerState, WavePhase } from "@/phaser/battletd/model/GameState";
 import { BattleTDGameSimulator } from "@/phaser/battletd/model/GameSimulator";
 
 export default defineComponent({
-  components: {Bench, Button, Shop, WaveInfo},
+  components: {Bench, Button, SelectedTower, Shop, SynergyPanel, WaveInfo},
   emits: ['restart'],
   props: {
     gameState: {
@@ -91,7 +99,7 @@ export default defineComponent({
 
 <style lang="scss">
 .battletd-ui {
-  width: 640px;
+  width: 770px;
   margin: 0 auto;
 
   .coin {
@@ -146,6 +154,24 @@ export default defineComponent({
   }
 }
 
+.middle {
+  display: grid;
+  grid-template-columns: 640px 1fr;
+}
+
+.bottom {
+  display: grid;
+  grid-template-columns: 1fr 186px;
+  align-items: center;
+  min-height: 92px;
+  background-color: #abacbf;
+  border-radius: 0 0 6px 6px;
+
+  .side {
+    padding-right: 8px;
+  }
+}
+
 .map-area {
   position: relative;
   overflow: hidden; // the shop slides in from outside of it
@@ -153,17 +179,20 @@ export default defineComponent({
 
 .shop {
   position: absolute;
-  top: 16px;
+  top: 12px;
   left: 50%;
-  width: 480px;
-  margin-left: -240px;
+  width: 600px;
+  margin-left: -308px;
 }
 
 .slide-enter-active, .slide-leave-active {
   transition: transform 0.3s ease-out;
 }
+.slide-leave-active {
+  pointer-events: none; // the map can be used right away
+}
 .slide-enter-from, .slide-leave-to {
-  transform: translateX(-580px);
+  transform: translateX(-640px);
 }
 
 .game-over {

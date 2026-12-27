@@ -14,10 +14,13 @@
     </div>
     <template v-if="!compact">
       <div class="name">{{ card.towerId }}</div>
+      <div class="synergies">
+        <SynergyTag v-for="synergy in definition.synergies" :key="synergy" :synergy="synergy" />
+      </div>
       <div class="description">{{ definition.description }}</div>
       <div class="owned">{{ completesSet ? "Makes a ★★!" : owned > 0 ? `${owned} of 3 owned` : "" }}</div>
       <dl class="stats">
-        <div><dt>Damage</dt><dd>{{ definition.projectile.impactDamage }}</dd></div>
+        <div><dt>Damage</dt><dd>{{ damage }}</dd></div>
         <div><dt>Shots/s</dt><dd>{{ shotsPerSecond }}</dd></div>
         <div><dt>Range</dt><dd>{{ definition.range }}</dd></div>
       </dl>
@@ -33,11 +36,12 @@ import { TowerCard } from "@/phaser/battletd/model/Cards";
 import { TowerDefinition, towerDefinitions } from "@/phaser/battletd/model/Towers";
 import { TowerInstance } from "@/phaser/battletd/model/GameState";
 import { COPIES_TO_COMBINE, levelForXp, towerStats } from "@/phaser/battletd/model/Upgrades";
+import SynergyTag from "@/components/battletd/SynergyTag.vue";
 import TowerSprite from "@/components/battletd/TowerSprite.vue";
 import { defineComponent, PropType } from "vue";
 
 export default defineComponent({
-  components: {TowerSprite},
+  components: {SynergyTag, TowerSprite},
   emits: ['clickTowerCard'],
   props: {
     card: {
@@ -73,6 +77,10 @@ export default defineComponent({
       const { damage, reloadTime, range } = towerStats(this.tower);
       return `${this.card.towerId} ${"★".repeat(this.stars)}, level ${this.level}\n`
         + `${Math.round(damage)} damage, ${(1000 / reloadTime).toFixed(1)} shots/s, ${Math.round(range)} range`;
+    },
+    damage(): string {
+      const { impactDamage, volley } = this.definition.projectile;
+      return volley ? `${volley.count} x ${impactDamage}` : `${impactDamage}`;
     },
     shotsPerSecond(): string {
       return (1000 / this.definition.reloadTime).toFixed(1);
@@ -203,8 +211,15 @@ export default defineComponent({
 }
 
 .description {
-  min-height: 30px;
+  min-height: 28px;
   font-size: 12px;
+}
+
+.synergies {
+  display: flex;
+  justify-content: center;
+  gap: 3px;
+  margin: 4px 0;
 }
 
 .stats {

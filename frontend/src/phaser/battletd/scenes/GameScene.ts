@@ -2,6 +2,7 @@ import Phaser from 'phaser'
 import miniTerrainTileset from "@/phaser/battletd/assets/tiles/miniworld/terrain.png";
 import miniBuildingsTileset from "@/phaser/battletd/assets/tiles/miniworld/buildings.png";
 import miniNatureTileset from "@/phaser/battletd/assets/tiles/miniworld/nature.png";
+import miniThingsTileset from "@/phaser/battletd/assets/tiles/miniworld/things.png";
 import tower from "@/phaser/battletd/assets/tiles/miniworld/tower.png";
 import plot from "@/phaser/battletd/assets/tiles/miniworld/plot.png";
 import orc1 from "@/phaser/battletd/assets/tiles/miniworld/enemies/orc1.png";
@@ -32,11 +33,13 @@ import { TowerPlot } from "@/phaser/battletd/gameobjects/TowerPlot";
 import { Monster } from "@/phaser/battletd/gameobjects/Monster";
 import { eventBus, events } from "@/phaser/battletd/events/EventBus";
 import { tileKey, WavePhase } from "@/phaser/battletd/model/GameState";
+import { SpriteInfo } from "@/phaser/battletd/model/Common";
 import { BattleTDGame } from "@/phaser/battletd/BattleTD";
 import { towerSpriteInfos } from "@/phaser/battletd/model/Towers";
 import { levelForXp, MAX_LEVEL, towerStats, xpForLevel } from "@/phaser/battletd/model/Upgrades";
+import { SynergyBonuses, synergyBonuses } from "@/phaser/battletd/model/Synergies";
 import { Tower } from "@/phaser/battletd/gameobjects/Tower";
-import { createEffectTextures, Depth, flyToBench } from "@/phaser/battletd/gameobjects/effects";
+import { createEffectTextures, Depth, flyToBench, soldBurst } from "@/phaser/battletd/gameobjects/effects";
 import { EnemyType, getEnemySheet } from "@/phaser/battletd/model/Enemies";
 import {BattleTDGameSimulator} from "@/phaser/battletd/model/GameSimulator";
 
@@ -83,6 +86,8 @@ export default class GameScene extends Phaser.Scene {
     private ghost!: Phaser.GameObjects.Sprite;
 
     public gameSimulator!: BattleTDGameSimulator;
+    /** Bonuses from the towers that are currently on the map. */
+    public synergies!: SynergyBonuses;
 
     constructor() {
         super('game-scene')
@@ -106,6 +111,8 @@ export default class GameScene extends Phaser.Scene {
         this.load.image('nature', miniNatureTileset);
         this.load.image('buildings', miniBuildingsTileset);
         this.load.spritesheet('buildings_sprites', miniBuildingsTileset, { frameWidth: 16, frameHeight: 16 });
+        this.load.spritesheet('nature_sprites', miniNatureTileset, { frameWidth: 16, frameHeight: 16 });
+        this.load.spritesheet('things_sprites', miniThingsTileset, { frameWidth: 16, frameHeight: 16 });
         this.load.tilemapTiledJSON('map1', map1);
         this.load.tilemapTiledJSON('map2', map2);
         this.load.tilemapTiledJSON('map3', map3);
@@ -128,19 +135,23 @@ export default class GameScene extends Phaser.Scene {
         this.createPlacementPreview();
 
         this.gameSimulator = (this.game as BattleTDGame).gameSimulator;
+        this.refreshSynergies();
 
         eventBus.on(events.monsterReachedPathEnd, this.takeCastleDamage, this);
         eventBus.on(events.monsterKilled, this.monsterKilled, this);
         eventBus.on(events.selectCard, this.selectCard, this);
         eventBus.on(events.buyCard, this.buyCard, this);
         eventBus.on(events.refreshShop, this.refreshShop, this);
+        eventBus.on(events.buyXp, this.buyXp, this);
+        eventBus.on(events.sellSelected, this.sellSelected, this);
+        eventBus.on(events.returnSelected, this.returnSelected, this);
         eventBus.on(events.skipCooldown, this.skipCooldown, this);
         eventBus.on(events.toggleShopLock, this.toggleShopLock, this);
 
         // Press, drag to adjust, release to build. This works the same for mouse and touch.
         this.input.on(Phaser.Input.Events.POINTER_DOWN, this.showPreview, this);
         this.input.on(Phaser.Input.Events.POINTER_MOVE, this.showPreview, this);
-        this.input.on(Phaser.Input.Events.POINTER_UP, this.placeTower, this);
+        this.input.on(Phaser.Input.Events.POINTER_UP, this.releasePointer, this);
         this.input.on(Phaser.Input.Events.GAME_OUT, this.hidePreview, this);
     }
 
@@ -150,6 +161,9 @@ export default class GameScene extends Phaser.Scene {
         eventBus.off(events.selectCard, this.selectCard, this);
         eventBus.off(events.buyCard, this.buyCard, this);
         eventBus.off(events.refreshShop, this.refreshShop, this);
+        eventBus.off(events.buyXp, this.buyXp, this);
+        eventBus.off(events.sellSelected, this.sellSelected, this);
+        eventBus.off(events.returnSelected, this.returnSelected, this);
         eventBus.off(events.skipCooldown, this.skipCooldown, this);
         eventBus.off(events.toggleShopLock, this.toggleShopLock, this);
     }
@@ -286,12 +300,12 @@ export default class GameScene extends Phaser.Scene {
         if (selectedCard == undefined) {
             this.ghost.setVisible(false);
             this.hoveredTower = this.towersByTile.get(tile.key);
-            this.showRange(tile, this.hoveredTower?.range, 0xffffff);
+            this.showTowerRange();
             return;
         }
         this.hoveredTower = undefined;
         const { towerId } = bench[selectedCard];
-        const canBuild = this.canBuildAt(tile.col, tile.row);
+        const canBuild = this.canBuildAt(tile.col, tile.row) && !this.gameSimulator.atTowerLimit;
         const boosted = canBuild && this.plotsByTile.has(tile.key);
         const color = !canBuild ? 0xff4444 : boosted ? 0xffd84a : 0xffffff;
         this.ghost
@@ -299,7 +313,14 @@ export default class GameScene extends Phaser.Scene {
             .setPosition(tile.x, tile.y)
             .setTint(canBuild ? 0xffffff : 0xff4444)
             .setVisible(true);
-        this.showRange(tile, towerStats(bench[selectedCard], boosted).range, color);
+        this.showRange(tile, towerStats(bench[selectedCard], boosted, this.synergies).range, color);
+    }
+
+    /** The range of the tower being pointed at, or else of the selected one. */
+    private showTowerRange() {
+        const { selectedTile } = this.gameSimulator.gameState.playerState;
+        const tower = this.hoveredTower ?? (selectedTile ? this.towersByTile.get(selectedTile) : undefined);
+        this.showRange(tower ?? { x: 0, y: 0 }, tower?.range, 0xffffff);
     }
 
     private showRange({ x, y }: { x: number, y: number }, range: number | undefined, color: number) {
@@ -331,7 +352,7 @@ export default class GameScene extends Phaser.Scene {
         this.hoveredTower = undefined;
         this.towerLabel.setVisible(false);
         this.ghost.setVisible(false);
-        this.rangeIndicator.setVisible(false);
+        this.showTowerRange();
     }
 
     private monsterKilled(): void {
@@ -344,6 +365,7 @@ export default class GameScene extends Phaser.Scene {
 
     private selectCard(selectedIndex: number | undefined): void {
         this.gameSimulator.gameState.playerState.selectedCard = selectedIndex;
+        this.gameSimulator.gameState.playerState.selectedTile = undefined;
         this.setPlotsHighlighted(selectedIndex != undefined);
         this.hidePreview();
     }
@@ -354,23 +376,43 @@ export default class GameScene extends Phaser.Scene {
 
     private buyCard(shopIndex: number): void {
         this.gameSimulator.buyCard(shopIndex);
-        this.pickUpCombinedTowers();
+        this.removeMissingTowers((tower, sprite) => flyToBench(this, tower, sprite.texture, sprite.frame));
     }
 
-    /** Buying a third copy takes the other two back, even off the map. */
-    private pickUpCombinedTowers() {
+    /** Clears towers off the map that the simulator has taken away: combined, sold or returned to the bench. */
+    private removeMissingTowers(animate: (tower: Tower, sprite: SpriteInfo) => void) {
         const { mapState, playerState } = this.gameSimulator.gameState;
         this.towersByTile.forEach((tower, key) => {
             if (mapState.towers[key]) {
                 return;
             }
-            const { texture, frame } = towerSpriteInfos[tower.instance.towerId];
-            flyToBench(this, tower, texture, frame);
+            animate(tower, towerSpriteInfos[tower.instance.towerId]);
             this.towersByTile.delete(key);
             this.plotsByTile.get(key)?.vacate();
             tower.destroy();
         });
-        this.selectCard(playerState.selectedCard);
+        this.refreshSynergies();
+        this.setPlotsHighlighted(playerState.selectedCard != undefined);
+        this.hidePreview();
+    }
+
+    private refreshSynergies() {
+        this.synergies = synergyBonuses(this.gameSimulator.gameState.mapState);
+        this.towersByTile.forEach(tower => tower.refreshStats());
+    }
+
+    private buyXp(): void {
+        this.gameSimulator.buyXp();
+    }
+
+    private sellSelected(): void {
+        this.gameSimulator.sellSelected();
+        this.removeMissingTowers(tower => soldBurst(this, tower));
+    }
+
+    private returnSelected(): void {
+        this.gameSimulator.returnSelected();
+        this.removeMissingTowers((tower, sprite) => flyToBench(this, tower, sprite.texture, sprite.frame));
     }
 
     private skipCooldown(): void {
@@ -385,8 +427,15 @@ export default class GameScene extends Phaser.Scene {
         this.gameSimulator.toggleShopLock();
     }
 
-    private placeTower(pointer: Phaser.Input.Pointer): void {
+    /** Build the selected card here, or without one, select the tower standing here. */
+    private releasePointer(pointer: Phaser.Input.Pointer): void {
         const tile = this.toTile(pointer);
+        const { playerState } = this.gameSimulator.gameState;
+        if (playerState.selectedCard == undefined) {
+            playerState.selectedTile = this.towersByTile.has(tile.key) ? tile.key : undefined;
+            this.showTowerRange();
+            return;
+        }
         if (!this.canBuildAt(tile.col, tile.row)) {
             return;
         }
@@ -401,6 +450,7 @@ export default class GameScene extends Phaser.Scene {
         const tower = new Tower(this, tile.x, tile.y, { instance, boosted: plot != undefined });
         this.towers.add(tower);
         this.towersByTile.set(tile.key, tower);
+        this.refreshSynergies();
 
         this.setPlotsHighlighted(false);
         this.hidePreview();

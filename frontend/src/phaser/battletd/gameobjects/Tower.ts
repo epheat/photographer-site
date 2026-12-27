@@ -1,7 +1,7 @@
 import Phaser from "phaser";
 import { Monster } from "@/phaser/battletd/gameobjects/Monster";
 import GameScene from "@/phaser/battletd/scenes/GameScene";
-import { Depth, explosion, levelUp, lightning, lobShell, plasmaTrail } from "@/phaser/battletd/gameobjects/effects";
+import { Depth, explosion, fireColors, levelUp, lightning, lobShell, plasmaTrail, sporeColors } from "@/phaser/battletd/gameobjects/effects";
 import {
   projectileSpriteInfos,
   ProjectileType,
@@ -48,6 +48,11 @@ export class Tower extends Phaser.GameObjects.Container {
     this.collider = this.scene.physics.add.overlap(this.projectiles, (this.scene as GameScene).monsters, this.hitMonster.bind(this));
   }
 
+  /** To be called whenever something changes that the stats depend on, like the active synergies. */
+  public refreshStats() {
+    this.stats = towerStats(this.instance, this.boosted, (this.scene as GameScene).synergies);
+  }
+
   public get range(): number {
     return this.stats.range;
   }
@@ -63,6 +68,20 @@ export class Tower extends Phaser.GameObjects.Container {
   }
 
   private hit(monster: Monster, damage: number) {
+    const { slow, burn, rootChance } = this.stats;
+    if (slow) {
+      monster.applySlow(slow.factor, slow.duration);
+    }
+    if (burn > 0) {
+      monster.applyBurn(damage * burn, this.dealDamage);
+    }
+    if (Math.random() < rootChance) {
+      monster.applyRoot();
+    }
+    this.dealDamage(monster, damage);
+  }
+
+  private dealDamage = (monster: Monster, damage: number) => {
     // TODO: apply modifiers based on projectile damage type and monster resistances / weaknesses
     if (!monster.takeDamage(damage) || !this.active) {
       return;
@@ -70,7 +89,7 @@ export class Tower extends Phaser.GameObjects.Container {
     const levelBefore = levelForXp(this.instance.xp);
     this.instance.xp += killXp[monster.rank];
     if (levelForXp(this.instance.xp) > levelBefore) {
-      this.stats = towerStats(this.instance, this.boosted);
+      this.refreshStats();
       levelUp(this.scene, this);
     }
   }
@@ -161,6 +180,7 @@ export class Tower extends Phaser.GameObjects.Container {
         this.fireLightning(monster);
         break;
       case ProjectileType.Shell:
+      case ProjectileType.Spore:
         this.fireShell(monster);
         break;
       default:
@@ -170,23 +190,48 @@ export class Tower extends Phaser.GameObjects.Container {
   }
 
   protected fireBullet(monster: Monster) {
-    const projectile = this.createProjectile();
-    const angle = this.getLeadingAngleToFire(monster);
+    const { speed, drag, lifespan, type, volley } = this.towerDefinition.projectile;
+    const aim = this.getLeadingAngleToFire(monster);
     // short-lived projectiles have to fly faster to cover a longer range
-    const speed = this.towerDefinition.projectile.speed
-      * (this.towerDefinition.projectile.lifespan ? this.range / this.towerDefinition.range : 1);
-    this.scene.physics.velocityFromRotation(angle, speed, projectile.body.velocity);
-    if (this.towerDefinition.projectile.drag) {
-      projectile.body.setDamping(true).setDrag(this.towerDefinition.projectile.drag);
-    }
-    if (this.towerDefinition.projectile.type == ProjectileType.Plasma) {
-      plasmaTrail(this.scene, projectile);
+    const actualSpeed = speed * (lifespan ? this.range / this.towerDefinition.range : 1);
+    const count = volley?.count ?? 1;
+    const spread = Phaser.Math.DegToRad(volley?.spread ?? 0);
+    // a full circle has no edges, so its first and last shot shouldn't overlap
+    const step = count == 1 ? 0 : spread / (volley?.spread == 360 ? count : count - 1);
+    for (let i = 0; i < count; i++) {
+      const angle = aim + (i - (count - 1) / 2) * step;
+      const projectile = this.createProjectile();
+      this.scene.physics.velocityFromRotation(angle, actualSpeed, projectile.body.velocity);
+      if (drag) {
+        projectile.body.setDamping(true).setDrag(drag);
+      }
+      const { orientation } = projectileSpriteInfos[type];
+      if (orientation == 'forward') {
+        projectile.setRotation(angle);
+      } else if (orientation == 'spin') {
+        projectile.setRotation(angle).setAngularVelocity(500);
+      }
+      if (type == ProjectileType.Plasma) {
+        plasmaTrail(this.scene, projectile);
+      }
     }
   }
 
   /** Hits instantly, then arcs to nearby enemies that haven't been hit yet. */
   protected fireLightning(target: Monster) {
-    const { jumpRange, falloff } = this.towerDefinition.projectile.chain ?? { jumpRange: 0, falloff: 1 };
+    const struck = this.chainFrom(target);
+    lightning(this.scene, [{ x: this.x, y: this.y - 6 }, ...struck.map(({ x, y }) => ({ x, y }))]);
+    this.hitChain(struck);
+  }
+
+  private hitChain(struck: Monster[]) {
+    const falloff = this.towerDefinition.projectile.chain?.falloff ?? 1;
+    struck.forEach((monster, i) => this.hit(monster, this.stats.damage * Math.pow(falloff, i)));
+  }
+
+  /** The enemies that lightning reaches by jumping onward from its first target, starting with that target. */
+  private chainFrom(target: Monster): Monster[] {
+    const jumpRange = this.towerDefinition.projectile.chain?.jumpRange ?? 0;
     const jumps = this.stats.jumps;
     const monsters = (this.scene as GameScene).monsters.getChildren() as Monster[];
     const struck = [target];
@@ -202,8 +247,7 @@ export class Tower extends Phaser.GameObjects.Container {
       }
       struck.push(next.monster);
     }
-    lightning(this.scene, [{ x: this.x, y: this.y - 6 }, ...struck.map(({ x, y }) => ({ x, y }))]);
-    struck.forEach((monster, i) => this.hit(monster, this.stats.damage * Math.pow(falloff, i)));
+    return struck;
   }
 
   /** Lobs a shell over everything in the way, to land where the target is going to be. */
@@ -218,7 +262,7 @@ export class Tower extends Phaser.GameObjects.Container {
     const scene = this.scene as GameScene;
     const damage = this.stats.damage;
     lobShell(scene, projectileSpriteInfos[type].texture, { x: this.x, y: this.y }, landing, flightTime * 1000, () => {
-      explosion(scene, landing, splashRadius);
+      explosion(scene, landing, splashRadius, type == ProjectileType.Spore ? sporeColors : fireColors);
       (scene.monsters.getChildren() as Monster[])
         .filter(monster => Phaser.Math.Distance.BetweenPoints(monster, landing) <= splashRadius)
         .forEach(monster => this.hit(monster, damage));
@@ -322,6 +366,14 @@ export class Tower extends Phaser.GameObjects.Container {
     } else {
       shot.destroy();
     }
-    this.hit(target, this.stats.damage);
+    if (this.towerDefinition.projectile.chain) {
+      const struck = this.chainFrom(target);
+      if (struck.length > 1) {
+        lightning(this.scene, struck.map(({ x, y }) => ({ x, y })));
+      }
+      this.hitChain(struck);
+    } else {
+      this.hit(target, this.stats.damage);
+    }
   }
 }

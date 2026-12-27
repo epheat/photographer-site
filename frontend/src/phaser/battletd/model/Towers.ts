@@ -13,7 +13,31 @@ export enum TowerId {
     TeslaCoil = "Tesla Coil",
     Flamethrower = "Flamethrower",
     ReactorCore = "Reactor Core",
+    HuntingBow = "Hunting Bow",
+    LeafSlinger = "Leaf Slinger",
+    WaterUrn = "Water Urn",
+    EmberCandles = "Ember Candles",
+    SpinyCactus = "Spiny Cactus",
+    IceCrystal = "Ice Crystal",
+    SparkTotem = "Spark Totem",
+    Ballista = "Ballista",
+    FrostBow = "Frost Bow",
+    SporePot = "Spore Pot",
+    StormBow = "Storm Bow",
+    TidePalm = "Tide Palm",
+    ElderTree = "Elder Tree",
+    AuroraDome = "Aurora Dome",
 }
+
+/** Towers that share a synergy strengthen each other, see Synergies.ts. */
+export enum SynergyId {
+    Archery = "Archery",
+    Artillery = "Artillery",
+    Elemental = "Elemental",
+    Nature = "Nature",
+    Water = "Water",
+}
+
 export enum ProjectileType {
     Cannonball = "cannonball",
     Arrow = "arrow",
@@ -22,6 +46,13 @@ export enum ProjectileType {
     Plasma = "plasma",
     Shell = "shell",
     Lightning = "lightning",
+    Leaf = "leaf",
+    Thorn = "thorn",
+    Water = "water",
+    Ice = "ice",
+    Bolt = "bolt",
+    Wave = "wave",
+    Spore = "spore",
 }
 
 /**
@@ -36,12 +67,21 @@ export interface TowerProjectile {
     readonly lifespan?: number,
     readonly drag?: number,
     readonly growth?: number,
-    /** Shell only: everything within this many pixels of the landing point takes damage. */
+    /** Lobbed projectiles only: everything within this many pixels of the landing point takes damage. */
     readonly splashRadius?: number,
-    /** Lightning only: how the bolt arcs onward after hitting its first target. */
+    /** How lightning arcs onward from the first enemy hit. */
     readonly chain?: ChainEffect,
     /** Keep flying after a hit, damaging each enemy at most once. */
     readonly pierce?: boolean,
+    /** Fires several projectiles at once, fanned out over this many degrees. */
+    readonly volley?: { readonly count: number, readonly spread: number },
+    /** Slows whatever it hits by a fraction of its speed, for a duration in milliseconds. */
+    readonly slow?: SlowEffect,
+}
+
+export interface SlowEffect {
+    readonly factor: number,
+    readonly duration: number,
 }
 
 export interface ChainEffect {
@@ -53,12 +93,19 @@ export interface ChainEffect {
 
 export const projectileSpriteInfos: { [key in ProjectileType]: SpriteInfo } = {
     [ProjectileType.Cannonball]: { texture: 'bomb' },
-    [ProjectileType.Arrow]: { texture: 'bullet' },
+    [ProjectileType.Arrow]: { texture: 'arrow', orientation: 'forward' },
     [ProjectileType.Pellet]: { texture: 'pellet' },
     [ProjectileType.Fire]: { texture: 'fire', animationKey: 'fireAnim' },
     [ProjectileType.Plasma]: { texture: 'blueFire', animationKey: 'blueFireAnim' },
     [ProjectileType.Shell]: { texture: 'bomb' },
     [ProjectileType.Lightning]: { texture: 'spark' },
+    [ProjectileType.Leaf]: { texture: 'leaf', orientation: 'spin' },
+    [ProjectileType.Thorn]: { texture: 'thorn', orientation: 'forward' },
+    [ProjectileType.Water]: { texture: 'water' },
+    [ProjectileType.Ice]: { texture: 'ice', orientation: 'forward' },
+    [ProjectileType.Bolt]: { texture: 'bolt', orientation: 'forward' },
+    [ProjectileType.Wave]: { texture: 'wave', orientation: 'forward' },
+    [ProjectileType.Spore]: { texture: 'spore' },
 }
 
 /**
@@ -71,6 +118,7 @@ export const PLOT_BONUS = 1.15;
 export interface TowerDefinition {
     readonly towerId: TowerId,
     readonly description: string,
+    readonly synergies: SynergyId[],
     readonly reloadTime: number,
     readonly range: number,
     readonly projectile: TowerProjectile,
@@ -85,6 +133,7 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
     [TowerId.RustyCannon]: {
         towerId: TowerId.RustyCannon,
         description: "Cheap and reliable",
+        synergies: [SynergyId.Artillery],
         reloadTime: 750,
         range: 120,
         projectile: {
@@ -97,6 +146,7 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
     [TowerId.BlastMortar]: {
         towerId: TowerId.BlastMortar,
         description: "Long range, small blast",
+        synergies: [SynergyId.Artillery],
         reloadTime: 1200,
         range: 400,
         projectile: {
@@ -110,6 +160,7 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
     [TowerId.PelletGun]: {
         towerId: TowerId.PelletGun,
         description: "Very fast, light hits",
+        synergies: [SynergyId.Artillery],
         reloadTime: 110,
         range: 150,
         projectile: {
@@ -122,6 +173,7 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
     [TowerId.Catapult]: {
         towerId: TowerId.Catapult,
         description: "Slow, heavy blast",
+        synergies: [SynergyId.Artillery],
         reloadTime: 2000,
         range: 400,
         projectile: {
@@ -136,6 +188,7 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
     [TowerId.CompoundBow]: {
         towerId: TowerId.CompoundBow,
         description: "Fast, long-range arrows",
+        synergies: [SynergyId.Archery],
         reloadTime: 780,
         range: 260,
         projectile: {
@@ -149,13 +202,14 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
     [TowerId.Flamethrower]: {
         towerId: TowerId.Flamethrower,
         description: "Burns at close range",
+        synergies: [SynergyId.Elemental],
         reloadTime: 40,
         range: 80,
         projectile: {
             type: ProjectileType.Fire,
             size: 4,
             speed: 100,
-            impactDamage: 8,
+            impactDamage: 5,
             drag: 0.4,
             lifespan: 1200,
             growth: 2.5,
@@ -165,13 +219,14 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
     [TowerId.ReactorCore]: {
         towerId: TowerId.ReactorCore,
         description: "Plasma pierces enemies",
-        reloadTime: 3000,
+        synergies: [SynergyId.Elemental, SynergyId.Artillery],
+        reloadTime: 2200,
         range: 600,
         projectile: {
             type: ProjectileType.Plasma,
             size: 8,
             speed: 200,
-            impactDamage: 90,
+            impactDamage: 160,
             pierce: true,
         },
 
@@ -179,6 +234,7 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
     [TowerId.TeslaCoil]: {
         towerId: TowerId.TeslaCoil,
         description: "Lightning chains to 3 more",
+        synergies: [SynergyId.Elemental],
         reloadTime: 2600,
         range: 150,
         projectile: {
@@ -187,6 +243,203 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
             speed: 200,
             impactDamage: 100,
             chain: { jumps: 3, jumpRange: 70, falloff: 0.7 },
+        },
+    },
+    [TowerId.HuntingBow]: {
+        towerId: TowerId.HuntingBow,
+        description: "Simple, steady arrows",
+        synergies: [SynergyId.Archery],
+        reloadTime: 800,
+        range: 200,
+        projectile: {
+            type: ProjectileType.Arrow,
+            size: 4,
+            speed: 400,
+            impactDamage: 16,
+        },
+    },
+    [TowerId.LeafSlinger]: {
+        towerId: TowerId.LeafSlinger,
+        description: "Flings leaves quickly",
+        synergies: [SynergyId.Nature],
+        reloadTime: 350,
+        range: 140,
+        projectile: {
+            type: ProjectileType.Leaf,
+            size: 4,
+            speed: 260,
+            impactDamage: 12,
+        },
+    },
+    [TowerId.WaterUrn]: {
+        towerId: TowerId.WaterUrn,
+        description: "Splashes slow enemies",
+        synergies: [SynergyId.Water],
+        reloadTime: 700,
+        range: 150,
+        projectile: {
+            type: ProjectileType.Water,
+            size: 4,
+            speed: 240,
+            impactDamage: 20,
+            slow: { factor: 0.2, duration: 1000 },
+        },
+    },
+    [TowerId.EmberCandles]: {
+        towerId: TowerId.EmberCandles,
+        description: "Spits small flames",
+        synergies: [SynergyId.Elemental],
+        reloadTime: 450,
+        range: 130,
+        projectile: {
+            type: ProjectileType.Fire,
+            size: 4,
+            speed: 220,
+            impactDamage: 10,
+        },
+    },
+    [TowerId.SpinyCactus]: {
+        towerId: TowerId.SpinyCactus,
+        description: "Spikes in all directions",
+        synergies: [SynergyId.Nature],
+        reloadTime: 1300,
+        range: 110,
+        projectile: {
+            type: ProjectileType.Thorn,
+            size: 4,
+            speed: 300,
+            impactDamage: 16,
+            volley: { count: 8, spread: 360 },
+        },
+    },
+    [TowerId.IceCrystal]: {
+        towerId: TowerId.IceCrystal,
+        description: "Ice shards slow a lot",
+        synergies: [SynergyId.Water],
+        reloadTime: 1100,
+        range: 160,
+        projectile: {
+            type: ProjectileType.Ice,
+            size: 4,
+            speed: 300,
+            impactDamage: 38,
+            slow: { factor: 0.4, duration: 1500 },
+        },
+    },
+    [TowerId.SparkTotem]: {
+        towerId: TowerId.SparkTotem,
+        description: "A short lightning zap",
+        synergies: [SynergyId.Elemental],
+        reloadTime: 1500,
+        range: 120,
+        projectile: {
+            type: ProjectileType.Lightning,
+            size: 4,
+            speed: 0,
+            impactDamage: 40,
+            chain: { jumps: 1, jumpRange: 60, falloff: 0.7 },
+        },
+    },
+    [TowerId.Ballista]: {
+        towerId: TowerId.Ballista,
+        description: "Heavy bolts pierce",
+        synergies: [SynergyId.Archery, SynergyId.Artillery],
+        reloadTime: 1800,
+        range: 280,
+        projectile: {
+            type: ProjectileType.Bolt,
+            size: 6,
+            speed: 500,
+            impactDamage: 95,
+            pierce: true,
+        },
+    },
+    [TowerId.FrostBow]: {
+        towerId: TowerId.FrostBow,
+        description: "Icy arrows slow enemies",
+        synergies: [SynergyId.Archery, SynergyId.Water],
+        reloadTime: 700,
+        range: 230,
+        projectile: {
+            type: ProjectileType.Ice,
+            size: 4,
+            speed: 420,
+            impactDamage: 36,
+            slow: { factor: 0.3, duration: 1200 },
+        },
+    },
+    [TowerId.SporePot]: {
+        towerId: TowerId.SporePot,
+        description: "Lobs slowing spores",
+        synergies: [SynergyId.Nature, SynergyId.Artillery],
+        reloadTime: 1600,
+        range: 260,
+        projectile: {
+            type: ProjectileType.Spore,
+            size: 5,
+            speed: 160,
+            impactDamage: 55,
+            splashRadius: 34,
+            slow: { factor: 0.25, duration: 2000 },
+        },
+    },
+    [TowerId.StormBow]: {
+        towerId: TowerId.StormBow,
+        description: "Arrows burst into lightning",
+        synergies: [SynergyId.Archery, SynergyId.Elemental],
+        reloadTime: 800,
+        range: 260,
+        projectile: {
+            type: ProjectileType.Arrow,
+            size: 4,
+            speed: 480,
+            impactDamage: 70,
+            chain: { jumps: 3, jumpRange: 70, falloff: 0.6 },
+        },
+    },
+    [TowerId.TidePalm]: {
+        towerId: TowerId.TidePalm,
+        description: "Waves pierce and slow",
+        synergies: [SynergyId.Water, SynergyId.Nature],
+        reloadTime: 2200,
+        range: 220,
+        projectile: {
+            type: ProjectileType.Wave,
+            size: 12,
+            speed: 140,
+            impactDamage: 80,
+            pierce: true,
+            slow: { factor: 0.45, duration: 1500 },
+        },
+    },
+    [TowerId.ElderTree]: {
+        towerId: TowerId.ElderTree,
+        description: "A storm of piercing leaves",
+        synergies: [SynergyId.Nature, SynergyId.Archery],
+        reloadTime: 1100,
+        range: 260,
+        projectile: {
+            type: ProjectileType.Leaf,
+            size: 5,
+            speed: 300,
+            impactDamage: 60,
+            pierce: true,
+            volley: { count: 7, spread: 50 },
+        },
+    },
+    [TowerId.AuroraDome]: {
+        towerId: TowerId.AuroraDome,
+        description: "Freezing chain lightning",
+        synergies: [SynergyId.Elemental, SynergyId.Water],
+        reloadTime: 1300,
+        range: 260,
+        projectile: {
+            type: ProjectileType.Lightning,
+            size: 4,
+            speed: 0,
+            impactDamage: 130,
+            chain: { jumps: 6, jumpRange: 80, falloff: 0.85 },
+            slow: { factor: 0.35, duration: 1200 },
         },
     },
 }
@@ -200,4 +453,18 @@ export const towerSpriteInfos: { [key in TowerId]: SpriteInfo } = {
     [TowerId.Flamethrower]: { texture: 'buildings_sprites', frame: 614 },
     [TowerId.ReactorCore]: { texture: 'buildings_sprites', frame: 807 },
     [TowerId.TeslaCoil]: { texture: 'buildings_sprites', frame: 546 },
+    [TowerId.HuntingBow]: { texture: 'buildings_sprites', frame: 1550 },
+    [TowerId.LeafSlinger]: { texture: 'nature_sprites', frame: 583 },
+    [TowerId.WaterUrn]: { texture: 'things_sprites', frame: 798 },
+    [TowerId.EmberCandles]: { texture: 'things_sprites', frame: 885 },
+    [TowerId.SpinyCactus]: { texture: 'nature_sprites', frame: 318 },
+    [TowerId.IceCrystal]: { texture: 'nature_sprites', frame: 94 },
+    [TowerId.SparkTotem]: { texture: 'buildings_sprites', frame: 743 },
+    [TowerId.Ballista]: { texture: 'things_sprites', frame: 491 },
+    [TowerId.FrostBow]: { texture: 'buildings_sprites', frame: 14 },
+    [TowerId.SporePot]: { texture: 'things_sprites', frame: 830 },
+    [TowerId.StormBow]: { texture: 'buildings_sprites', frame: 2574 },
+    [TowerId.TidePalm]: { texture: 'nature_sprites', frame: 446 },
+    [TowerId.ElderTree]: { texture: 'nature_sprites', frame: 401 },
+    [TowerId.AuroraDome]: { texture: 'buildings_sprites', frame: 395 },
 }
