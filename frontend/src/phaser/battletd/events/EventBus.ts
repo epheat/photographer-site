@@ -9,7 +9,6 @@ export const events: any = {
   refreshShop: "refresh-shop",
   buyXp: "buy-xp",
   sellSelected: "sell-selected",
-  returnSelected: "return-selected",
   skipCooldown: "skip-cooldown",
   toggleShopLock: "toggle-shop-lock",
 }

@@ -2,20 +2,21 @@
   <button
       type="button"
       class="battletd-tower-card"
-      :class="[`rarity-${card.rarity}`, { selected, compact, combined: stars > 1, completes: completesSet }]"
+      :class="[`rarity-${card.rarity}`, { selected, compact, combined: stars > 1, 'max-stars': stars == 3, completes: completesSet }]"
       :disabled="disabled"
       :title="title"
       @click="$emit('clickTowerCard', card.towerId)"
   >
     <div class="tower-image">
       <TowerSprite :towerId="card.towerId" :scale="compact ? 3 : 4" />
+      <Confetti v-if="compact && stars > 1" :count="stars == 2 ? 18 : 42" :reach="stars == 2 ? 80 : 150" />
       <div class="stars" v-if="stars > 1">{{ "★".repeat(stars) }}</div>
       <div class="level" v-if="level > 1">{{ level }}</div>
     </div>
     <template v-if="!compact">
       <div class="name">{{ card.towerId }}</div>
       <div class="synergies">
-        <SynergyTag v-for="synergy in definition.synergies" :key="synergy" :synergy="synergy" />
+        <SynergyIcon v-for="synergy in definition.synergies" :key="synergy" :synergy="synergy" />
       </div>
       <div class="description">{{ definition.description }}</div>
       <div class="owned">{{ completesSet ? "Makes a ★★!" : owned > 0 ? `${owned} of 3 owned` : "" }}</div>
@@ -36,12 +37,13 @@ import { TowerCard } from "@/phaser/battletd/model/Cards";
 import { TowerDefinition, towerDefinitions } from "@/phaser/battletd/model/Towers";
 import { TowerInstance } from "@/phaser/battletd/model/GameState";
 import { COPIES_TO_COMBINE, levelForXp, towerStats } from "@/phaser/battletd/model/Upgrades";
-import SynergyTag from "@/components/battletd/SynergyTag.vue";
+import Confetti from "@/components/battletd/Confetti.vue";
+import SynergyIcon from "@/components/battletd/SynergyIcon.vue";
 import TowerSprite from "@/components/battletd/TowerSprite.vue";
 import { defineComponent, PropType } from "vue";
 
 export default defineComponent({
-  components: {SynergyTag, TowerSprite},
+  components: {Confetti, SynergyIcon, TowerSprite},
   emits: ['clickTowerCard'],
   props: {
     card: {
@@ -91,102 +93,72 @@ export default defineComponent({
 
 <style lang="scss" scoped>
 .battletd-tower-card {
-  --card-color: #cae5ff;
-  --image-color: #96deff;
+  --rarity: #63b3e8;
 
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  width: 140px;
-  padding: 4px;
-  border: none;
-  border-radius: 6px;
-  border-top-right-radius: 18px;
-  background-color: var(--card-color);
-  color: #2c3e50;
+  width: 142px;
+  padding: 6px;
+  border: 1px solid var(--td-border);
+  border-radius: 12px;
+  background-color: var(--td-raised);
+  color: var(--td-text);
   font: inherit;
   text-align: center;
   cursor: pointer;
-  outline: 0 solid #83ff76;
-  transition: transform 0.2s, box-shadow 0.2s;
+  transition: transform 0.15s, border-color 0.15s;
 
   &:hover:not(:disabled), &:focus-visible {
+    border-color: var(--rarity);
     transform: translateY(-3px);
-    box-shadow: 0 3px 4px 1px rgba(60, 60, 60, 0.6);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--td-accent);
   }
 
   &:disabled {
     cursor: not-allowed;
-    filter: grayscale(0.7);
-    opacity: 0.65;
+    opacity: 0.5;
   }
 
   &.compact {
-    width: 64px;
+    flex: none;
+    width: 56px;
+    padding: 3px;
+    border-radius: 10px;
   }
 
   &.rarity-uncommon {
-    --card-color: #caffe1;
-    --image-color: #96ffc7;
+    --rarity: #55c98a;
   }
-
   &.rarity-rare {
-    --card-color: #ffcaca;
-    --image-color: #ff9696;
+    --rarity: #ee6f6f;
   }
-
   &.rarity-epic {
-    --card-color: #eacaff;
-    --image-color: #c096ff;
+    --rarity: #a97bf0;
   }
-
   &.rarity-legendary {
-    --card-color: #ffddca;
-    --image-color: #ffc296;
+    --rarity: #ffa552;
   }
 
   &.completes:not(:disabled) {
-    box-shadow: 0 0 0 3px #ffd84a, 0 0 12px 3px #ffd84a;
+    border-color: var(--td-accent);
+    box-shadow: 0 0 14px rgba(255, 209, 92, 0.55);
   }
 
   &.combined {
     animation: combined 0.5s ease-out;
   }
+  &.max-stars {
+    border-color: var(--td-accent);
+    box-shadow: 0 0 12px rgba(255, 209, 92, 0.7);
+  }
 
   &.selected {
-    outline: 4px solid #83ff76;
-    animation: selected 1s linear infinite alternate;
+    border-color: white;
+    box-shadow: 0 0 0 2px white;
   }
-}
-
-.stars {
-  position: absolute;
-  bottom: 0;
-  width: 100%;
-  color: #ffe14a;
-  font-size: 15px;
-  line-height: 1;
-  -webkit-text-stroke: 3px #5a3a00;
-  paint-order: stroke fill;
-}
-
-.level {
-  position: absolute;
-  top: 0;
-  left: 0;
-  min-width: 16px;
-  padding: 1px 2px;
-  border-radius: 4px;
-  background-color: rgba(30, 28, 40, 0.8);
-  color: white;
-  font-size: 11px;
-}
-
-.owned {
-  height: 16px;
-  font-size: 12px;
-  font-weight: bold;
-  color: #8a5a00;
 }
 
 .tower-image {
@@ -194,45 +166,78 @@ export default defineComponent({
   display: flex;
   justify-content: center;
   align-items: center;
-  padding: 8px 0;
-  border-radius: 4px;
-  border-top-right-radius: 14px;
-  background-color: var(--image-color);
-  box-shadow: inset 0 0 2px rgba(40, 40, 40, 0.8);
+  padding: 10px 0;
+  border-radius: 8px;
+  background-color: var(--rarity);
 
   .compact & {
-    padding: 4px 0;
+    padding: 2px 0;
   }
 }
 
-.name {
-  margin-top: 6px;
-  font-weight: bold;
+.stars {
+  position: absolute;
+  bottom: -2px;
+  width: 100%;
+  color: #ffe14a;
+  font-size: 14px;
+  line-height: 1;
+  -webkit-text-stroke: 3px #3a2a00;
+  paint-order: stroke fill;
 }
 
-.description {
-  min-height: 28px;
-  font-size: 12px;
+.level {
+  position: absolute;
+  top: 0;
+  left: 0;
+  min-width: 14px;
+  padding: 1px 2px;
+  border-radius: 6px;
+  background-color: rgba(27, 29, 42, 0.85);
+  color: white;
+  font-size: 11px;
+}
+
+.name {
+  margin-top: 8px;
+  font-size: 15px;
+  font-weight: 700;
 }
 
 .synergies {
   display: flex;
   justify-content: center;
-  gap: 3px;
-  margin: 4px 0;
+  gap: 4px;
+  margin: 6px 0;
+}
+
+.description {
+  min-height: 30px;
+  color: var(--td-muted);
+  font-size: 12px;
+}
+
+.owned {
+  height: 16px;
+  color: var(--td-accent);
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .stats {
-  margin: 4px 4px;
+  margin: 4px 4px 8px;
   font-size: 12px;
 
   div {
     display: flex;
     justify-content: space-between;
   }
+  dt {
+    color: var(--td-muted);
+  }
   dd {
     margin: 0;
-    font-weight: bold;
+    font-weight: 600;
   }
 }
 
@@ -240,12 +245,12 @@ export default defineComponent({
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 6px;
   margin-top: auto;
-  padding: 3px;
-  border-radius: 4px;
-  background-color: rgba(255, 255, 255, 0.6);
-  font-weight: bold;
+  padding: 5px;
+  border-radius: 8px;
+  background-color: var(--td-surface);
+  font-weight: 700;
 }
 
 @keyframes combined {
@@ -253,16 +258,7 @@ export default defineComponent({
     transform: scale(0.2) rotate(-20deg);
   }
   60% {
-    transform: scale(1.3) rotate(5deg);
-  }
-}
-
-@keyframes selected {
-  from {
-    outline-color: #83ff76;
-  }
-  to {
-    outline-color: #e3ff50;
+    transform: scale(1.25) rotate(5deg);
   }
 }
 </style>

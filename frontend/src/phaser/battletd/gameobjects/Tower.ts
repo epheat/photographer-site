@@ -15,6 +15,8 @@ import { SpriteInfo } from "@/phaser/battletd/model/Common";
 import FilterMode = Phaser.Textures.FilterMode;
 import ArcadePhysicsCallback = Phaser.Types.Physics.Arcade.ArcadePhysicsCallback;
 
+const DOUBLE_ATTACK_DELAY_MILLIS = 120;
+
 export interface TowerProps {
   readonly instance: TowerInstance,
   /** Whether the tower stands on a marked plot. */
@@ -175,6 +177,19 @@ export class Tower extends Phaser.GameObjects.Container {
       return;
     }
 
+    this.attack(monster);
+    if (Math.random() < this.stats.doubleChance) {
+      this.scene.time.delayedCall(DOUBLE_ATTACK_DELAY_MILLIS, () => {
+        // either of them may be gone by now
+        if (this.active && monster.active) {
+          this.attack(monster);
+        }
+      });
+    }
+    this.reload();
+  }
+
+  private attack(monster: Monster) {
     switch (this.towerDefinition.projectile.type) {
       case ProjectileType.Lightning:
         this.fireLightning(monster);
@@ -186,7 +201,6 @@ export class Tower extends Phaser.GameObjects.Container {
       default:
         this.fireBullet(monster);
     }
-    this.reload();
   }
 
   protected fireBullet(monster: Monster) {

@@ -30,6 +30,7 @@ export class BattleTDGameState implements GameState {
         this.shopState = {
             offerings: [],
             lock: false,
+            refreshes: 0,
         };
         this.waveState = {
             phase: WavePhase.BattlePhase,
@@ -93,6 +94,8 @@ export interface ShopState {
     /** null marks a slot that has been bought. */
     offerings: (TowerId | null)[],
     lock: boolean,
+    /** Times the shop has been refreshed this round. */
+    refreshes: number,
 }
 
 export interface WaveState {

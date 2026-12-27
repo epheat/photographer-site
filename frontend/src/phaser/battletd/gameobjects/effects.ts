@@ -52,17 +52,34 @@ export function createEffectTextures(scene: Phaser.Scene) {
   graphics.lineStyle(3, 0xd8f3ff, 1).beginPath().arc(1, 15, 14, -1.0, 1.0).strokePath();
   graphics.generateTexture('wave', 18, 30).clear();
 
+  graphics.fillStyle(0x8a3df0, 0.5).fillCircle(6, 6, 6);
+  graphics.fillStyle(0xd9a6ff).fillCircle(6, 6, 4);
+  graphics.fillStyle(0xffffff).fillCircle(6, 6, 2);
+  graphics.generateTexture('arcane', 12, 12).clear();
+
   graphics.fillStyle(0x4d2a63).fillCircle(5, 5, 5);
   graphics.fillStyle(0xb4e35a).fillCircle(4, 4, 2).fillCircle(7, 6, 1.5);
   graphics.generateTexture('spore', 10, 10);
   graphics.destroy();
 }
 
-/** A one-off burst of particles that cleans up after itself. */
-function burst(scene: Phaser.Scene, at: Point, count: number, config: Phaser.Types.GameObjects.Particles.ParticleEmitterConfig) {
-  const emitter = scene.add.particles(at.x, at.y, 'spark', { ...config, emitting: false }).setDepth(Depth.Effect);
-  emitter.once(Phaser.GameObjects.Particles.Events.COMPLETE, () => emitter.destroy());
-  emitter.explode(count);
+type EmitterConfig = Phaser.Types.GameObjects.Particles.ParticleEmitterConfig;
+
+const emitters = new WeakMap<Phaser.Scene, Map<string, Phaser.GameObjects.Particles.ParticleEmitter>>();
+
+/**
+ * A one-off burst of particles. Emitters are slow to create and big waves need a lot of bursts, so there is only one for
+ * each kind of burst, which is identified by the key.
+ */
+function burst(scene: Phaser.Scene, key: string, at: Point, count: number, config: EmitterConfig) {
+  const sceneEmitters = emitters.get(scene) ?? new Map<string, Phaser.GameObjects.Particles.ParticleEmitter>();
+  emitters.set(scene, sceneEmitters);
+  let emitter = sceneEmitters.get(key);
+  if (!emitter) {
+    emitter = scene.add.particles(0, 0, 'spark', { ...config, emitting: false }).setDepth(Depth.Effect);
+    sceneEmitters.set(key, emitter);
+  }
+  emitter.emitParticleAt(at.x, at.y, count);
 }
 
 /** A jagged bolt running through each of the points in order. It re-forks a few times so that it crackles. */
@@ -84,7 +101,7 @@ export function lightning(scene: Phaser.Scene, points: Point[]) {
   scene.time.addEvent({ delay: 45, repeat: 3, callback: draw });
   scene.tweens.add({ targets: bolt, alpha: 0, delay: 120, duration: 140, onComplete: () => bolt.destroy() });
 
-  points.slice(1).forEach(point => burst(scene, point, 7, {
+  points.slice(1).forEach(point => burst(scene, 'lightning', point, 5, {
     speed: { min: 30, max: 110 },
     lifespan: 260,
     scale: { start: 0.5, end: 0 },
@@ -131,7 +148,7 @@ export function explosion(scene: Phaser.Scene, at: Point, radius: number, colors
     ease: 'Cubic.easeOut',
     onComplete: () => ring.destroy(),
   });
-  burst(scene, at, 16, {
+  burst(scene, `blast-${colors.ring}-${radius}`, at, 12, {
     speed: { min: radius, max: radius * 3 },
     lifespan: { min: 200, max: 420 },
     scale: { start: 1, end: 0 },
@@ -185,7 +202,7 @@ export function plasmaTrail(scene: Phaser.Scene, projectile: Phaser.GameObjects.
 
 /** A golden sparkle and a floating label over a tower that gained a level. */
 export function levelUp(scene: Phaser.Scene, at: Point) {
-  burst(scene, at, 10, {
+  burst(scene, 'level-up', at, 10, {
     speed: { min: 20, max: 70 },
     lifespan: 450,
     scale: { start: 0.6, end: 0 },
@@ -205,7 +222,7 @@ export function levelUp(scene: Phaser.Scene, at: Point) {
 
 /** Gold coins flying out of a tower that was just sold. */
 export function soldBurst(scene: Phaser.Scene, at: Point) {
-  burst(scene, at, 12, {
+  burst(scene, 'sold', at, 12, {
     speed: { min: 40, max: 100 },
     lifespan: 400,
     scale: { start: 0.8, end: 0.2 },
@@ -213,7 +230,7 @@ export function soldBurst(scene: Phaser.Scene, at: Point) {
   });
 }
 
-/** A tower being pulled off the map, down towards the bench. */
+/** A tower leaving the map to be combined with its copies on the bench. */
 export function flyToBench(scene: Phaser.Scene, tower: Phaser.GameObjects.Components.Transform, texture: string, frame?: number) {
   const sprite = scene.add.sprite(tower.x, tower.y, texture, frame).setDepth(Depth.Overlay);
   scene.tweens.add({

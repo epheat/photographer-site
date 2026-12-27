@@ -76,6 +76,8 @@ export default class GameScene extends Phaser.Scene {
     private monsterPathStart!: Phaser.Types.Tilemaps.TiledObject;
 
     private map!: Phaser.Tilemaps.Tilemap;
+    private mapLayers!: Phaser.Tilemaps.TilemapLayer[];
+    private mapImage!: Phaser.GameObjects.RenderTexture;
     private spawnTimer: number = 0;
 
     private towersByTile: Map<string, Tower> = new Map();
@@ -144,7 +146,6 @@ export default class GameScene extends Phaser.Scene {
         eventBus.on(events.refreshShop, this.refreshShop, this);
         eventBus.on(events.buyXp, this.buyXp, this);
         eventBus.on(events.sellSelected, this.sellSelected, this);
-        eventBus.on(events.returnSelected, this.returnSelected, this);
         eventBus.on(events.skipCooldown, this.skipCooldown, this);
         eventBus.on(events.toggleShopLock, this.toggleShopLock, this);
 
@@ -163,7 +164,6 @@ export default class GameScene extends Phaser.Scene {
         eventBus.off(events.refreshShop, this.refreshShop, this);
         eventBus.off(events.buyXp, this.buyXp, this);
         eventBus.off(events.sellSelected, this.sellSelected, this);
-        eventBus.off(events.returnSelected, this.returnSelected, this);
         eventBus.off(events.skipCooldown, this.skipCooldown, this);
         eventBus.off(events.toggleShopLock, this.toggleShopLock, this);
     }
@@ -237,14 +237,20 @@ export default class GameScene extends Phaser.Scene {
         const terrainTileset = map.addTilesetImage('terrain', 'terrain');
         const buildingsTileset = map.addTilesetImage('buildings', 'buildings');
         const natureTileset = map.addTilesetImage('nature', 'nature');
-        const baseLayer = map.createLayer('Base', terrainTileset!, 0, 0);
-        const coastLayer = map.createLayer('Coast', terrainTileset!, 0, 0);
-        const grassLayer = map.createLayer('Grass', terrainTileset!, 0, 0);
-        const mountainLayer = map.createLayer('Mountain', terrainTileset!, 0, 0);
-        const mountainTopLayer = map.createLayer('MountainTop', terrainTileset!, 0, 0);
-        const natureLayer = map.createLayer('Nature', natureTileset!, 0, 0);
-        const pathLayer = map.createLayer('Path', terrainTileset!, 0, 0);
-        const castleLayer = map.createLayer('Castle', buildingsTileset!, 0, 0);
+        // The map never moves, so its thousands of tiles are drawn to a texture once instead of on every frame.
+        // The hidden layers are still used to look up what is on a tile.
+        this.mapLayers = [
+            map.createLayer('Base', terrainTileset!, 0, 0),
+            map.createLayer('Coast', terrainTileset!, 0, 0),
+            map.createLayer('Grass', terrainTileset!, 0, 0),
+            map.createLayer('Mountain', terrainTileset!, 0, 0),
+            map.createLayer('MountainTop', terrainTileset!, 0, 0),
+            map.createLayer('Nature', natureTileset!, 0, 0),
+            map.createLayer('Path', terrainTileset!, 0, 0),
+            map.createLayer('Castle', buildingsTileset!, 0, 0),
+        ].map(layer => layer!.setVisible(false));
+        this.mapImage = this.add.renderTexture(0, 0, map.widthInPixels, map.heightInPixels).setOrigin(0);
+        this.drawMap();
         const monsterPathLayer = map.getObjectLayer('MonsterPath');
         this.monsterPathStart = monsterPathLayer?.objects[0]!;
         this.monsterPath = new Phaser.Curves.Path(this.monsterPathStart!.x, this.monsterPathStart!.y);
@@ -258,6 +264,11 @@ export default class GameScene extends Phaser.Scene {
             const plot = child as TowerPlot;
             this.plotsByTile.set(this.toTile(plot).key, plot);
         });
+    }
+
+    private drawMap() {
+        this.mapImage.clear();
+        this.mapLayers.forEach(layer => this.mapImage.draw(layer));
     }
 
     private createPlacementPreview() {
@@ -379,7 +390,7 @@ export default class GameScene extends Phaser.Scene {
         this.removeMissingTowers((tower, sprite) => flyToBench(this, tower, sprite.texture, sprite.frame));
     }
 
-    /** Clears towers off the map that the simulator has taken away: combined, sold or returned to the bench. */
+    /** Clears towers off the map that the simulator has taken away: combined or sold. */
     private removeMissingTowers(animate: (tower: Tower, sprite: SpriteInfo) => void) {
         const { mapState, playerState } = this.gameSimulator.gameState;
         this.towersByTile.forEach((tower, key) => {
@@ -408,11 +419,6 @@ export default class GameScene extends Phaser.Scene {
     private sellSelected(): void {
         this.gameSimulator.sellSelected();
         this.removeMissingTowers(tower => soldBurst(this, tower));
-    }
-
-    private returnSelected(): void {
-        this.gameSimulator.returnSelected();
-        this.removeMissingTowers((tower, sprite) => flyToBench(this, tower, sprite.texture, sprite.frame));
     }
 
     private skipCooldown(): void {
@@ -445,7 +451,10 @@ export default class GameScene extends Phaser.Scene {
         }
         const plot = this.plotsByTile.get(tile.key);
         plot?.occupy();
-        this.map.removeTileAt(tile.col, tile.row, true, true, 'Nature'); // clear any trees
+        if (this.map.hasTileAt(tile.col, tile.row, 'Nature')) {
+            this.map.removeTileAt(tile.col, tile.row, true, true, 'Nature'); // clear the trees
+            this.drawMap();
+        }
 
         const tower = new Tower(this, tile.x, tile.y, { instance, boosted: plot != undefined });
         this.towers.add(tower);

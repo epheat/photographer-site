@@ -3,7 +3,7 @@
     <div class="row">
       <div>
         <strong>Wave {{ waveState.waveNumber }}</strong>
-        <button v-if="canSkip" type="button" class="skip" @click="skip">Skip wait</button>
+        <button v-if="canSkip" type="button" class="skip" @click="skip">Skip &gt;</button>
       </div>
       <span>{{ description }}</span>
     </div>
@@ -45,8 +45,8 @@ export default defineComponent({
       const seconds = Math.ceil(phaseTimeRemainingMillis / 1000);
       if (phase == WavePhase.BuyPhase) {
         return waveNumber == 0
-          ? `Buy and place towers! ${seconds}s`
-          : `+${lastIncome} gold${lastInterest ? `, +${lastInterest} interest` : ""}. Next in ${seconds}s`;
+          ? `Starts in ${seconds}s`
+          : `+${lastIncome + lastInterest} gold, next in ${seconds}s`;
       } else if (phase == WavePhase.PreBattlePhase) {
         return `${enemyCount} ${enemyCount == 1 ? "enemy" : "enemies"} incoming...`;
       }
@@ -65,17 +65,22 @@ export default defineComponent({
   .row {
     display: flex;
     justify-content: space-between;
+    white-space: nowrap;
   }
 
   .skip {
-    margin-left: 6px;
+    margin-left: 8px;
     padding: 0;
     border: none;
     background: none;
-    color: inherit;
+    color: var(--td-accent);
     font: inherit;
-    text-decoration: underline;
+    font-weight: 600;
     cursor: pointer;
+
+    &:hover {
+      text-decoration: underline;
+    }
   }
 
   .bar {
@@ -83,14 +88,14 @@ export default defineComponent({
     margin-top: 4px;
     border-radius: 4px;
     overflow: hidden;
-    background-color: rgba(240, 240, 240, 0.8);
+    background-color: var(--td-raised);
 
     div {
       height: 100%;
-      background-color: #61739b;
+      background-color: #7ba7ff;
     }
     &.battle div {
-      background-color: #d8792b;
+      background-color: #ff9d4d;
     }
   }
 }

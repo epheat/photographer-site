@@ -39,7 +39,7 @@ export function starUpgrade({ towerId, stars }: TowerInstance): StarUpgrade {
 
 export const MAX_LEVEL = 10;
 const DAMAGE_PER_LEVEL = 0.08;
-const XP_FACTOR = 5;
+const XP_FACTOR = 4;
 
 export const killXp: { [key in EnemyRank]: number } = {
     [EnemyRank.Soldier]: 1,
@@ -49,7 +49,7 @@ export const killXp: { [key in EnemyRank]: number } = {
     [EnemyRank.Boss]: 10,
 }
 
-/** Total experience needed to reach a level: 0, 5, 20, 45, 80... */
+/** Total experience needed to reach a level: 0, 4, 16, 36, 64... */
 export function xpForLevel(level: number): number {
     return XP_FACTOR * (level - 1) ** 2;
 }
@@ -72,6 +72,8 @@ export interface TowerStats {
     readonly burn: number,
     /** Chance for a hit to stop an enemy in its tracks. */
     readonly rootChance: number,
+    /** Chance for an attack to be followed by a second one right away. */
+    readonly doubleChance: number,
 }
 
 const MAX_SLOW = 0.75;
@@ -90,8 +92,9 @@ export function towerStats(tower: TowerInstance, boosted: boolean = false, bonus
         range: definition.range * (upgrade.range ?? 1) * plotBonus,
         jumps: (definition.projectile.chain?.jumps ?? 0) + (upgrade.extraJumps ?? 0),
         slow: slow && { ...slow, factor: Math.min(MAX_SLOW, slow.factor + synergy(SynergyId.Water)) },
-        burn: synergy(SynergyId.Elemental),
+        burn: synergy(SynergyId.Fire),
         rootChance: synergy(SynergyId.Nature),
+        doubleChance: synergy(SynergyId.Magic),
     };
 }
 

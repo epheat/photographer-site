@@ -4,34 +4,23 @@
       <strong>{{ tower.towerId }} {{ "★".repeat(tower.stars) }}</strong>
       <span>Level {{ level }}, {{ Math.round(stats.damage) }} damage</span>
       <span>{{ (1000 / stats.reloadTime).toFixed(1) }} shots/s, {{ Math.round(stats.range) }} range</span>
-      <div class="actions">
-        <Button cancel title="Sell this tower" @click="sell">Sell <span class="coin" /> {{ sellValue(tower) }}</Button>
-        <Button
-            v-if="placed"
-            :class="{ unavailable: benchFull }"
-            :title="benchFull ? 'Your bench is full' : 'Move this tower back to the bench'"
-            @click="returnToBench"
-        >
-          To bench
-        </Button>
-      </div>
+      <GameButton variant="danger" class="sell" @click="sell">Sell <span class="coin" /> {{ sellValue(tower) }}</GameButton>
       <span v-if="!placed && atTowerLimit" class="warning">Tower limit reached</span>
     </template>
-    <span v-else>Select a tower to see its stats, sell it or move it.</span>
+    <span v-else>Select a tower to see its stats or sell it.</span>
   </div>
 </template>
 <script lang="ts">
 import { defineComponent, PropType } from "vue";
-import Button from "@/components/Button.vue";
+import GameButton from "@/components/battletd/GameButton.vue";
 import { eventBus, events } from "@/phaser/battletd/events/EventBus";
-import { BattleTDGameSimulator } from "@/phaser/battletd/model/GameSimulator";
 import { GameState, TowerInstance } from "@/phaser/battletd/model/GameState";
 import { playerProgress } from "@/phaser/battletd/model/PlayerLevel";
 import { synergyBonuses } from "@/phaser/battletd/model/Synergies";
 import { levelForXp, sellValue, TowerStats, towerStats } from "@/phaser/battletd/model/Upgrades";
 
 export default defineComponent({
-  components: {Button},
+  components: {GameButton},
   props: {
     gameState: {
       type: Object as PropType<GameState>,
@@ -56,9 +45,6 @@ export default defineComponent({
     level(): number {
       return levelForXp(this.tower!.xp);
     },
-    benchFull(): boolean {
-      return this.gameState.playerState.bench.length >= BattleTDGameSimulator.BENCH_SIZE;
-    },
     atTowerLimit(): boolean {
       return Object.keys(this.gameState.mapState.towers).length
         >= playerProgress(this.gameState.playerState.xp).towerLimit;
@@ -69,9 +55,6 @@ export default defineComponent({
     sell() {
       eventBus.emit(events.sellSelected);
     },
-    returnToBench() {
-      eventBus.emit(events.returnSelected);
-    },
   },
 })
 </script>
@@ -81,34 +64,24 @@ export default defineComponent({
   display: flex;
   flex-direction: column;
   gap: 2px;
+  color: var(--td-muted);
   font-size: 12px;
 
   strong {
+    color: var(--td-text);
     font-size: 14px;
   }
 }
 
-.actions {
-  display: flex;
-  gap: 6px;
+.sell {
+  align-self: flex-start;
+  min-height: 26px;
   margin-top: 4px;
-
-  .ps-button {
-    padding: 4px 8px;
-    font-size: 13px;
-    white-space: nowrap;
-  }
-  .coin {
-    display: inline-block;
-  }
-  .unavailable {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
+  padding: 0 10px;
 }
 
 .warning {
-  color: #9f1515;
+  color: #ff8a8a;
   font-weight: bold;
 }
 </style>

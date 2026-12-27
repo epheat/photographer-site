@@ -22,9 +22,13 @@ export const synergyDefinitions: { [key in SynergyId]: SynergyDefinition } = {
         tiers: [{ count: 2, bonus: 0.2 }, { count: 4, bonus: 0.5 }, { count: 6, bonus: 1 }],
         describe: percent => `+${percent}% damage`,
     },
-    [SynergyId.Elemental]: {
-        tiers: [{ count: 2, bonus: 0.25 }, { count: 4, bonus: 0.6 }, { count: 6, bonus: 1.2 }],
+    [SynergyId.Fire]: {
+        tiers: [{ count: 2, bonus: 0.25 }, { count: 3, bonus: 0.6 }, { count: 5, bonus: 1.2 }],
         describe: percent => `Hits burn for ${percent}% extra`,
+    },
+    [SynergyId.Magic]: {
+        tiers: [{ count: 2, bonus: 0.15 }, { count: 4, bonus: 0.35 }, { count: 6, bonus: 0.7 }],
+        describe: percent => `${percent}% chance to attack twice`,
     },
     [SynergyId.Nature]: {
         tiers: [{ count: 2, bonus: 0.06 }, { count: 3, bonus: 0.12 }, { count: 5, bonus: 0.25 }],
@@ -62,7 +66,8 @@ export function synergyBonuses(mapState: MapState): SynergyBonuses {
     return {
         [SynergyId.Archery]: bonus(SynergyId.Archery),
         [SynergyId.Artillery]: bonus(SynergyId.Artillery),
-        [SynergyId.Elemental]: bonus(SynergyId.Elemental),
+        [SynergyId.Fire]: bonus(SynergyId.Fire),
+        [SynergyId.Magic]: bonus(SynergyId.Magic),
         [SynergyId.Nature]: bonus(SynergyId.Nature),
         [SynergyId.Water]: bonus(SynergyId.Water),
     };

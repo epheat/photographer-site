@@ -1,22 +1,37 @@
 <template>
   <div class="battletd-shop">
-    <div class="header">
-      <h2>Shop</h2>
-      <span class="notice" v-if="benchFull">Bench full</span>
-      <Button :class="{ unavailable: !canRefresh }" @click="refresh">
+    <!-- both rows share these columns, which keeps their buttons lined up -->
+    <div class="controls">
+      <div class="title">
+        <h2>Shop</h2>
+        <span class="notice" v-if="benchFull">Bench full</span>
+      </div>
+      <GameButton
+          :disabled="gold < refreshCost"
+          title="Each refresh costs 1 more, until the next round"
+          @click="refresh"
+      >
         Refresh <span class="coin" /> {{ refreshCost }}
-      </Button>
-      <Button :submit="locked" title="Keep these towers for the next round" @click="toggleLock">
-        {{ locked ? "Locked" : "Lock" }}
-      </Button>
-      <Button @click="$emit('closeShop')">Close</Button>
-    </div>
-    <div class="player-level">
-      <strong>Level {{ level.level }}</strong>
-      <div class="xp-bar" :title="xpText"><div :style="{ width: `${xpPercent}%` }"/><span>{{ xpText }}</span></div>
-      <Button v-if="level.xpToNext" :class="{ unavailable: gold < xpCost }" @click="buyXp">
+      </GameButton>
+      <div class="pair">
+        <GameButton
+            :variant="locked ? 'primary' : 'default'"
+            :aria-pressed="locked"
+            title="Keep these towers for the next round"
+            @click="toggleLock"
+        >
+          {{ locked ? "Locked" : "Lock" }}
+        </GameButton>
+        <GameButton @click="$emit('closeShop')">Close</GameButton>
+      </div>
+
+      <div class="player-level">
+        <strong>Level {{ level.level }}</strong>
+        <div class="xp-bar"><div :style="{ width: `${xpPercent}%` }"/><span>{{ xpText }}</span></div>
+      </div>
+      <GameButton :disabled="!level.xpToNext || gold < xpCost" @click="buyXp">
         +{{ xpPerPurchase }} XP <span class="coin" /> {{ xpCost }}
-      </Button>
+      </GameButton>
       <div class="odds" title="Chance of each rarity at your level">
         <span v-for="(chance, rarity) in level.odds" :key="rarity" :class="`rarity-${rarity}`" :title="rarity">{{ chance }}%</span>
       </div>
@@ -38,7 +53,7 @@
 </template>
 <script lang="ts">
 import { defineComponent, PropType } from "vue";
-import Button from "@/components/Button.vue";
+import GameButton from "@/components/battletd/GameButton.vue";
 import {getTowerCard, TowerCard as TowerCardDef} from "@/phaser/battletd/model/Cards";
 import TowerCard from "@/components/battletd/TowerCard.vue";
 import {eventBus, events} from "@/phaser/battletd/events/EventBus";
@@ -50,7 +65,7 @@ import {BattleTDGameSimulator} from "@/phaser/battletd/model/GameSimulator";
 const MAX_SHOP_SIZE = Math.max(...playerLevels.map(level => level.shopSize));
 
 export default defineComponent({
-  components: {Button, TowerCard},
+  components: {GameButton, TowerCard},
   emits: ['closeShop'],
   props: {
     gameState: {
@@ -60,7 +75,6 @@ export default defineComponent({
   },
   data() {
     return {
-      refreshCost: BattleTDGameSimulator.REFRESH_COST,
       xpCost: BattleTDGameSimulator.XP_COST,
       xpPerPurchase: BattleTDGameSimulator.XP_PER_PURCHASE,
       maxShopSize: MAX_SHOP_SIZE,
@@ -90,9 +104,9 @@ export default defineComponent({
     benchFull(): boolean {
       return this.gameState.playerState.bench.length >= BattleTDGameSimulator.BENCH_SIZE;
     },
-    canRefresh(): boolean {
-      return this.gold >= this.refreshCost;
-    }
+    refreshCost(): number {
+      return BattleTDGameSimulator.refreshCost(this.gameState.shopState);
+    },
   },
   methods: {
     countCopies,
@@ -117,106 +131,99 @@ export default defineComponent({
 
 <style lang="scss" scoped>
 .battletd-shop {
-  border-radius: 6px;
-  background-color: #bcc7d5;
-  box-shadow: 0 4px 6px 2px rgba(40, 40, 40, 0.6);
-  padding: 8px;
+  padding: 12px;
+  border: 1px solid var(--td-border);
+  border-radius: 16px;
+  background-color: var(--td-surface);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
 }
 
-.player-level {
+.controls {
+  display: grid;
+  grid-template-columns: 1fr 128px 172px;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.title, .player-level {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin: 0 4px 8px;
+}
 
-  .xp-bar {
+.title {
+  h2 {
+    margin: 0;
+    font-size: 22px;
+  }
+  .notice {
+    color: #ff8a8a;
+    font-size: 13px;
+  }
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.xp-bar {
+  position: relative;
+  flex: 1;
+  height: 18px;
+  margin-right: 6px;
+  border-radius: 9px;
+  overflow: hidden;
+  background-color: var(--td-raised);
+  font-size: 12px;
+  line-height: 18px;
+  text-align: center;
+
+  div {
+    position: absolute;
+    height: 100%;
+    background-color: #4a74d8;
+    transition: width 0.25s;
+  }
+  span {
     position: relative;
-    flex: 1;
-    height: 18px;
-    border-radius: 4px;
-    overflow: hidden;
-    background-color: rgba(240, 240, 240, 0.8);
-    font-size: 12px;
-    line-height: 18px;
-    text-align: center;
-
-    div {
-      position: absolute;
-      height: 100%;
-      background-color: #7d9cdc;
-      transition: width 0.2s;
-    }
-    span {
-      position: relative;
-    }
   }
 }
 
 .odds {
-  display: flex;
-  border-radius: 4px;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  height: 32px;
+  border-radius: 8px;
   overflow: hidden;
+  color: #1b1d2a;
   font-size: 12px;
+  font-weight: 700;
+  line-height: 32px;
+  text-align: center;
 
-  span {
-    padding: 3px 5px;
-  }
   .rarity-common {
-    background-color: #96deff;
+    background-color: #63b3e8;
   }
   .rarity-uncommon {
-    background-color: #96ffc7;
+    background-color: #55c98a;
   }
   .rarity-rare {
-    background-color: #ff9696;
+    background-color: #ee6f6f;
   }
   .rarity-epic {
-    background-color: #c096ff;
+    background-color: #a97bf0;
   }
   .rarity-legendary {
-    background-color: #ffc296;
-  }
-}
-
-.header, .player-level {
-  .ps-button, .notice {
-    white-space: nowrap;
-  }
-
-  .notice {
-    font-size: 14px;
-  }
-
-  .coin {
-    display: inline-block;
-    margin: 0 2px;
-  }
-
-  .unavailable {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-}
-
-.header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 8px;
-
-  h2 {
-    margin: 0 auto 0 4px;
+    background-color: #ffa552;
   }
 }
 
 .cards-container {
   display: flex;
-  gap: 6px;
-  justify-content: center;
-  padding: 8px 4px;
-  background-color: #abacbf;
-  border-radius: 6px;
-  box-shadow: inset 0 0 2px rgba(40, 40, 40, 0.8);
+  justify-content: space-between;
 }
 
 .sold {
@@ -224,11 +231,13 @@ export default defineComponent({
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  width: 140px;
-  min-height: 232px;
+  width: 142px;
+  min-height: 262px;
+  padding: 12px;
+  border: 1px dashed var(--td-border);
+  border-radius: 12px;
+  color: var(--td-muted);
+  font-size: 14px;
   text-align: center;
-  border: 2px dashed rgba(40, 40, 40, 0.3);
-  border-radius: 6px;
-  color: rgba(40, 40, 40, 0.6);
 }
 </style>

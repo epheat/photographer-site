@@ -27,13 +27,17 @@ export enum TowerId {
     TidePalm = "Tide Palm",
     ElderTree = "Elder Tree",
     AuroraDome = "Aurora Dome",
+    ArcaneCandles = "Arcane Candles",
+    LavaPot = "Lava Pot",
+    SunShrine = "Sun Shrine",
 }
 
 /** Towers that share a synergy strengthen each other, see Synergies.ts. */
 export enum SynergyId {
     Archery = "Archery",
     Artillery = "Artillery",
-    Elemental = "Elemental",
+    Fire = "Fire",
+    Magic = "Magic",
     Nature = "Nature",
     Water = "Water",
 }
@@ -53,6 +57,7 @@ export enum ProjectileType {
     Bolt = "bolt",
     Wave = "wave",
     Spore = "spore",
+    Arcane = "arcane",
 }
 
 /**
@@ -106,6 +111,7 @@ export const projectileSpriteInfos: { [key in ProjectileType]: SpriteInfo } = {
     [ProjectileType.Bolt]: { texture: 'bolt', orientation: 'forward' },
     [ProjectileType.Wave]: { texture: 'wave', orientation: 'forward' },
     [ProjectileType.Spore]: { texture: 'spore' },
+    [ProjectileType.Arcane]: { texture: 'arcane' },
 }
 
 /**
@@ -202,7 +208,7 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
     [TowerId.Flamethrower]: {
         towerId: TowerId.Flamethrower,
         description: "Burns at close range",
-        synergies: [SynergyId.Elemental],
+        synergies: [SynergyId.Fire],
         reloadTime: 40,
         range: 80,
         projectile: {
@@ -219,7 +225,7 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
     [TowerId.ReactorCore]: {
         towerId: TowerId.ReactorCore,
         description: "Plasma pierces enemies",
-        synergies: [SynergyId.Elemental, SynergyId.Artillery],
+        synergies: [SynergyId.Fire, SynergyId.Artillery],
         reloadTime: 2200,
         range: 600,
         projectile: {
@@ -234,7 +240,7 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
     [TowerId.TeslaCoil]: {
         towerId: TowerId.TeslaCoil,
         description: "Lightning chains to 3 more",
-        synergies: [SynergyId.Elemental],
+        synergies: [SynergyId.Magic],
         reloadTime: 2600,
         range: 150,
         projectile: {
@@ -288,7 +294,7 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
     [TowerId.EmberCandles]: {
         towerId: TowerId.EmberCandles,
         description: "Spits small flames",
-        synergies: [SynergyId.Elemental],
+        synergies: [SynergyId.Fire],
         reloadTime: 450,
         range: 130,
         projectile: {
@@ -329,7 +335,7 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
     [TowerId.SparkTotem]: {
         towerId: TowerId.SparkTotem,
         description: "A short lightning zap",
-        synergies: [SynergyId.Elemental],
+        synergies: [SynergyId.Magic],
         reloadTime: 1500,
         range: 120,
         projectile: {
@@ -386,7 +392,7 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
     [TowerId.StormBow]: {
         towerId: TowerId.StormBow,
         description: "Arrows burst into lightning",
-        synergies: [SynergyId.Archery, SynergyId.Elemental],
+        synergies: [SynergyId.Archery, SynergyId.Magic],
         reloadTime: 800,
         range: 260,
         projectile: {
@@ -430,7 +436,7 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
     [TowerId.AuroraDome]: {
         towerId: TowerId.AuroraDome,
         description: "Freezing chain lightning",
-        synergies: [SynergyId.Elemental, SynergyId.Water],
+        synergies: [SynergyId.Magic, SynergyId.Water],
         reloadTime: 1300,
         range: 260,
         projectile: {
@@ -440,6 +446,49 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
             impactDamage: 130,
             chain: { jumps: 6, jumpRange: 80, falloff: 0.85 },
             slow: { factor: 0.35, duration: 1200 },
+        },
+    },
+    [TowerId.ArcaneCandles]: {
+        towerId: TowerId.ArcaneCandles,
+        description: "Fires bolts of raw magic",
+        synergies: [SynergyId.Magic],
+        reloadTime: 500,
+        range: 160,
+        projectile: {
+            type: ProjectileType.Arcane,
+            size: 5,
+            speed: 260,
+            impactDamage: 12,
+        },
+    },
+    [TowerId.LavaPot]: {
+        towerId: TowerId.LavaPot,
+        description: "Lobs bursts of lava",
+        synergies: [SynergyId.Fire],
+        reloadTime: 1500,
+        range: 220,
+        projectile: {
+            type: ProjectileType.Shell,
+            size: 4,
+            speed: 150,
+            impactDamage: 38,
+            splashRadius: 36,
+        },
+    },
+    [TowerId.SunShrine]: {
+        towerId: TowerId.SunShrine,
+        description: "Growing, piercing fireballs",
+        synergies: [SynergyId.Fire, SynergyId.Magic],
+        reloadTime: 1100,
+        range: 240,
+        projectile: {
+            type: ProjectileType.Fire,
+            size: 4,
+            speed: 200,
+            impactDamage: 70,
+            growth: 3,
+            pierce: true,
+            volley: { count: 3, spread: 30 },
         },
     },
 }
@@ -467,4 +516,7 @@ export const towerSpriteInfos: { [key in TowerId]: SpriteInfo } = {
     [TowerId.TidePalm]: { texture: 'nature_sprites', frame: 446 },
     [TowerId.ElderTree]: { texture: 'nature_sprites', frame: 401 },
     [TowerId.AuroraDome]: { texture: 'buildings_sprites', frame: 395 },
+    [TowerId.ArcaneCandles]: { texture: 'things_sprites', frame: 949 },
+    [TowerId.LavaPot]: { texture: 'things_sprites', frame: 926 },
+    [TowerId.SunShrine]: { texture: 'buildings_sprites', frame: 2443 },
 }

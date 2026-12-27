@@ -48,16 +48,16 @@ export default defineComponent({
   display: flex;
   justify-content: center;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
+  gap: 4px;
   min-height: 64px;
-  padding: 8px;
+  padding: 10px 8px;
 }
 
 .hint {
   max-width: 230px;
-  margin: 0;
-  font-size: 14px;
+  margin: 0 0 0 8px;
+  color: var(--td-muted);
+  font-size: 13px;
 
   &:only-child {
     max-width: none;

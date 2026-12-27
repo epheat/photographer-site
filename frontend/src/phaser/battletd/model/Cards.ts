@@ -31,6 +31,7 @@ const towersByRarity: { [key in RarityType]: TowerId[] } = {
         TowerId.LeafSlinger,
         TowerId.WaterUrn,
         TowerId.EmberCandles,
+        TowerId.ArcaneCandles,
     ],
     [RarityType.Uncommon]: [
         TowerId.CompoundBow,
@@ -38,6 +39,7 @@ const towersByRarity: { [key in RarityType]: TowerId[] } = {
         TowerId.SpinyCactus,
         TowerId.IceCrystal,
         TowerId.SparkTotem,
+        TowerId.LavaPot,
     ],
     [RarityType.Rare]: [
         TowerId.TeslaCoil,
@@ -50,6 +52,7 @@ const towersByRarity: { [key in RarityType]: TowerId[] } = {
         TowerId.ReactorCore,
         TowerId.StormBow,
         TowerId.TidePalm,
+        TowerId.SunShrine,
     ],
     [RarityType.Legendary]: [
         TowerId.ElderTree,
