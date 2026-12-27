@@ -40,6 +40,7 @@ Located in `lib/lambda/`:
 - `posts.ts` - Blog post CRUD operations
 - `survivor.ts` - Fantasy Survivor game logic (predictions, leaderboard, inventory)
 - `images.ts` - Image upload/metadata management
+- `battletd.ts` - BattleTD high scores
 - `auth.ts`, `responses.ts`, `middleware.ts` - Shared utilities
 
 ### Frontend Structure
