@@ -1,11 +1,15 @@
 <template>
   <div class="footer">
-    <p>© Evan Heaton 2023</p>
+    <p>© Evan Heaton {{ year }}</p>
   </div>
 </template>
 <script>
 export default {
-  
+  computed: {
+    year() {
+      return new Date().getFullYear();
+    }
+  }
 }
 </script>
 <style lang="scss" scoped>
