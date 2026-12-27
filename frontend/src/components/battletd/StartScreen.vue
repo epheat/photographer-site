@@ -21,8 +21,21 @@
         </div>
       </template>
       <h2 v-else>Classic</h2>
-      <GameButton variant="primary" class="play" @click="$emit('start')">Play</GameButton>
-      <button type="button" class="switch" @click="$emit('switchMode')">{{ daily ? "Classic map" : "Daily challenge" }}</button>
+      <div class="actions">
+        <GameButton v-if="save" :variant="isSameMap ? 'primary' : 'default'" @click="$emit('continue', save)">
+          <span>Continue<small>{{ saveDescription }}</small></span>
+        </GameButton>
+        <GameButton :variant="isSameMap ? 'default' : 'primary'" :disabled="savesStatus == 'loading'" @click="$emit('start')">
+          {{ isSameMap ? "New game" : "Play" }}
+        </GameButton>
+      </div>
+      <p v-if="savesStatus == 'failed'">Couldn't look for a saved game. <button type="button" @click="$emit('retry')">Try again</button></p>
+      <router-link v-else-if="savesStatus == 'ready' && !auth.loggedIn" :to="{ path: '/auth/login', query: { redirect: $route.fullPath } }">
+        Sign in to save your game
+      </router-link>
+      <button type="button" class="switch" @click="$emit('switchMode')">
+        {{ daily ? "Classic map" : "Daily challenge" }}<template v-if="otherSave">, wave {{ otherSave.wave }}</template>
+      </button>
     </div>
   </div>
 </template>
@@ -31,22 +44,33 @@ import { defineComponent, PropType } from "vue";
 import GameButton from "@/components/battletd/GameButton.vue";
 import GameIcon from "@/components/battletd/GameIcon.vue";
 import SynergyIcon from "@/components/battletd/SynergyIcon.vue";
+import { GameSaves, SavedGame, SavesStatus } from "@/components/battletd/gameSaves";
 import { ruleIcons } from "@/components/battletd/icons";
+import { authStore } from "@/auth/store";
 import { dailyRules } from "@/phaser/battletd/model/DailyRules";
-import { DailyChallenge, GameRules } from "@/phaser/battletd/model/GameRules";
+import { DailyChallenge, dayNumber, GameRules, today } from "@/phaser/battletd/model/GameRules";
 import { themeDefinitions } from "@/phaser/battletd/model/Themes";
 
 export default defineComponent({
   components: {GameButton, GameIcon, SynergyIcon},
-  emits: ['start', 'switchMode'],
+  emits: ['start', 'continue', 'switchMode', 'retry'],
   props: {
     rules: {
       type: Object as PropType<GameRules>,
       required: true,
     },
+    saves: {
+      type: Object as PropType<GameSaves["games"]>,
+      required: true,
+    },
+    savesStatus: {
+      type: String as PropType<SavesStatus>,
+      required: true,
+    },
   },
   data() {
     return {
+      auth: authStore.state as { loggedIn: boolean },
       dailyRules,
       ruleIcons,
     }
@@ -54,6 +78,27 @@ export default defineComponent({
   computed: {
     daily(): DailyChallenge | undefined {
       return this.rules.daily;
+    },
+    dailySave(): SavedGame | undefined {
+      const { daily: save } = this.saves;
+      const isRecent = save && (save.day == this.daily?.day || dayNumber(today())! - dayNumber(save.day!)! <= 1);
+      return isRecent ? save : undefined; // it's too late to get on the leaderboard with an older one
+    },
+    save(): SavedGame | undefined {
+      return this.daily ? this.dailySave : this.saves.classic;
+    },
+    /** The one for the map that this screen can switch to. */
+    otherSave(): SavedGame | undefined {
+      return this.daily ? this.saves.classic : this.dailySave;
+    },
+    /** A saved game can be from yesterday's challenge. */
+    isSameMap(): boolean {
+      return this.save != undefined && this.save.day == this.daily?.day;
+    },
+    saveDescription(): string {
+      const { day, wave } = this.save!;
+      const date = !this.isSameMap && new Date(day!).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+      return `${date ? `${date}, wave` : "Wave"} ${wave}`;
     },
     themeName(): string {
       return themeDefinitions[this.daily!.theme].name;
@@ -153,10 +198,37 @@ h2 {
   }
 }
 
-.play {
+.actions {
+  display: flex;
+  gap: 8px;
   width: 100%;
-  min-height: 46px;
-  font-size: 18px;
+
+  .battletd-button {
+    flex: 1;
+    min-height: 52px; // enough for both lines, so that nothing moves once a saved game turns up
+    font-size: 18px;
+  }
+  small {
+    display: block;
+    font-size: 12px;
+  }
+}
+
+p {
+  margin: 0;
+  color: var(--td-muted);
+  font-size: 14px;
+}
+
+a, p button {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--td-accent);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
 }
 
 .switch {

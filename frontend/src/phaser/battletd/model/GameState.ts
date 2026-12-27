@@ -4,10 +4,14 @@ import { Score } from "@/phaser/battletd/model/Score";
 import { GameRules } from "@/phaser/battletd/model/GameRules";
 import { EnemyType } from "@/phaser/battletd/model/Enemies";
 
+/** Bump this when a change to the game makes older saves impossible to continue, like removing a tower or moving the path. */
+const SAVE_VERSION = "1.0";
+
 export class BattleTDGameState implements GameState {
 
     version: string;
     seed: number;
+    waveSeed: number;
     rules: GameRules;
     started: boolean;
     battleSpeed: number = 1;
@@ -17,8 +21,9 @@ export class BattleTDGameState implements GameState {
     waveState: WaveState;
 
     constructor(rules: GameRules, started: boolean = false) {
-        this.version = "1.0";
+        this.version = SAVE_VERSION;
         this.seed = Date.now();
+        this.waveSeed = rules.daily?.seed ?? this.seed + 1;
         this.rules = rules;
         this.started = started;
         this.playerState = {
@@ -31,6 +36,7 @@ export class BattleTDGameState implements GameState {
             relics: [],
             relicOffer: undefined,
             mana: 0,
+            tradeProgress: 0,
             aimingSpell: false,
             score: { kills: 0, bosses: 0, waves: 0, flawless: 0 },
             castle: {
@@ -63,13 +69,43 @@ export class BattleTDGameState implements GameState {
         }
     }
 
-    // TODO: static constructor from JSON save file
+    /** Goes back to the start of the shopping break. The rules aren't in there, because they follow from the day. */
+    public toSave(): string {
+        const { version, seed, waveSeed, playerState, mapState: { towers }, shopState, waveState } = this;
+        return JSON.stringify({
+            version,
+            seed,
+            waveSeed,
+            playerState: { ...playerState, selectedCard: undefined, selectedTile: undefined, movingTile: undefined, aimingSpell: false },
+            towers,
+            shopState,
+            waveState: { ...waveState, phaseTimeRemainingMillis: waveState.phaseTime },
+        });
+    }
+
+    public static canLoad(save: string): boolean {
+        return JSON.parse(save).version == SAVE_VERSION;
+    }
+
+    public static fromSave(save: string, rules: GameRules): BattleTDGameState {
+        const { seed, waveSeed, playerState, towers, shopState, waveState } = JSON.parse(save);
+        const state = new BattleTDGameState(rules, true);
+        state.seed = seed;
+        state.waveSeed = waveSeed;
+        state.mapState.towers = towers;
+        Object.assign(state.playerState, playerState);
+        Object.assign(state.shopState, shopState);
+        Object.assign(state.waveState, waveState);
+        return state;
+    }
 }
 
 export interface GameState {
     version: string,
     /** Decides what the shop offers, which is different every time. */
     seed: number,
+    /** Decides what the waves are made of. A daily challenge has the same ones for everyone, whatever they buy. */
+    waveSeed: number,
     rules: GameRules,
     /** Nothing happens until the player starts the game. */
     started: boolean,
@@ -110,6 +146,8 @@ export interface PlayerState {
     relicOffer: RelicId[] | undefined,
     /** Collected by killing enemies while the Magic synergy is active, see BattleTDGameSimulator.SPELL_COST. */
     mana: number,
+    /** What the Trade towers have earned towards their next piece of gold, as a fraction. */
+    tradeProgress: number,
     /** Whether the player is aiming the spell. */
     aimingSpell: boolean,
     score: Score,

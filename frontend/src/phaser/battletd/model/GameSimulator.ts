@@ -4,7 +4,7 @@ import { synergyBonuses } from "@/phaser/battletd/model/Synergies";
 import { Random } from "@/phaser/battletd/model/Random";
 import { bossesInWave } from "@/phaser/battletd/model/GameRules";
 import { Modifiers } from "@/phaser/battletd/model/DailyRules";
-import {GameState, TowerInstance, WavePhase} from "@/phaser/battletd/model/GameState";
+import {BattleTDGameState, GameState, TowerInstance, WavePhase} from "@/phaser/battletd/model/GameState";
 import {isSupport, SynergyId, towerDefinitions, TowerId} from "@/phaser/battletd/model/Towers";
 import {playerProgress, PlayerProgress} from "@/phaser/battletd/model/PlayerLevel";
 import {COPIES_TO_COMBINE, hasBenchRoom, incomeOf, MAX_STARS, sellValue, SUPPORT_XP_PER_ROUND} from "@/phaser/battletd/model/Upgrades";
@@ -45,18 +45,37 @@ export class BattleTDGameSimulator {
     private static readonly ARMOR: number = 8;
     private static readonly ARMOR_GROWTH: number = 1.1;
 
-    private readonly random: Random;
-    /** Separate, so that a daily challenge has the same waves for everyone, whatever they buy. */
+    private random: Random;
+    /** Separate, so that the waves don't depend on what the player buys. */
     private readonly waveRandom: Random;
-    /** What the Trade towers have earned towards their next piece of gold, as a fraction. */
-    private tradeProgress: number = 0;
-    private nextTowerId: number = 1;
-    public gameState: GameState;
+    private nextTowerId: number;
+    public gameState: BattleTDGameState;
+    /** Called after every wave, and again once the player is done shopping. */
+    public onSavePoint?: () => void;
 
-    constructor(gameState: GameState) {
-        this.random = new Random(gameState.seed);
-        this.waveRandom = new Random(gameState.rules.daily?.seed ?? gameState.seed + 1);
+    constructor(gameState: BattleTDGameState) {
         this.gameState = gameState;
+        this.random = new Random(gameState.seed);
+        this.waveRandom = new Random(gameState.waveSeed);
+        const { playerState: { bench }, mapState: { towers }, waveState: { waveNumber } } = gameState;
+        this.nextTowerId = 1 + Math.max(0, ...[...bench, ...Object.values(towers)].map(({ id }) => id));
+        // in a saved game, roll the waves up to the next one again, so that the ones after it are the same as without the break
+        for (let wave = 1; waveNumber > 0 && wave <= waveNumber + 1; wave++) {
+            this.rollWave(wave);
+        }
+    }
+
+    /** Only the shopping break after a wave can be saved, because a save doesn't include the enemies on the map. */
+    public get canSave(): boolean {
+        const { phase, waveNumber } = this.gameState.waveState;
+        return phase == WavePhase.BuyPhase && waveNumber > 0;
+    }
+
+    public save(): string {
+        // Continue from a new seed, both here and in the save. That way, loading it again doesn't change what the shop will offer.
+        this.gameState.seed = this.random.nextInt(2 ** 31);
+        this.random = new Random(this.gameState.seed);
+        return this.gameState.toSave();
     }
 
     public get isGameOver(): boolean {
@@ -176,13 +195,14 @@ export class BattleTDGameSimulator {
 
     /** For an enemy killed by a Trade tower. Returns the gold that this pays right now, which most of the time is none. */
     public payForKill(fraction: number): number {
-        this.tradeProgress += fraction;
+        const { playerState } = this.gameState;
+        playerState.tradeProgress += fraction;
         // a bit less than 1, because a third three times doesn't quite add up to it
-        if (this.tradeProgress < 0.98) {
+        if (playerState.tradeProgress < 0.98) {
             return 0;
         }
-        this.tradeProgress = 0;
-        this.gameState.playerState.gold++;
+        playerState.tradeProgress = 0;
+        playerState.gold++;
         return 1;
     }
 
@@ -416,9 +436,17 @@ export class BattleTDGameSimulator {
         if (!shopState.lock) {
             shopState.offerings = this.rollShop();
         }
+        this.reachSavePoint();
+    }
+
+    private reachSavePoint() {
+        if (this.canSave) {
+            this.onSavePoint?.();
+        }
     }
 
     private startPreBattlePhase() {
+        this.reachSavePoint();
         const waveState = this.gameState.waveState;
         waveState.phase = WavePhase.PreBattlePhase;
         waveState.phaseTime = BattleTDGameSimulator.PRE_BATTLE_PHASE_TIME_MILLIS;

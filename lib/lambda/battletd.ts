@@ -13,6 +13,10 @@ const HIGH_SCORE_RESOURCE_ID = `BattleTD-${SEASON}-HighScore`;
 const DAILY_SEASON = 1;
 const MILLIS_PER_DAY = 24 * 60 * 60 * 1000;
 
+const SAVE_RESOURCE_ID_PREFIX = "BattleTD-Save-";
+// a long game takes up about 5 KB, and a table item can't be larger than 400 KB
+const MAX_SAVE_LENGTH = 100_000;
+
 const LEADERBOARD_SIZE = 10;
 const MAX_WAVE = 500;
 
@@ -20,6 +24,16 @@ export interface HighScore {
     username: string,
     score: number,
     wave: number,
+}
+
+/** A game to continue later. Each player has at most one for the classic map, and one for a daily challenge. */
+export interface SavedGame {
+    /** Only for a daily challenge. */
+    day?: string,
+    /** The last wave that was finished. */
+    wave: number,
+    /** JSON that only the game itself looks into. */
+    state: string,
 }
 
 /**
@@ -70,17 +84,106 @@ export async function submitScore(event: APIGatewayProxyEventV2WithJWTAuthorizer
 }
 
 /**
+ * GET /games/battletd/saves
+ *
+ * The user's saved games.
+ */
+export async function getSavedGames(event: APIGatewayProxyEventV2WithJWTAuthorizer): Promise<APIGatewayProxyResultV2> {
+    try {
+        const result = await ddb.query({
+            TableName: tableName,
+            KeyConditionExpression: "entityId = :entityId and begins_with(resourceId, :prefix)",
+            ExpressionAttributeValues: { ":entityId": getUserInfo(event).sub, ":prefix": SAVE_RESOURCE_ID_PREFIX },
+            ConsistentRead: true, // the player may have saved just before reloading the page
+        });
+        const items = (result.Items ?? []).map(({ day, wave, state }): SavedGame => ({ day, wave, state }));
+        return success({ message: "Success.", items });
+    } catch (err) {
+        console.log(err);
+        return fault();
+    }
+}
+
+/**
+ * POST /games/battletd/saves { wave, state, day? }
+ *
+ * Saves the game in place of the user's previous one.
+ */
+export async function saveGame(event: APIGatewayProxyEventV2WithJWTAuthorizer): Promise<APIGatewayProxyResultV2> {
+    const save = parseSave(event.body);
+    if (!save) {
+        return error({ message: "Invalid Request: Not a saved game." });
+    }
+    try {
+        await ddb.put({
+            TableName: tableName,
+            Item: {
+                entityId: getUserInfo(event).sub,
+                resourceId: saveResourceId(save.day != undefined),
+                ...save,
+                savedAt: Date.now(),
+            },
+        });
+        return success();
+    } catch (err) {
+        console.log(err);
+        return fault();
+    }
+}
+
+/**
+ * POST /games/battletd/saves/delete { daily }
+ *
+ * Deletes the user's saved game, either the one for a daily challenge or the one for the classic map.
+ */
+export async function deleteSavedGame(event: APIGatewayProxyEventV2WithJWTAuthorizer): Promise<APIGatewayProxyResultV2> {
+    const { daily } = parseBody(event.body);
+    if (typeof daily != "boolean") {
+        return error({ message: "Invalid Request: Not a kind of game." });
+    }
+    try {
+        await ddb.delete({
+            TableName: tableName,
+            Key: { entityId: getUserInfo(event).sub, resourceId: saveResourceId(daily) },
+        });
+        return success();
+    } catch (err) {
+        console.log(err);
+        return fault();
+    }
+}
+
+function saveResourceId(daily: boolean): string {
+    return SAVE_RESOURCE_ID_PREFIX + (daily ? "Daily" : "Classic");
+}
+
+function parseSave(body?: string): SavedGame | undefined {
+    const { day, wave, state } = parseBody(body);
+    const valid = isWave(wave)
+        && typeof state == "string" && state.length <= MAX_SAVE_LENGTH
+        && (day == undefined || isDay(day));
+    return valid ? { wave, state, ...(day != undefined && { day }) } : undefined;
+}
+
+/** Without a valid body, the result has nothing in it. */
+function parseBody(body?: string): any {
+    try {
+        return JSON.parse(body ?? "") ?? {};
+    } catch {
+        return {};
+    }
+}
+
+function isWave(wave: unknown): wave is number {
+    return Number.isInteger(wave) && wave as number >= 1 && wave as number <= MAX_WAVE;
+}
+
+/**
  * The game runs in the browser, so a score can't be proven. This only turns away the ones that no run could reach.
  */
 function parseRun(body?: string): { score: number, wave: number, day?: string } | undefined {
-    let parsed: any;
-    try {
-        parsed = JSON.parse(body ?? "");
-    } catch {
-        return undefined;
-    }
-    const { score, wave, day } = parsed ?? {};
-    if (!Number.isInteger(score) || !Number.isInteger(wave) || score <= 0 || wave < 1 || wave > MAX_WAVE) {
+    const { score, wave, day } = parseBody(body);
+    if (!Number.isInteger(score) || score <= 0 || !isWave(wave)) {
         return undefined;
     }
     if (day != undefined && !(isDay(day) && isCurrent(day))) {
@@ -102,9 +205,13 @@ function isDay(day: unknown): day is string {
     return !Number.isNaN(time) && new Date(time).toISOString().startsWith(day);
 }
 
-/** Players go by their own calendar, so somewhere it can be the day before or the day after. A run can end after midnight too. */
+/**
+ * Players go by their own calendar, so somewhere it can be the day before or the day after. A saved run can also be
+ * finished on the next day, wherever the player is.
+ */
 function isCurrent(day: string): boolean {
-    return Math.abs(Date.now() - (Date.parse(day) + MILLIS_PER_DAY / 2)) <= 1.5 * MILLIS_PER_DAY;
+    const sinceNoon = Date.now() - (Date.parse(day) + MILLIS_PER_DAY / 2);
+    return sinceNoon >= -1.5 * MILLIS_PER_DAY && sinceNoon <= 2 * MILLIS_PER_DAY;
 }
 
 /** A generous limit on any day: 150 points per wave number for each flawless wave, and 6000 per wave for kills and bosses. */

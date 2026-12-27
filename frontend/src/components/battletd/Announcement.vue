@@ -48,8 +48,6 @@ export default defineComponent({
           title: `Level ${level}`,
           text: `${towerLimit(this.gameState)} towers allowed${newSlot ? ", new shop slot" : ""}`,
         };
-      } else if (level < levelBefore) {
-        this.message = undefined; // a new game
       }
     },
     'gameState.waveState.waveNumber'(waveNumber: number) {
@@ -62,6 +60,10 @@ export default defineComponent({
           danger: true,
         };
       }
+    },
+    // Another game has nothing to announce yet. This has to stay below the others, which react to the change as well.
+    gameState() {
+      this.message = undefined;
     },
   }
 })
