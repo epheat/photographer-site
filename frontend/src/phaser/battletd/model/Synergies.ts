@@ -31,7 +31,7 @@ export const synergyDefinitions: { [key in SynergyId]: SynergyDefinition } = {
         describe: percent => `Hits burn for ${percent}% extra. Fire spreads when an enemy dies`,
     },
     [SynergyId.Light]: {
-        tiers: [{ count: 2, bonus: 0.3 }, { count: 3, bonus: 0.6 }, { count: 5, bonus: 1.2 }],
+        tiers: [{ count: 2, bonus: 0.15 }, { count: 3, bonus: 0.3 }, { count: 5, bonus: 0.5 }],
         describe: percent => `What they do for the towers around them is ${percent}% stronger`,
     },
     [SynergyId.Magic]: {

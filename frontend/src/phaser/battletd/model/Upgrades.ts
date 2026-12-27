@@ -69,9 +69,9 @@ export function levelForXp(xp: number): number {
  * --- SUPPORT TOWERS ---
  */
 
-const AURA_BY_STARS = [1, 1.7, 3];
+const AURA_BY_STARS = [1, 1.4, 2];
 const INCOME_BY_STARS = [1, 3, 9];
-const AURA_PER_LEVEL = 0.04;
+const AURA_PER_LEVEL = 0.02;
 /** They can't get any kills, so they earn experience by standing on the map. */
 export const SUPPORT_XP_PER_ROUND = 12;
 

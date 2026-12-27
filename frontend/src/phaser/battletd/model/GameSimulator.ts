@@ -28,7 +28,6 @@ export class BattleTDGameSimulator {
     private static readonly XP_PER_WAVE: number = 4;
     private static readonly BASE_INCOME: number = 5;
     private static readonly WAVES_PER_INCOME_RAISE: number = 2;
-    private static readonly ENEMY_HP_GROWTH: number = 1.18;
 
     // individual enemies are frail, the threat is in their numbers
     private static readonly ENEMY_HP_SCALE: number = 0.43;
@@ -103,7 +102,7 @@ export class BattleTDGameSimulator {
 
     private get hpGrowth(): number {
         return BattleTDGameSimulator.ENEMY_HP_SCALE
-            * Math.pow(BattleTDGameSimulator.ENEMY_HP_GROWTH, this.gameState.waveState.waveNumber - 1);
+            * Math.pow(this.gameState.rules.modifiers.enemyHpGrowth, this.gameState.waveState.waveNumber - 1);
     }
 
     /** Later waves arrive in a thicker stream. */
@@ -256,7 +255,7 @@ export class BattleTDGameSimulator {
     }
 
     public buyCard(shopIndex: number): boolean {
-        const { playerState, shopState } = this.gameState;
+        const { shopState } = this.gameState;
         const towerId = shopState.offerings[shopIndex];
         if (!towerId || !hasBenchRoom(this.gameState, towerId, BattleTDGameSimulator.BENCH_SIZE)
             || !this.spend(towerCost(towerId, this.gameState.rules))) {

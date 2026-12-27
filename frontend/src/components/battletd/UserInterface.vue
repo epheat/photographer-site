@@ -288,6 +288,11 @@ export default defineComponent({
   }
   .interest {
     color: #7ddc9a;
+
+    // everything else has to stay in view on the smallest phones
+    @container battletd (max-width: 350px) {
+      display: none;
+    }
   }
 
   @container battletd (max-width: 560px) {

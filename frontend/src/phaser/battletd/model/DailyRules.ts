@@ -19,6 +19,8 @@ export interface Modifiers {
     readonly discount: number,
     readonly waveSize: number,
     readonly enemyHp: number,
+    /** Each wave's enemies have this many times the health of the ones before. */
+    readonly enemyHpGrowth: number,
     readonly wavesPerBoss: number,
     /** A trait for the weaker enemies that don't have one of their own. */
     readonly weakEnemyTrait?: EnemyTrait,
@@ -37,9 +39,13 @@ export const defaultModifiers: Modifiers = {
     discount: 0,
     waveSize: 1,
     enemyHp: 1,
+    enemyHpGrowth: 1.18,
     wavesPerBoss: 5,
     startsWithRelic: false,
 };
+
+/** The generated maps are smaller than the classic one, so towers reach more of the path. Tougher enemies make up for it. */
+const dailyModifiers: Modifiers = { ...defaultModifiers, enemyHpGrowth: 1.2 };
 
 export enum DailyRuleId {
     FullHouse = "Full house",
@@ -160,7 +166,7 @@ export const dailyRules: { [key in DailyRuleId]: DailyRule } = {
 
 /** Rules of different kinds never change the same number, so there is nothing to add up. */
 export function combineRules(rules: DailyRuleId[]): Modifiers {
-    return rules.reduce((combined, id) => ({ ...combined, ...dailyRules[id].changes }), defaultModifiers);
+    return rules.reduce((combined, id) => ({ ...combined, ...dailyRules[id].changes }), dailyModifiers);
 }
 
 export function enemyTrait(enemyType: EnemyType, { weakEnemyTrait }: Modifiers): EnemyTrait | undefined {
