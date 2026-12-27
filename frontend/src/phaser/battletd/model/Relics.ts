@@ -1,19 +1,19 @@
 import { PlayerState } from "@/phaser/battletd/model/GameState";
 import { playerProgress } from "@/phaser/battletd/model/PlayerLevel";
 
-/** Permanent bonuses. The player picks one after every boss. */
+/** Permanent bonuses. The player picks one after every boss. relics.png has their icons in this order. */
 export enum RelicId {
     CinderShells = "Cinder Shells",
     Spyglass = "Spyglass",
     MerchantsSeal = "Merchant's Seal",
     GoldenGoose = "Golden Goose",
     WarBanner = "War Banner",
-    Whetstone = "Whetstone",
+    Warhammer = "Warhammer",
     PhoenixFeather = "Phoenix Feather",
     BottledStorm = "Bottled Storm",
     Hourglass = "Hourglass",
     HeadsmansAxe = "Headsman's Axe",
-    TidalCharm = "Tidal Charm",
+    TidalTrident = "Tidal Trident",
     ApprenticeBook = "Apprentice's Book",
     EchoCrystal = "Echo Crystal",
     LoneWolf = "Lone Wolf",
@@ -30,7 +30,7 @@ export const FEATHER_HEAL = 2;
 export const STORM_JUMPS = 2;
 export const HOURGLASS_FIRE_RATE = 0.12;
 export const AXE_THRESHOLD = 0.12;
-export const CHARM_DAMAGE = 0.2;
+export const TRIDENT_DAMAGE = 0.2;
 export const ECHO_CHANCE = 0.2;
 export const WOLF_DAMAGE = 0.4;
 export const PHALANX_DAMAGE = 0.08;
@@ -45,12 +45,12 @@ export const relicDescriptions: { [key in RelicId]: string } = {
     [RelicId.MerchantsSeal]: "The first refresh of every round is free",
     [RelicId.GoldenGoose]: `Earn ${GOOSE_GOLD} extra gold every round`,
     [RelicId.WarBanner]: `Place ${BANNER_TOWERS} more towers`,
-    [RelicId.Whetstone]: "Attacks ignore armor",
+    [RelicId.Warhammer]: "Attacks ignore armor",
     [RelicId.PhoenixFeather]: `The castle heals ${FEATHER_HEAL} after every round`,
     [RelicId.BottledStorm]: `Lightning jumps to ${STORM_JUMPS} more enemies`,
     [RelicId.Hourglass]: `Towers attack ${percent(HOURGLASS_FIRE_RATE)} faster`,
     [RelicId.HeadsmansAxe]: `Hits finish off enemies below ${percent(AXE_THRESHOLD)} health, except bosses`,
-    [RelicId.TidalCharm]: `Slowed enemies take ${percent(CHARM_DAMAGE)} more damage`,
+    [RelicId.TidalTrident]: `Slowed enemies take ${percent(TRIDENT_DAMAGE)} more damage`,
     [RelicId.ApprenticeBook]: "Towers earn twice the experience",
     [RelicId.EchoCrystal]: `Attacks have a ${percent(ECHO_CHANCE)} chance to repeat`,
     [RelicId.LoneWolf]: `Towers with no other tower within 2 tiles deal ${percent(WOLF_DAMAGE)} more damage`,

@@ -2,7 +2,7 @@ import { GameState, TowerInstance } from "@/phaser/battletd/model/GameState";
 import { EnemyRank } from "@/phaser/battletd/model/Enemies";
 import { GROWTH_MAX_ROUNDS, SynergyBonuses, synergyBonuses } from "@/phaser/battletd/model/Synergies";
 import {
-    AXE_THRESHOLD, CHARM_DAMAGE, ECHO_CHANCE, HOURGLASS_FIRE_RATE, PHALANX_DAMAGE, PHALANX_MAX_NEIGHBORS, PRISM_DAMAGE,
+    AXE_THRESHOLD, TRIDENT_DAMAGE, ECHO_CHANCE, HOURGLASS_FIRE_RATE, PHALANX_DAMAGE, PHALANX_MAX_NEIGHBORS, PRISM_DAMAGE,
     RelicId, SPYGLASS_RANGE, STORM_JUMPS, WOLF_DAMAGE
 } from "@/phaser/battletd/model/Relics";
 import { getTowerCard } from "@/phaser/battletd/model/Cards";
@@ -145,10 +145,10 @@ export function towerStats(tower: TowerInstance, context?: TowerContext, boosted
         focusBonus: synergy(SynergyId.Archery),
         soak: synergy(SynergyId.Water),
         burn: synergy(SynergyId.Fire),
-        slowedBonus: has(RelicId.TidalCharm) ? CHARM_DAMAGE : 0,
+        slowedBonus: has(RelicId.TidalTrident) ? TRIDENT_DAMAGE : 0,
         doubleChance: has(RelicId.EchoCrystal) ? ECHO_CHANCE : 0,
         executeBelow: has(RelicId.HeadsmansAxe) ? AXE_THRESHOLD : 0,
-        ignoresArmor: has(RelicId.Whetstone),
+        ignoresArmor: has(RelicId.Warhammer),
         leavesFire: has(RelicId.CinderShells),
         xpMultiplier: has(RelicId.ApprenticeBook) ? 2 : 1,
     };

@@ -3,7 +3,7 @@
     <h2>Pick a relic</h2>
     <div class="choices">
       <button v-for="relic in relics" :key="relic" type="button" @click="pick(relic)">
-        <span class="icon"><GameIcon :path="relicIcons[relic]" /></span>
+        <RelicIcon :relic="relic" :scale="4" />
         <strong>{{ relic }}</strong>
         <span>{{ relicDescriptions[relic] }}</span>
       </button>
@@ -12,13 +12,12 @@
 </template>
 <script lang="ts">
 import { defineComponent, PropType } from "vue";
-import GameIcon from "@/components/battletd/GameIcon.vue";
-import { relicIcons } from "@/components/battletd/icons";
+import RelicIcon from "@/components/battletd/RelicIcon.vue";
 import { eventBus, events } from "@/phaser/battletd/events/EventBus";
 import { relicDescriptions, RelicId } from "@/phaser/battletd/model/Relics";
 
 export default defineComponent({
-  components: {GameIcon},
+  components: {RelicIcon},
   props: {
     relics: {
       type: Array as PropType<RelicId[]>,
@@ -28,7 +27,6 @@ export default defineComponent({
   data() {
     return {
       relicDescriptions,
-      relicIcons,
     }
   },
   methods: {
@@ -87,19 +85,6 @@ export default defineComponent({
   strong {
     color: var(--td-text);
     font-size: 16px;
-  }
-}
-
-.icon {
-  display: flex;
-  padding: 12px;
-  border-radius: 50%;
-  background-color: rgba(255, 209, 92, 0.15);
-  color: var(--td-accent);
-
-  .battletd-game-icon {
-    width: 32px;
-    height: 32px;
   }
 }
 </style>
