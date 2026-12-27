@@ -31,13 +31,15 @@ export default defineComponent({
   },
   data() {
     return {
-      cost: BattleTDGameSimulator.SPELL_COST,
       synergy: SynergyId.Magic,
     }
   },
   computed: {
+    cost(): number {
+      return BattleTDGameSimulator.spellCost(this.playerState);
+    },
     charge(): number {
-      return this.playerState.mana / this.cost;
+      return Math.min(1, this.playerState.mana / this.cost);
     },
   },
   methods: {

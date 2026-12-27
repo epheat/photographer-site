@@ -144,7 +144,7 @@ export interface PlayerState {
     relics: RelicId[],
     /** The relics to pick one from. The game waits for that. */
     relicOffer: RelicId[] | undefined,
-    /** Collected by killing enemies while the Magic synergy is active, see BattleTDGameSimulator.SPELL_COST. */
+    /** Collected by killing enemies while the Magic synergy is active, see BattleTDGameSimulator.spellCost(). */
     mana: number,
     /** What the Trade towers have earned towards their next piece of gold, as a fraction. */
     tradeProgress: number,

@@ -66,6 +66,7 @@
       <GameOver v-if="gameOver" :gameState="gameState" @restart="$emit('restart')" @leave="$emit('leave')" />
     </div>
     <Bench
+        ref="bench"
         :towers="gameState.playerState.bench"
         :rules="gameState.rules"
         :selectedCard="gameState.playerState.selectedCard"
@@ -226,13 +227,24 @@ export default defineComponent({
       this.dragTower(event, () => {
         this.showShop = false;
         eventBus.emit(events.selectCard, index);
-      });
+      }, index);
     },
     /** The map was pressed. If there is a tower, it can be dragged somewhere else. */
     startMove(event: PointerEvent) {
       this.dragTower(event, () => eventBus.emit(events.pickUpTower, event));
     },
-    dragTower(event: PointerEvent, pickUp: () => void) {
+    /** A tower from the bench makes room for itself while it is over there, and leaves the others alone when it isn't. */
+    rearrangeBench(from: number, pointer: DropPoint): boolean {
+      const slot = (this.$refs.bench as InstanceType<typeof Bench>).slotAt(pointer);
+      const { selectedCard } = this.gameState.playerState;
+      const target = slot ?? from;
+      if (selectedCard != undefined && selectedCard != target) {
+        eventBus.emit(events.moveCard, selectedCard, target);
+      }
+      return slot != undefined;
+    },
+    dragTower(event: PointerEvent, pickUp: () => void, benchIndex?: number) {
+      let overBench = false;
       dragToMap(event, {
         onStart: () => {
           pickUp();
@@ -240,12 +252,16 @@ export default defineComponent({
           this.dragging = this.dragged != undefined;
           return this.dragging;
         },
-        onMove: points => this.overTrash = this.isOverTrash(points),
+        onMove: points => {
+          overBench = benchIndex != undefined && this.rearrangeBench(benchIndex, points[1]);
+          this.overTrash = !overBench && this.isOverTrash(points);
+          return overBench || this.overTrash;
+        },
         onDrop: () => {
           if (this.overTrash) {
             eventBus.emit(events.sellSelected);
           }
-          return this.overTrash;
+          return overBench || this.overTrash;
         },
         onEnd: () => this.dragging = this.overTrash = false,
       });

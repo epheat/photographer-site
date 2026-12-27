@@ -3,7 +3,7 @@ import GameScene from "@/phaser/battletd/scenes/GameScene";
 import { Depth } from "@/phaser/battletd/gameobjects/effects";
 import { SpriteInfo } from "@/phaser/battletd/model/Common";
 import { TowerInstance } from "@/phaser/battletd/model/GameState";
-import { towerSpriteInfos } from "@/phaser/battletd/model/Towers";
+import { towerSpriteInfo } from "@/phaser/battletd/model/Towers";
 import { towerContext, TowerStats, towerStats } from "@/phaser/battletd/model/Upgrades";
 
 export interface TowerProps {
@@ -14,6 +14,9 @@ export interface TowerProps {
   readonly tile: string,
 }
 
+/** How a tower relates to the one selected on the bench: it can be combined with it, or it has other stars. */
+export type Highlight = 'copy' | 'other-stars';
+
 /** What all towers on the map have in common, whether they attack or not. */
 export abstract class PlacedTower extends Phaser.GameObjects.Container {
   protected readonly towerSprite: Phaser.GameObjects.Sprite;
@@ -22,6 +25,8 @@ export abstract class PlacedTower extends Phaser.GameObjects.Container {
   private boosted: boolean;
   private tile: string;
   private frozenRemaining: number = 0;
+  private highlight?: Highlight;
+  private highlightRing?: Phaser.GameObjects.Arc;
 
   protected constructor(scene: Phaser.Scene, x: number, y: number, props: TowerProps) {
     super(scene, x, y);
@@ -51,6 +56,35 @@ export abstract class PlacedTower extends Phaser.GameObjects.Container {
   public freeze(duration: number) {
     this.frozenRemaining = duration;
     this.towerSprite.setTint(0x7fd0ff);
+  }
+
+  public setHighlight(highlight?: Highlight) {
+    if (highlight == this.highlight) {
+      return;
+    }
+    this.highlight = highlight;
+    this.removeHighlightRing();
+    if (highlight) {
+      const color = highlight == 'copy' ? 0xffd22e : 0xffffff;
+      this.highlightRing = this.scene.add.circle(0, 0, 14, color, 0.45).setStrokeStyle(2, color);
+      this.addAt(this.highlightRing, 0);
+      this.scene.tweens.add({ targets: this.highlightRing, scale: 1.3, duration: 450, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    }
+  }
+
+  private removeHighlightRing() {
+    if (this.highlightRing) {
+      this.scene.tweens.killTweensOf(this.highlightRing);
+      this.highlightRing.destroy();
+      this.highlightRing = undefined;
+    }
+  }
+
+  destroy(fromScene?: boolean) {
+    if (!fromScene) {
+      this.removeHighlightRing();
+    }
+    super.destroy(fromScene);
   }
 
   public get range(): number {
@@ -84,7 +118,7 @@ export abstract class PlacedTower extends Phaser.GameObjects.Container {
   }
 
   private createTowerSprite(): Phaser.GameObjects.Sprite {
-    const spriteInfo: SpriteInfo = towerSpriteInfos[this.instance.towerId];
+    const spriteInfo: SpriteInfo = towerSpriteInfo(this.instance.towerId);
     const sprite = this.scene.add.sprite(0, 0, spriteInfo.texture, spriteInfo.frame)
       .setScale(1 + 0.15 * (this.instance.stars - 1));
     sprite.texture.setFilter(Phaser.Textures.FilterMode.NEAREST);

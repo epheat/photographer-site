@@ -1,11 +1,15 @@
 import { classicRules } from '@/phaser/battletd/model/GameRules';
 import { BattleTDGameSimulator } from '@/phaser/battletd/model/GameSimulator';
+import { bossesInWave } from '@/phaser/battletd/model/GameRules';
+import { RelicId, relicSynergies } from '@/phaser/battletd/model/Relics';
+import { SynergyId, TowerId } from '@/phaser/battletd/model/Towers';
+import { towerContext, towerStats } from '@/phaser/battletd/model/Upgrades';
 import { BattleTDGameState, TowerInstance } from '@/phaser/battletd/model/GameState';
 
 const tower = (id: number): TowerInstance => ({ id, towerId: 'Rusty Cannon', stars: 1, xp: 0, roundsSurvived: 0 } as TowerInstance);
 
 describe('interest', () => {
-  test.each([[0, 0], [9, 0], [59, 5], [100, 10], [500, 10]])('%d gold earns %d', (gold, interest) => {
+  test.each([[0, 0], [9, 0], [39, 3], [50, 5], [500, 5]])('%d gold earns %d', (gold, interest) => {
     expect(BattleTDGameSimulator.interestOn(gold, classicRules.modifiers)).toBe(interest);
   });
 });
@@ -27,5 +31,100 @@ describe('moving a tower', () => {
     const { state, simulator } = setUp();
     expect(simulator.moveTower(from, to)).toBe(false);
     expect(state.mapState.towers).toEqual({ '1,1': tower(1), '2,2': tower(2) });
+  });
+});
+
+describe('clearing a wave', () => {
+  const clearWaves = (count: number, relics: RelicId[] = []) => {
+    const state = new BattleTDGameState(classicRules, true);
+    const simulator = new BattleTDGameSimulator(state);
+    state.playerState.relics = relics;
+    simulator.update(0, 16);
+    return Array.from({ length: count }, () => {
+      simulator.skipCooldown();
+      state.playerState.gold = 0;
+      state.waveState.enemiesRemaining = 0;
+      simulator.update(0, 16);
+      state.playerState.relicOffer = undefined;
+      return state.playerState.gold;
+    });
+  };
+
+  test('pays the same every time, and more for a boss', () => {
+    expect(bossesInWave(classicRules, 5)).toHaveLength(1);
+    expect(clearWaves(11)).toEqual([3, 3, 3, 3, 10, 3, 3, 3, 3, 10, 3]);
+  });
+
+  test('pays more with the Golden Goose', () => {
+    expect(clearWaves(5, [RelicId.GoldenGoose])).toEqual([8, 8, 8, 8, 15]);
+  });
+});
+
+describe('rearranging the bench', () => {
+  const setUp = (selectedCard?: number) => {
+    const state = new BattleTDGameState(classicRules, true);
+    state.playerState.bench = [1, 2, 3, 4].map(tower);
+    state.playerState.selectedCard = selectedCard;
+    return { state, simulator: new BattleTDGameSimulator(state) };
+  };
+  const ids = (state: BattleTDGameState) => state.playerState.bench.map(({ id }) => id);
+
+  test.each([
+    [0, 2, [2, 3, 1, 4]], [3, 0, [4, 1, 2, 3]], [1, 1, [1, 2, 3, 4]], [0, 7, [2, 3, 4, 1]], [6, 0, [1, 2, 3, 4]],
+  ])('from %d to %d', (from, to, expected) => {
+    const { state, simulator } = setUp();
+    simulator.moveCard(from, to);
+    expect(ids(state)).toEqual(expected);
+    expect(state.playerState.selectedCard).toBeUndefined();
+  });
+
+  test('keeps the same tower selected', () => {
+    const { state, simulator } = setUp(0);
+    simulator.moveCard(0, 3);
+    expect(state.playerState.selectedCard).toBe(3);
+    simulator.moveCard(0, 3);
+    expect(state.playerState.selectedCard).toBe(2);
+    expect(ids(state)).toEqual([3, 4, 1, 2]);
+  });
+});
+
+describe('relics', () => {
+  const withRelics = (towerId: TowerId, relics: RelicId[], change: (state: BattleTDGameState) => void = () => undefined) => {
+    const state = new BattleTDGameState(classicRules, true);
+    state.playerState.relics = relics;
+    change(state);
+    return towerStats({ ...tower(1), towerId }, towerContext(state));
+  };
+
+  test('let artillery hit flying enemies', () => {
+    expect(withRelics(TowerId.Ballista, []).hitsFlying).toBe(false);
+    expect(withRelics(TowerId.Ballista, [RelicId.FlakShells]).hitsFlying).toBe(true);
+    expect(withRelics(TowerId.HuntingBow, []).hitsFlying).toBe(true);
+  });
+
+  test('only work for the towers that they are made for', () => {
+    expect(withRelics(TowerId.EmberCandles, [RelicId.EmberHeart]).burn).toBeCloseTo(0.6);
+    expect(withRelics(TowerId.WaterUrn, [RelicId.EmberHeart]).burn).toBe(0);
+    expect(withRelics(TowerId.HuntingBow, [RelicId.TwinArrow]).secondShot).toBe(0.5);
+    expect(withRelics(TowerId.WaterUrn, [RelicId.TwinArrow]).secondShot).toBe(0);
+    expect(withRelics(TowerId.WaterUrn, [RelicId.Hourglass]).slow).toEqual({ factor: 0.2 * 1.5, duration: 2000 });
+  });
+
+  test('that are offered include one for the towers on the map, and none for synergies that are not in the game', () => {
+    for (let i = 0; i < 50; i++) {
+      const state = new BattleTDGameState(classicRules, true);
+      const simulator = new BattleTDGameSimulator(state);
+      simulator.gameState.mapState.towers = { '1,1': { ...tower(1), towerId: TowerId.LeafSlinger } };
+      simulator.update(0, 16);
+      for (let wave = 0; wave < 5; wave++) {
+        simulator.skipCooldown();
+        state.waveState.enemiesRemaining = 0;
+        simulator.update(0, 16);
+      }
+      const offer = state.playerState.relicOffer!;
+      expect(new Set(offer).size).toBe(3);
+      expect(offer.some(relic => relicSynergies[relic] == SynergyId.Nature)).toBe(true);
+      offer.forEach(relic => expect([SynergyId.Light, SynergyId.Trade]).not.toContain(relicSynergies[relic]));
+    }
   });
 });

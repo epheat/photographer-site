@@ -1,10 +1,10 @@
-import { FEATHER_HEAL, RELIC_CHOICES, RelicId, SEAL_FREE_REFRESHES, towerLimit } from "@/phaser/battletd/model/Relics";
+import { FEATHER_HEAL, GOOSE_INCOME, RELIC_CHOICES, RelicId, relicSynergies, SEAL_FREE_REFRESHES, towerLimit, WELL_DISCOUNT } from "@/phaser/battletd/model/Relics";
 import { FLAWLESS_POINTS_PER_WAVE, killPoints, POINTS_PER_WAVE } from "@/phaser/battletd/model/Score";
 import { synergyBonuses } from "@/phaser/battletd/model/Synergies";
 import { Random } from "@/phaser/battletd/model/Random";
 import { bossesInWave } from "@/phaser/battletd/model/GameRules";
 import { Modifiers } from "@/phaser/battletd/model/DailyRules";
-import {BattleTDGameState, GameState, TowerInstance, WavePhase} from "@/phaser/battletd/model/GameState";
+import {BattleTDGameState, GameState, PlayerState, TowerInstance, WavePhase} from "@/phaser/battletd/model/GameState";
 import {isSupport, SynergyId, towerDefinitions, TowerId} from "@/phaser/battletd/model/Towers";
 import {playerProgress, PlayerProgress} from "@/phaser/battletd/model/PlayerLevel";
 import {COPIES_TO_COMBINE, hasBenchRoom, incomeOf, MAX_STARS, sellValue, SUPPORT_XP_PER_ROUND} from "@/phaser/battletd/model/Upgrades";
@@ -22,25 +22,23 @@ export class BattleTDGameSimulator {
 
     public static readonly BENCH_SIZE: number = 8;
     public static readonly BASE_REFRESH_COST: number = 1;
-    public static readonly MAX_INTEREST: number = 10;
+    public static readonly MAX_INTEREST: number = 5;
     public static readonly XP_COST: number = 4;
     public static readonly XP_PER_PURCHASE: number = 4;
 
     private static readonly XP_PER_WAVE: number = 4;
-    private static readonly BASE_INCOME: number = 5;
-    private static readonly WAVES_PER_INCOME_RAISE: number = 2;
+    private static readonly WAVE_INCOME: number = 3;
+    private static readonly BOSS_WAVE_INCOME: number = 10;
 
     // individual enemies are frail, the threat is in their numbers
-    private static readonly ENEMY_HP_SCALE: number = 0.43;
+    private static readonly ENEMY_HP_SCALE: number = 0.36;
     // beyond this size, waves get tougher enemies instead of more of them, to keep the game running smoothly
     private static readonly MAX_WAVE_SIZE: number = 70;
     private static readonly MAX_SQUADS: number = 3;
     /** Size of a wave that comes with a boss, compared to a normal one. */
     private static readonly ESCORT_SIZE: number = 0.5;
-    private static readonly BOSS_BOUNTY: number = 5;
 
-    /** Kills that it takes to charge the spell. */
-    public static readonly SPELL_COST: number = 20;
+    private static readonly BASE_SPELL_COST: number = 20;
     private static readonly SPELL_BOSS_FACTOR: number = 0.2;
     private static readonly ARMOR: number = 8;
     private static readonly ARMOR_GROWTH: number = 1.1;
@@ -90,6 +88,11 @@ export class BattleTDGameSimulator {
     public static refreshCost({ shopState, playerState, rules }: GameState): number {
         const discount = playerState.relics.includes(RelicId.MerchantsSeal) ? SEAL_FREE_REFRESHES : 0;
         return Math.max(0, BattleTDGameSimulator.BASE_REFRESH_COST + shopState.refreshes * rules.modifiers.refreshRaise - discount);
+    }
+
+    /** Kills that it takes to charge the spell. */
+    public static spellCost({ relics }: PlayerState): number {
+        return BattleTDGameSimulator.BASE_SPELL_COST * (relics.includes(RelicId.ManaWell) ? 1 - WELL_DISCOUNT : 1);
     }
 
     public get atTowerLimit(): boolean {
@@ -181,15 +184,12 @@ export class BattleTDGameSimulator {
         const { playerState, waveState } = this.gameState;
         const { rank } = enemyDefinitions[enemyType];
         waveState.enemiesRemaining--;
-        if (rank == EnemyRank.Boss) {
-            playerState.gold += BattleTDGameSimulator.BOSS_BOUNTY;
-        }
         // whatever dies after the castle has fallen doesn't count
         if (!this.isGameOver) {
             playerState.score[rank == EnemyRank.Boss ? "bosses" : "kills"] += killPoints[rank];
         }
         if (this.spellPower > 0) {
-            playerState.mana = Math.min(BattleTDGameSimulator.SPELL_COST, playerState.mana + 1);
+            playerState.mana = Math.min(BattleTDGameSimulator.spellCost(playerState), playerState.mana + 1);
         }
     }
 
@@ -216,7 +216,7 @@ export class BattleTDGameSimulator {
         return !this.isGameOver
             && this.spellPower > 0
             && waveState.phase == WavePhase.BattlePhase
-            && playerState.mana >= BattleTDGameSimulator.SPELL_COST;
+            && playerState.mana >= BattleTDGameSimulator.spellCost(playerState);
     }
 
     public toggleSpell() {
@@ -246,11 +246,18 @@ export class BattleTDGameSimulator {
         return waveNumber == 0 ? modifiers.startsWithRelic : this.bossesInWave(waveNumber).length > 0;
     }
 
+    /** At least one of them goes with the towers on the map, if there is one left that does. */
     private offerRelics() {
-        const { playerState } = this.gameState;
-        const available = Object.values(RelicId).filter(relic => !playerState.relics.includes(relic));
-        if (available.length > 0) {
-            playerState.relicOffer = this.random.shuffle(available).slice(0, RELIC_CHOICES);
+        const { playerState, mapState, rules } = this.gameState;
+        const built = new Set(Object.values(mapState.towers).flatMap(({ towerId }) => towerDefinitions[towerId].synergies));
+        const available = this.random.shuffle(Object.values(RelicId).filter(relic => {
+            const synergy = relicSynergies[relic];
+            return !playerState.relics.includes(relic) && (synergy == undefined || rules.synergies.includes(synergy));
+        }));
+        const fitting = available.find(relic => built.has(relicSynergies[relic]!));
+        const offer = [...(fitting ? [fitting] : []), ...available.filter(relic => relic != fitting)].slice(0, RELIC_CHOICES);
+        if (offer.length > 0) {
+            playerState.relicOffer = this.random.shuffle(offer);
         }
     }
 
@@ -356,6 +363,19 @@ export class BattleTDGameSimulator {
         this.gameState.shopState.lock = !this.gameState.shopState.lock;
     }
 
+    /** Moves a tower to another place on the bench. The ones in between make room, and the selected one stays selected. */
+    public moveCard(from: number, to: number) {
+        const { playerState } = this.gameState;
+        const { bench } = playerState;
+        const target = Math.min(to, bench.length - 1);
+        if (!bench[from] || target < 0) {
+            return;
+        }
+        const selected = playerState.selectedCard == undefined ? undefined : bench[playerState.selectedCard];
+        bench.splice(target, 0, ...bench.splice(from, 1));
+        playerState.selectedCard = selected && bench.findIndex(({ id }) => id == selected.id);
+    }
+
     /** Moves the selected card from the bench to the given map tile. The caller checks that the tile is buildable. */
     public placeSelectedCard(tile: string): TowerInstance | undefined {
         const { playerState, mapState } = this.gameState;
@@ -405,9 +425,10 @@ export class BattleTDGameSimulator {
         if (!waveState.leaked) {
             playerState.score.flawless += FLAWLESS_POINTS_PER_WAVE * waveState.waveNumber;
         }
-        waveState.lastIncome = (BattleTDGameSimulator.BASE_INCOME
-            + Math.floor(waveState.waveNumber / BattleTDGameSimulator.WAVES_PER_INCOME_RAISE) + modifiers.income)
-            * (playerState.relics.includes(RelicId.GoldenGoose) ? 2 : 1)
+        const hadBoss = this.bossesInWave(waveState.waveNumber).length > 0;
+        waveState.lastIncome = (hadBoss ? BattleTDGameSimulator.BOSS_WAVE_INCOME : BattleTDGameSimulator.WAVE_INCOME)
+            + modifiers.income
+            + (playerState.relics.includes(RelicId.GoldenGoose) ? GOOSE_INCOME : 0)
             + Object.values(mapState.towers).reduce((total, tower) => total + incomeOf(tower), 0);
         if (playerState.relics.includes(RelicId.PhoenixFeather)) {
             const { castle } = playerState;

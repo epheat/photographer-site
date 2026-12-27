@@ -72,6 +72,9 @@ export function createEffectTextures(scene: Phaser.Scene) {
   graphics.fillStyle(0xfff6c0).fillRect(3, 3, 2, 2);
   graphics.generateTexture('molten-gold', 12, 12).clear();
 
+  graphics.fillStyle(0x000000).fillCircle(8, 8, 8);
+  graphics.generateTexture('shadow', 16, 16).clear();
+
   // enemy traits
   graphics.fillStyle(0x2b2f3f).fillRect(0, 0, 9, 6).fillTriangle(0, 6, 9, 6, 4.5, 11);
   graphics.fillStyle(0xd5dbe6).fillRect(1, 1, 7, 5).fillTriangle(1, 6, 8, 6, 4.5, 9.5);
@@ -233,6 +236,26 @@ export function shieldBreak(scene: Phaser.Scene, at: Point) {
     lifespan: 250,
     scale: { start: 0.5, end: 0 },
     tint: 0xc8ecff,
+  });
+}
+
+/** Sparks where a saw blade cuts into an enemy. */
+export function sawSparks(scene: Phaser.Scene, at: Point) {
+  burst(scene, 'saw', at, 2, {
+    speed: { min: 40, max: 110 },
+    lifespan: 180,
+    scale: { start: 0.65, end: 0 },
+    tint: [0xffffff, 0xffe14a],
+  });
+}
+
+/** A slowed enemy bursting into shards of ice. */
+export function shatter(scene: Phaser.Scene, at: Point, radius: number) {
+  burst(scene, 'shatter', at, 8, {
+    speed: { min: radius * 2, max: radius * 4 },
+    lifespan: 250,
+    scale: { start: 0.7, end: 0 },
+    tint: [0xffffff, 0xbdeeff, 0x6fc1ff],
   });
 }
 

@@ -39,13 +39,13 @@ export const defaultModifiers: Modifiers = {
     discount: 0,
     waveSize: 1,
     enemyHp: 1,
-    enemyHpGrowth: 1.16,
+    enemyHpGrowth: 1.13,
     wavesPerBoss: 5,
     startsWithRelic: false,
 };
 
 /** The generated maps are smaller than the classic one, so towers reach more of the path. Tougher enemies make up for it. */
-const dailyModifiers: Modifiers = { ...defaultModifiers, enemyHpGrowth: 1.2 };
+const dailyModifiers: Modifiers = { ...defaultModifiers, enemyHpGrowth: 1.16 };
 
 export enum DailyRuleId {
     FullHouse = "Full house",

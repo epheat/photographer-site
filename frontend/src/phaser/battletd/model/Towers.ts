@@ -4,6 +4,7 @@ import {SpriteInfo} from "@/phaser/battletd/model/Common";
  * --- IDENTIFIERS ---
  */
 
+/** towers.png has their sprites in this order. */
 export enum TowerId {
     RustyCannon = "Rusty Cannon",
     BlastMortar = "Blast Mortar",
@@ -39,6 +40,7 @@ export enum TowerId {
     WarBell = "War Bell",
     Watchtower = "Watchtower",
     Sanctum = "Sanctum",
+    SawLauncher = "Saw Launcher",
 }
 
 /** Towers that share a synergy strengthen each other, see Synergies.ts. */
@@ -71,6 +73,7 @@ export enum ProjectileType {
     Arcane = "arcane",
     Coin = "coin",
     MoltenGold = "molten-gold",
+    Saw = "saw",
 }
 
 /**
@@ -97,6 +100,8 @@ export interface TowerProjectile {
     readonly slow?: SlowEffect,
     /** Chance to stop an enemy in its tracks for a moment. */
     readonly rootChance?: number,
+    /** Stays over the path for its whole lifespan, and hurts whatever is inside of it again after this many milliseconds. */
+    readonly hoverTick?: number,
 }
 
 export interface SlowEffect {
@@ -129,6 +134,7 @@ export const projectileSpriteInfos: { [key in ProjectileType]: SpriteInfo } = {
     [ProjectileType.Arcane]: { texture: 'arcane' },
     [ProjectileType.Coin]: { texture: 'coin', orientation: 'spin' },
     [ProjectileType.MoltenGold]: { texture: 'molten-gold' },
+    [ProjectileType.Saw]: { texture: 'saw', orientation: 'spin' },
 }
 
 /**
@@ -171,10 +177,6 @@ export type TowerDefinition = AttackTowerDefinition | SupportTowerDefinition;
 
 export function isSupport(definition: TowerDefinition): definition is SupportTowerDefinition {
     return "aura" in definition;
-}
-
-export interface TowerSpriteInfo extends SpriteInfo {
-    readonly towerId: TowerId,
 }
 
 export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
@@ -625,41 +627,26 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
         synergies: [SynergyId.Light, SynergyId.Magic],
         aura: { damage: 0.35, fireRate: 0.35 },
     },
+    [TowerId.SawLauncher]: {
+        towerId: TowerId.SawLauncher,
+        description: "Blades hover over the path",
+        synergies: [SynergyId.Artillery],
+        reloadTime: 4000,
+        range: 120,
+        projectile: {
+            type: ProjectileType.Saw,
+            size: 13,
+            speed: 170,
+            impactDamage: 20,
+            lifespan: 5000,
+            hoverTick: 250,
+        },
+    },
 }
 
-export const towerSpriteInfos: { [key in TowerId]: SpriteInfo } = {
-    [TowerId.RustyCannon]: { texture: 'buildings_sprites', frame: 526 },
-    [TowerId.BlastMortar]: { texture: 'buildings_sprites', frame: 65 },
-    [TowerId.PelletGun]: { texture: 'buildings_sprites', frame: 6 },
-    [TowerId.Catapult]: { texture: 'buildings_sprites', frame: 1570 },
-    [TowerId.CompoundBow]: { texture: 'buildings_sprites', frame: 1882 },
-    [TowerId.Flamethrower]: { texture: 'buildings_sprites', frame: 614 },
-    [TowerId.ReactorCore]: { texture: 'buildings_sprites', frame: 807 },
-    [TowerId.TeslaCoil]: { texture: 'buildings_sprites', frame: 546 },
-    [TowerId.HuntingBow]: { texture: 'buildings_sprites', frame: 1550 },
-    [TowerId.LeafSlinger]: { texture: 'nature_sprites', frame: 583 },
-    [TowerId.WaterUrn]: { texture: 'things_sprites', frame: 798 },
-    [TowerId.EmberCandles]: { texture: 'things_sprites', frame: 885 },
-    [TowerId.SpinyCactus]: { texture: 'nature_sprites', frame: 318 },
-    [TowerId.IceCrystal]: { texture: 'nature_sprites', frame: 94 },
-    [TowerId.SparkTotem]: { texture: 'buildings_sprites', frame: 743 },
-    [TowerId.Ballista]: { texture: 'things_sprites', frame: 491 },
-    [TowerId.FrostBow]: { texture: 'buildings_sprites', frame: 14 },
-    [TowerId.SporePot]: { texture: 'things_sprites', frame: 830 },
-    [TowerId.StormBow]: { texture: 'buildings_sprites', frame: 2574 },
-    [TowerId.TidePalm]: { texture: 'nature_sprites', frame: 446 },
-    [TowerId.ElderTree]: { texture: 'nature_sprites', frame: 401 },
-    [TowerId.AuroraDome]: { texture: 'buildings_sprites', frame: 395 },
-    [TowerId.ArcaneCandles]: { texture: 'things_sprites', frame: 949 },
-    [TowerId.LavaPot]: { texture: 'things_sprites', frame: 926 },
-    [TowerId.SunShrine]: { texture: 'buildings_sprites', frame: 2443 },
-    [TowerId.MarketStall]: { texture: 'buildings_sprites', frame: 2388 },
-    [TowerId.MoneyChanger]: { texture: 'buildings_sprites', frame: 342 },
-    [TowerId.Goldsmith]: { texture: 'buildings_sprites', frame: 2390 },
-    [TowerId.GoldenIdol]: { texture: 'buildings_sprites', frame: 754 },
-    [TowerId.GoldenPyramid]: { texture: 'buildings_sprites', frame: 1921 },
-    [TowerId.Beacon]: { texture: 'buildings_sprites', frame: 813 },
-    [TowerId.WarBell]: { texture: 'buildings_sprites', frame: 749 },
-    [TowerId.Watchtower]: { texture: 'buildings_sprites', frame: 1549 },
-    [TowerId.Sanctum]: { texture: 'buildings_sprites', frame: 331 },
+const spriteOrder = Object.values(TowerId);
+
+/** Every tower has a sprite of its own in towers.png, in the order of TowerId. */
+export function towerSpriteInfo(towerId: TowerId): SpriteInfo {
+    return { texture: 'towers', frame: spriteOrder.indexOf(towerId) };
 }

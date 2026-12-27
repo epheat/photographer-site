@@ -2,7 +2,7 @@
   <button
       type="button"
       class="battletd-tower-card"
-      :class="[`rarity-${card.rarity}`, { selected, compact, combined: stars > 1, 'max-stars': stars == 3, frozen, 'has-copies': owned > 0 && !purchaseResult }]"
+      :class="[`rarity-${card.rarity}`, { selected, compact, combined: stars > 1, 'max-stars': stars == 3, frozen, 'has-copies': copy || (owned > 0 && !purchaseResult) }]"
       :disabled="disabled"
       :aria-label="tower && label"
       @click="$emit('clickTowerCard', card.towerId)"
@@ -36,7 +36,7 @@ import { TowerCard, towerCost, towerSynergies } from "@/phaser/battletd/model/Ca
 import { GameRules } from "@/phaser/battletd/model/GameRules";
 import { AURA_REACH, isSupport, SynergyId, TowerDefinition, towerDefinitions } from "@/phaser/battletd/model/Towers";
 import { TowerInstance } from "@/phaser/battletd/model/GameState";
-import { levelForXp, PurchaseResult } from "@/phaser/battletd/model/Upgrades";
+import { hitsFlying, levelForXp, PurchaseResult } from "@/phaser/battletd/model/Upgrades";
 import Confetti from "@/components/battletd/Confetti.vue";
 import SynergyIcon from "@/components/battletd/SynergyIcon.vue";
 import TowerSprite from "@/components/battletd/TowerSprite.vue";
@@ -57,6 +57,7 @@ export default defineComponent({
     selected: Boolean,
     disabled: Boolean,
     frozen: Boolean, // held in the shop for the next round
+    copy: Boolean, // the same tower as the selected one
     compact: Boolean, // image only, for the bench
     tower: Object as PropType<TowerInstance>, // the owned tower, if this isn't an offer in the shop
     owned: { // copies the player already has
@@ -99,6 +100,7 @@ export default defineComponent({
       return {
         Damage: volley ? `${volley.count}x${impactDamage}` : `${impactDamage}`,
         "Shots/s": (1000 / reloadTime).toFixed(1),
+        Hits: hitsFlying(this.card.towerId, this.rules.synergies) ? "all" : "ground",
         Range: `${range}`, // the details of a tower on the bench have its minimum range too
       };
     },
