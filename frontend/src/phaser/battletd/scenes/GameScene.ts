@@ -35,7 +35,7 @@ import { eventBus, events } from "@/phaser/battletd/events/EventBus";
 import { tileKey, WavePhase } from "@/phaser/battletd/model/GameState";
 import { SpriteInfo } from "@/phaser/battletd/model/Common";
 import { BattleTDGame } from "@/phaser/battletd/BattleTD";
-import { towerSpriteInfos } from "@/phaser/battletd/model/Towers";
+import { towerDefinitions, towerSpriteInfos } from "@/phaser/battletd/model/Towers";
 import { levelForXp, MAX_LEVEL, towerStats, xpForLevel } from "@/phaser/battletd/model/Upgrades";
 import { SynergyBonuses, synergyBonuses } from "@/phaser/battletd/model/Synergies";
 import { Tower } from "@/phaser/battletd/gameobjects/Tower";
@@ -350,7 +350,11 @@ export default class GameScene extends Phaser.Scene {
         const { x, y, instance } = this.hoveredTower;
         const level = levelForXp(instance.xp);
         const progress = level == MAX_LEVEL ? 'max' : `${instance.xp} / ${xpForLevel(level + 1)} XP`;
-        this.towerLabel.setText(`${instance.towerId} ${'★'.repeat(instance.stars)}\nLevel ${level} (${progress})`);
+        this.towerLabel.setText([
+            `${instance.towerId} ${'★'.repeat(instance.stars)}`,
+            towerDefinitions[instance.towerId].synergies.join(', '),
+            `Level ${level} (${progress})`,
+        ]);
         const halfWidth = this.towerLabel.width / 2;
         const below = y + TILE_SIZE;
         this.towerLabel.setPosition(

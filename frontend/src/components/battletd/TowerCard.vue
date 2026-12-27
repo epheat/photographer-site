@@ -2,7 +2,7 @@
   <button
       type="button"
       class="battletd-tower-card"
-      :class="[`rarity-${card.rarity}`, { selected, compact, combined: stars > 1, 'max-stars': stars == 3, completes: completesSet }]"
+      :class="[`rarity-${card.rarity}`, { selected, compact, combined: stars > 1, 'max-stars': stars == 3, completes: completesSet, frozen }]"
       :disabled="disabled"
       :title="title"
       @click="$emit('clickTowerCard', card.towerId)"
@@ -52,6 +52,7 @@ export default defineComponent({
     },
     selected: Boolean,
     disabled: Boolean,
+    frozen: Boolean, // held in the shop for the next round
     compact: Boolean, // image only, for the bench
     tower: Object as PropType<TowerInstance>, // the owned tower, if this isn't an offer in the shop
     owned: { // copies the player already has
@@ -77,7 +78,7 @@ export default defineComponent({
         return `${this.card.towerId}: ${this.definition.description}`;
       }
       const { damage, reloadTime, range } = towerStats(this.tower);
-      return `${this.card.towerId} ${"★".repeat(this.stars)}, level ${this.level}\n`
+      return `${this.card.towerId} ${"★".repeat(this.stars)}, level ${this.level}\n${this.definition.synergies.join(", ")}\n`
         + `${Math.round(damage)} damage, ${(1000 / reloadTime).toFixed(1)} shots/s, ${Math.round(range)} range`;
     },
     damage(): string {
@@ -98,7 +99,8 @@ export default defineComponent({
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  width: 142px;
+  position: relative;
+  width: 134px;
   padding: 6px;
   border: 1px solid var(--td-border);
   border-radius: 12px;
@@ -145,6 +147,35 @@ export default defineComponent({
   &.completes:not(:disabled) {
     border-color: var(--td-accent);
     box-shadow: 0 0 14px rgba(255, 209, 92, 0.55);
+  }
+
+  // a rim of ice around the card, with icicles hanging off its top edge
+  &.frozen {
+    border-color: #d8f4ff;
+
+    &::before, &::after {
+      content: "";
+      position: absolute;
+      z-index: 1;
+      pointer-events: none;
+      animation: freeze 0.35s ease-out;
+    }
+    &::before {
+      inset: -3px;
+      border: 4px solid #a5dfff;
+      border-color: #eafaff #a5dfff #74c0ee #c4ecff;
+      border-radius: 14px;
+      box-shadow: 0 0 12px rgba(130, 210, 255, 0.75), inset 0 0 16px 3px rgba(165, 223, 255, 0.6);
+    }
+    &::after {
+      top: 0;
+      left: 4px;
+      right: 4px;
+      height: 24px;
+      background: linear-gradient(#eafaff, rgba(130, 205, 250, 0.85));
+      clip-path: polygon(0 0, 100% 0, 97% 85%, 92% 25%, 86% 50%, 80% 18%, 71% 70%, 64% 20%, 55% 40%, 47% 15%,
+          38% 60%, 31% 20%, 24% 45%, 17% 20%, 9% 100%, 3% 30%);
+    }
   }
 
   &.combined {
@@ -251,6 +282,13 @@ export default defineComponent({
   border-radius: 8px;
   background-color: var(--td-surface);
   font-weight: 700;
+}
+
+@keyframes freeze {
+  from {
+    opacity: 0;
+    transform: scale(1.06);
+  }
 }
 
 @keyframes combined {

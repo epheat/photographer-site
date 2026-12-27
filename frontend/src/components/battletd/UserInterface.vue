@@ -194,9 +194,8 @@ export default defineComponent({
   position: absolute;
   z-index: 2;
   top: 12px;
-  left: 50%;
-  width: 588px;
-  margin-left: -307px;
+  left: 8px; // leaves the synergies on the right in view
+  width: 556px;
 }
 
 .slide-enter-active, .slide-leave-active {
@@ -226,8 +225,8 @@ export default defineComponent({
 
 .bottom {
   display: grid;
-  grid-template-columns: 1fr 146px;
+  grid-template-columns: 492px 1fr;
   align-items: center;
-  min-height: 96px;
+  height: 126px; // fits the details of a tower, so that nothing moves when they appear
 }
 </style>

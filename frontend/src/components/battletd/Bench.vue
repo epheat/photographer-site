@@ -9,17 +9,14 @@
         compact
         @clickTowerCard="$emit('toggleSelected', index)"
     />
-    <p class="hint" v-if="towers.length == 0">Towers you buy wait here until you place them.</p>
-    <p class="hint" v-else-if="selectedCard != undefined && towers.length < 5">
-      Build on any land. Golden plots add {{ plotBonusPercent }}% range and damage.
-    </p>
+    <div v-for="slot in benchSize - towers.length" :key="`empty-${slot}`" class="empty-slot" />
   </div>
 </template>
 <script lang="ts">
 import { defineComponent, PropType } from "vue";
 import { getTowerCard } from "@/phaser/battletd/model/Cards";
 import { TowerInstance } from "@/phaser/battletd/model/GameState";
-import { PLOT_BONUS } from "@/phaser/battletd/model/Towers";
+import { BattleTDGameSimulator } from "@/phaser/battletd/model/GameSimulator";
 import TowerCard from "@/components/battletd/TowerCard.vue";
 
 export default defineComponent({
@@ -34,7 +31,7 @@ export default defineComponent({
   },
   data() {
     return {
-      plotBonusPercent: Math.round((PLOT_BONUS - 1) * 100),
+      benchSize: BattleTDGameSimulator.BENCH_SIZE,
     }
   },
   methods: {
@@ -46,21 +43,16 @@ export default defineComponent({
 <style lang="scss" scoped>
 .battletd-bench {
   display: flex;
-  justify-content: center;
   align-items: center;
   gap: 4px;
-  min-height: 64px;
-  padding: 10px 8px;
+  padding: 0 8px;
 }
 
-.hint {
-  max-width: 230px;
-  margin: 0 0 0 8px;
-  color: var(--td-muted);
-  font-size: 13px;
-
-  &:only-child {
-    max-width: none;
-  }
+.empty-slot {
+  box-sizing: border-box;
+  width: 56px;
+  height: 60px;
+  border: 1px dashed var(--td-border);
+  border-radius: 10px;
 }
 </style>

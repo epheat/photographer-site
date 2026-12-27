@@ -41,13 +41,14 @@
         <TowerCard
             v-if="card"
             :card="card"
+            :frozen="locked"
             :owned="countCopies(gameState, card.towerId)"
             :disabled="!hasRoom(card) || card.cost > gold"
             @clickTowerCard="buyCard(index)"
         />
         <div v-else class="sold">Sold</div>
       </template>
-      <div v-if="cards.length < maxShopSize" class="sold">Unlocks at level {{ lastSlotLevel }}</div>
+      <div v-for="level in lockedSlotLevels" :key="`level-${level}`" class="sold">Unlocks at level {{ level }}</div>
     </div>
   </div>
 </template>
@@ -77,14 +78,17 @@ export default defineComponent({
     return {
       xpCost: BattleTDGameSimulator.XP_COST,
       xpPerPurchase: BattleTDGameSimulator.XP_PER_PURCHASE,
-      maxShopSize: MAX_SHOP_SIZE,
-      lastSlotLevel: levelForShopSize(MAX_SHOP_SIZE),
     }
   },
   computed: {
     // undefined once sold
     cards(): (TowerCardDef | undefined)[] {
       return this.gameState.shopState.offerings.map(towerId => towerId ? getTowerCard(towerId) : undefined);
+    },
+    /** The levels that unlock the slots which the shop doesn't have yet. */
+    lockedSlotLevels(): number[] {
+      const { length } = this.cards;
+      return Array.from({ length: MAX_SHOP_SIZE - length }, (_, i) => levelForShopSize(length + i + 1));
     },
     gold(): number {
       return this.gameState.playerState.gold;
@@ -140,7 +144,7 @@ export default defineComponent({
 
 .controls {
   display: grid;
-  grid-template-columns: 1fr 128px 172px;
+  grid-template-columns: 1fr 122px 164px;
   align-items: center;
   gap: 8px;
   margin-bottom: 12px;
@@ -231,7 +235,7 @@ export default defineComponent({
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  width: 142px;
+  width: 134px;
   min-height: 262px;
   padding: 12px;
   border: 1px dashed var(--td-border);

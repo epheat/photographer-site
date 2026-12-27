@@ -1,25 +1,49 @@
 <template>
   <span class="battletd-synergy-icon" :class="synergy.toLowerCase()" :title="synergy" role="img" :aria-label="synergy">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="path" /></svg>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path class="solid" :d="icon.solid" /><path :d="icon.lines" /><path class="detail" :d="icon.detail" /></svg>
   </span>
 </template>
 <script lang="ts">
 import { defineComponent, PropType } from "vue";
 import { SynergyId } from "@/phaser/battletd/model/Towers";
 
-const paths: { [key in SynergyId]: string } = {
-  // bow and arrow
-  [SynergyId.Archery]: "M6 3C16 3 21 8 21 18M6 3L21 18M4 20L15 9M15 9H10.5M15 9V13.5M4 20V16.5M4 20H7.5",
-  // cannonball with a lit fuse
-  [SynergyId.Artillery]: "M10 21a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM14.5 8.5L17 6C18 5 19 5 20 6M21 3v1M17.5 2.5l.6.8M22 8l-1-.4",
+// All but the bow and the bomb are from Lucide (https://lucide.dev), ISC License, Copyright (c) 2026 Lucide Icons and Contributors
+interface IconPaths {
+  solid?: string,
+  lines?: string,
+  /** Drawn in a darker color on top of the solid part. */
+  detail?: string,
+}
+
+const icons: { [key in SynergyId]: IconPaths } = {
+  // a drawn bow with an arrow on the string
+  [SynergyId.Archery]: {
+    lines: "M9 2.5C18 6 18 18 9 21.5M9 2.5L5 12L9 21.5M5 12H22M18.5 8.5L22 12L18.5 15.5",
+  },
+  // bomb with a burning fuse
+  [SynergyId.Artillery]: {
+    solid: "M3 14.5a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0-13 0",
+    lines: "M14.5 9.5C15.5 7 17 6.5 18.5 7M20.5 2v1.5M23 6.5h-.5M22.8 3.2l-.6.6",
+    detail: "M6 13.5a4 4 0 0 1 3-3",
+  },
   // flame
-  [SynergyId.Fire]: "M12 2.5C13 7 18.500 9 18.500 15A6.500 6.500 0 0 1 5.500 15C5.500 12 7 10.500 8 9C8.500 11 9.500 11.500 10.500 11.500C10 8 10.500 5 12 2.500ZM12 21C9.500 19 10 16.500 12 14.500C14 16.500 14.500 19 12 21Z",
-  // four-pointed sparkles
-  [SynergyId.Magic]: "M10 4C10.800 9.500 12.500 11.200 18 12C12.500 12.800 10.800 14.500 10 20C9.200 14.500 7.500 12.800 2 12C7.500 11.200 9.200 9.500 10 4ZM19 2.500V7.500M16.500 5H21.500M19.500 17V21M17.500 19H21.500",
+  [SynergyId.Fire]: {
+    solid: "M12 3q1 4 4 6.5t3 5.5a1 1 0 0 1-14 0 5 5 0 0 1 1-3 1 1 0 0 0 5 0c0-2-1.5-3-1.5-5q0-2 2.5-4",
+  },
+  // magic wand
+  [SynergyId.Magic]: {
+    lines: "m21.64 3.64-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72M14 7l3 3M5 6v4M19 14v4M10 2v2M7 8H3M21 16h-4M11 3H9",
+  },
   // leaf
-  [SynergyId.Nature]: "M20 4C9 4 4 9 4 15C4 18 6 20 9 20C15 20 20 15 20 4ZM3.500 21C6 16 10 12 14.500 9.500",
+  [SynergyId.Nature]: {
+    solid: "M11 20a10 10 0 0 0 10-10 25.9 25.9 0 0 0-1.04-7.281 1 1 0 0 0-1.755-.325C15.833 5.5 13 5.5 9.8 6.1A7 7 0 0 0 11 20",
+    lines: "M2 21a5 5 0 0 1 2.911-4.544",
+    detail: "M7.5 16C10 13.5 13 11.5 16.5 9.5",
+  },
   // drop
-  [SynergyId.Water]: "M12 3C15 8 18.500 11 18.500 15A6.500 6.500 0 0 1 5.500 15C5.500 11 9 8 12 3ZM9 15.500A3 3 0 0 0 11.500 18",
+  [SynergyId.Water]: {
+    solid: "M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5S5 13 5 15a7 7 0 0 0 7 7",
+  },
 };
 
 export default defineComponent({
@@ -30,8 +54,8 @@ export default defineComponent({
     },
   },
   computed: {
-    path(): string {
-      return paths[this.synergy];
+    icon(): IconPaths {
+      return icons[this.synergy];
     },
   },
 })
@@ -49,13 +73,19 @@ export default defineComponent({
   color: white;
 
   svg {
-    width: 17px;
-    height: 17px;
+    width: 70%;
+    height: 70%;
     fill: none;
     stroke: currentColor;
     stroke-width: 2;
     stroke-linecap: round;
     stroke-linejoin: round;
+  }
+  .solid {
+    fill: currentColor;
+  }
+  .detail {
+    stroke: rgba(0, 0, 0, 0.45);
   }
 
   &.archery {
