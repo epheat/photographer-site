@@ -42,7 +42,8 @@
             v-if="card"
             :card="card"
             :frozen="locked"
-            :owned="countCopies(gameState, card.towerId)"
+            :owned="countOwned(gameState, card.towerId)"
+            :purchaseResult="purchaseResult(gameState, card.towerId)"
             :disabled="!hasRoom(card) || card.cost > gold"
             @clickTowerCard="buyCard(index)"
         />
@@ -60,7 +61,7 @@ import TowerCard from "@/components/battletd/TowerCard.vue";
 import {eventBus, events} from "@/phaser/battletd/events/EventBus";
 import {GameState} from "@/phaser/battletd/model/GameState";
 import {levelForShopSize, playerLevels, PlayerProgress, playerProgress} from "@/phaser/battletd/model/PlayerLevel";
-import {countCopies, hasBenchRoom} from "@/phaser/battletd/model/Upgrades";
+import {countOwned, hasBenchRoom, purchaseResult} from "@/phaser/battletd/model/Upgrades";
 import {BattleTDGameSimulator} from "@/phaser/battletd/model/GameSimulator";
 
 const MAX_SHOP_SIZE = Math.max(...playerLevels.map(level => level.shopSize));
@@ -113,7 +114,8 @@ export default defineComponent({
     },
   },
   methods: {
-    countCopies,
+    countOwned,
+    purchaseResult,
     hasRoom(card: TowerCardDef): boolean {
       return hasBenchRoom(this.gameState, card.towerId, BattleTDGameSimulator.BENCH_SIZE);
     },

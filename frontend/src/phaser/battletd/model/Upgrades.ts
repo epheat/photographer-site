@@ -121,6 +121,23 @@ export function countCopies({ playerState, mapState }: GameState, towerId: Tower
         .length;
 }
 
+/** Every copy that went into the player's towers of this kind, so a 2-star tower counts as three. */
+export function countOwned(gameState: GameState, towerId: TowerId): number {
+    return [1, 2, 3].reduce((total, stars) =>
+        total + countCopies(gameState, towerId, stars) * COPIES_TO_COMBINE ** (stars - 1), 0);
+}
+
+export type PurchaseResult = "pair" | "two-star" | "three-star";
+
+/** What buying one more of a tower leads to, if it is anything special. */
+export function purchaseResult(gameState: GameState, towerId: TowerId): PurchaseResult | undefined {
+    const missing = (stars: number) => COPIES_TO_COMBINE - countCopies(gameState, towerId, stars);
+    if (missing(1) == 1) {
+        return missing(2) == 1 ? "three-star" : "two-star";
+    }
+    return missing(1) == 2 ? "pair" : undefined;
+}
+
 /** A purchase that completes a set can fit on a full bench, because the copies waiting there make room. */
 export function hasBenchRoom(gameState: GameState, towerId: TowerId, benchSize: number): boolean {
     const { bench } = gameState.playerState;

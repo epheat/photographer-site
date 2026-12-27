@@ -2,11 +2,12 @@
   <button
       type="button"
       class="battletd-tower-card"
-      :class="[`rarity-${card.rarity}`, { selected, compact, combined: stars > 1, 'max-stars': stars == 3, completes: completesSet, frozen }]"
+      :class="[`rarity-${card.rarity}`, { selected, compact, combined: stars > 1, 'max-stars': stars == 3, frozen }]"
       :disabled="disabled"
       :title="title"
       @click="$emit('clickTowerCard', card.towerId)"
   >
+    <div v-if="purchaseResult" class="trail" :class="purchaseResult" />
     <div class="tower-image">
       <TowerSprite :towerId="card.towerId" :scale="compact ? 3 : 4" />
       <Confetti v-if="compact && stars > 1" :count="stars == 2 ? 18 : 42" :reach="stars == 2 ? 80 : 150" />
@@ -19,7 +20,7 @@
         <SynergyIcon v-for="synergy in definition.synergies" :key="synergy" :synergy="synergy" />
       </div>
       <div class="description">{{ definition.description }}</div>
-      <div class="owned">{{ completesSet ? "Makes a ★★!" : owned > 0 ? `${owned} of 3 owned` : "" }}</div>
+      <div class="owned">{{ owned > 0 ? `${owned} owned` : "" }}</div>
       <dl class="stats">
         <div><dt>Damage</dt><dd>{{ damage }}</dd></div>
         <div><dt>Shots/s</dt><dd>{{ shotsPerSecond }}</dd></div>
@@ -36,7 +37,7 @@
 import { TowerCard } from "@/phaser/battletd/model/Cards";
 import { TowerDefinition, towerDefinitions } from "@/phaser/battletd/model/Towers";
 import { TowerInstance } from "@/phaser/battletd/model/GameState";
-import { COPIES_TO_COMBINE, levelForXp, towerStats } from "@/phaser/battletd/model/Upgrades";
+import { levelForXp, PurchaseResult, towerStats } from "@/phaser/battletd/model/Upgrades";
 import Confetti from "@/components/battletd/Confetti.vue";
 import SynergyIcon from "@/components/battletd/SynergyIcon.vue";
 import TowerSprite from "@/components/battletd/TowerSprite.vue";
@@ -59,6 +60,7 @@ export default defineComponent({
       type: Number,
       default: 0,
     },
+    purchaseResult: String as PropType<PurchaseResult>, // for an offer in the shop
   },
   computed: {
     definition(): TowerDefinition {
@@ -69,9 +71,6 @@ export default defineComponent({
     },
     level(): number {
       return levelForXp(this.tower?.xp ?? 0);
-    },
-    completesSet(): boolean {
-      return this.owned == COPIES_TO_COMBINE - 1;
     },
     title(): string {
       if (!this.tower) {
@@ -92,6 +91,14 @@ export default defineComponent({
 })
 </script>
 
+<style lang="scss">
+// registered, because only then can it be animated
+@property --trail-angle {
+  syntax: "<angle>";
+  inherits: true;
+  initial-value: 0deg;
+}
+</style>
 <style lang="scss" scoped>
 .battletd-tower-card {
   --rarity: #63b3e8;
@@ -144,11 +151,6 @@ export default defineComponent({
     --rarity: #ffa552;
   }
 
-  &.completes:not(:disabled) {
-    border-color: var(--td-accent);
-    box-shadow: 0 0 14px rgba(255, 209, 92, 0.55);
-  }
-
   // a rim of ice around the card, with icicles hanging off its top edge
   &.frozen {
     border-color: #d8f4ff;
@@ -189,6 +191,47 @@ export default defineComponent({
   &.selected {
     border-color: white;
     box-shadow: 0 0 0 2px white;
+  }
+}
+
+// a light that circles the card and leaves a trail
+.trail {
+  --color: rgba(150, 175, 210, 0.75);
+  --thickness: 2px;
+  --duration: 5s;
+
+  position: absolute;
+  inset: calc(-1px - var(--thickness));
+  z-index: 2;
+  pointer-events: none;
+  animation: trail var(--duration) linear infinite;
+
+  &.two-star {
+    --color: #ffd22e;
+    --thickness: 3px;
+    --duration: 2.2s;
+  }
+  &.three-star {
+    --color: #b04dff;
+    --thickness: 5px;
+    --duration: 1.1s;
+  }
+
+  // the second one is blurred, for the glow
+  &::before, &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    padding: var(--thickness);
+    border-radius: 14px;
+    background: conic-gradient(from var(--trail-angle), transparent 25%, var(--color) 97%, white 99%, transparent);
+    mask: linear-gradient(black, black) content-box exclude, linear-gradient(black, black);
+  }
+  &.pair::after {
+    content: none;
+  }
+  &::after {
+    filter: blur(5px);
   }
 }
 
@@ -282,6 +325,18 @@ export default defineComponent({
   border-radius: 8px;
   background-color: var(--td-surface);
   font-weight: 700;
+}
+
+@keyframes trail {
+  to {
+    --trail-angle: 360deg;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .trail {
+    animation: none;
+  }
 }
 
 @keyframes freeze {
