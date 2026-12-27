@@ -282,6 +282,22 @@ export class PSBackendStack extends Stack {
       effect: Effect.ALLOW,
     }));
 
+    // BattleTD functions
+    const getBattleTDHighScoresLambda = new nodejs.NodejsFunction(this, 'get-battletd-high-scores-func', {
+      runtime: lambda.Runtime.NODEJS_LATEST,
+      entry: path.join(__dirname, "./lambda/battletd.ts"),
+      handler: 'getHighScores',
+      environment: { gameDataTableName: gameDataTable.tableName },
+    });
+    gameDataTable.grantReadData(getBattleTDHighScoresLambda);
+    const submitBattleTDScoreLambda = new nodejs.NodejsFunction(this, 'submit-battletd-score-func', {
+      runtime: lambda.Runtime.NODEJS_LATEST,
+      entry: path.join(__dirname, "./lambda/battletd.ts"),
+      handler: 'submitScore',
+      environment: { gameDataTableName: gameDataTable.tableName },
+    });
+    gameDataTable.grantReadWriteData(submitBattleTDScoreLambda);
+
     // images functions
     const getImageUploadUrl = new nodejs.NodejsFunction(this, 'get-image-upload-url-func', {
       runtime: lambda.Runtime.NODEJS_LATEST,
@@ -620,6 +636,19 @@ export class PSBackendStack extends Stack {
       path: '/games/mukhunt/submissions/all',
       methods: [apigateway.HttpMethod.GET],
       integration: new integrations.HttpLambdaIntegration('get-all-muk-hunt-submissions-integration', getAllMukHuntSubmissionsLambda),
+      authorizer: authorizer,
+    });
+
+    // BattleTD API routes
+    httpApi.addRoutes({
+      path: '/games/battletd/leaderboard',
+      methods: [apigateway.HttpMethod.GET],
+      integration: new integrations.HttpLambdaIntegration('get-battletd-high-scores-integration', getBattleTDHighScoresLambda),
+    });
+    httpApi.addRoutes({
+      path: '/games/battletd/scores',
+      methods: [apigateway.HttpMethod.POST],
+      integration: new integrations.HttpLambdaIntegration('submit-battletd-score-integration', submitBattleTDScoreLambda),
       authorizer: authorizer,
     });
 

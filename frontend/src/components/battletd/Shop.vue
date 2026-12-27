@@ -1,168 +1,249 @@
 <template>
-  <div class="battletd-shop" :class="{hide: !show}">
-    <div class="shop-window">
-      <div class="level">
-        <h2>Lvl. 2</h2>
-        <div class="bar">
-          <div class="progress"></div>
-        </div>
-        <Button>+XP</Button>
+  <div class="battletd-shop">
+    <!-- both rows share these columns, which keeps their buttons lined up -->
+    <div class="controls">
+      <div class="title">
+        <h2>Shop</h2>
+        <span class="notice" v-if="benchFull">Bench full</span>
       </div>
-      <div class="cards-container">
-        <TowerCard
-            v-for="(card, index) in cards"
-            :key="index"
-            :card="card"
-            @clickTowerCard="buyCard(index)"
-        />
+      <GameButton
+          :disabled="gold < refreshCost"
+          title="Each refresh costs 1 more, until the next round"
+          @click="refresh"
+      >
+        Refresh <span class="coin" /> {{ refreshCost }}
+      </GameButton>
+      <div class="pair">
+        <GameButton
+            :variant="locked ? 'primary' : 'default'"
+            :aria-pressed="locked"
+            title="Keep these towers for the next round"
+            @click="toggleLock"
+        >
+          {{ locked ? "Locked" : "Lock" }}
+        </GameButton>
+        <GameButton @click="$emit('closeShop')">Close</GameButton>
       </div>
-      <div class="controls">
-        <Button @click="$emit('closeShop')">Close</Button>
-        <div class="spacer"/>
-        <Button>Lock</Button>
-        <Button>Refresh</Button>
+
+      <div class="player-level">
+        <strong>Level {{ level.level }}</strong>
+        <div class="xp-bar"><div :style="{ width: `${xpPercent}%` }"/><span>{{ xpText }}</span></div>
+      </div>
+      <GameButton :disabled="!level.xpToNext || gold < xpCost" @click="buyXp">
+        +{{ xpPerPurchase }} XP <span class="coin" /> {{ xpCost }}
+      </GameButton>
+      <div class="odds" title="Chance of each rarity at your level">
+        <span v-for="(chance, rarity) in level.odds" :key="rarity" :class="`rarity-${rarity}`" :title="rarity">{{ chance }}%</span>
       </div>
     </div>
-    <div class="toggle" @click="$emit('toggleShop')">
-      <div class="chevron" :class="{left: show, right: !show}"/>
+    <div class="cards-container">
+      <template v-for="(card, index) in cards" :key="index">
+        <TowerCard
+            v-if="card"
+            :card="card"
+            :frozen="locked"
+            :owned="countOwned(gameState, card.towerId)"
+            :purchaseResult="purchaseResult(gameState, card.towerId)"
+            :disabled="!hasRoom(card) || card.cost > gold"
+            @clickTowerCard="buyCard(index)"
+        />
+        <div v-else class="sold">Sold</div>
+      </template>
+      <div v-for="level in lockedSlotLevels" :key="`level-${level}`" class="sold">Unlocks at level {{ level }}</div>
     </div>
   </div>
 </template>
 <script lang="ts">
 import { defineComponent, PropType } from "vue";
-import Button from "@/components/Button.vue";
-import {TowerCard as TowerCardDef} from "@/phaser/battletd/model/Cards";
+import GameButton from "@/components/battletd/GameButton.vue";
+import {getTowerCard, TowerCard as TowerCardDef} from "@/phaser/battletd/model/Cards";
 import TowerCard from "@/components/battletd/TowerCard.vue";
 import {eventBus, events} from "@/phaser/battletd/events/EventBus";
+import {GameState} from "@/phaser/battletd/model/GameState";
+import {levelForShopSize, playerLevels, PlayerProgress, playerProgress} from "@/phaser/battletd/model/PlayerLevel";
+import {countOwned, hasBenchRoom, purchaseResult} from "@/phaser/battletd/model/Upgrades";
+import {BattleTDGameSimulator} from "@/phaser/battletd/model/GameSimulator";
+
+const MAX_SHOP_SIZE = Math.max(...playerLevels.map(level => level.shopSize));
 
 export default defineComponent({
-  components: {Button, TowerCard},
+  components: {GameButton, TowerCard},
+  emits: ['closeShop'],
   props: {
-    cards: Array as PropType<Array<TowerCardDef>>,
-    show: Boolean,
+    gameState: {
+      type: Object as PropType<GameState>,
+      required: true,
+    },
   },
   data() {
     return {
-
+      xpCost: BattleTDGameSimulator.XP_COST,
+      xpPerPurchase: BattleTDGameSimulator.XP_PER_PURCHASE,
     }
   },
   computed: {
-
+    // undefined once sold
+    cards(): (TowerCardDef | undefined)[] {
+      return this.gameState.shopState.offerings.map(towerId => towerId ? getTowerCard(towerId) : undefined);
+    },
+    /** The levels that unlock the slots which the shop doesn't have yet. */
+    lockedSlotLevels(): number[] {
+      const { length } = this.cards;
+      return Array.from({ length: MAX_SHOP_SIZE - length }, (_, i) => levelForShopSize(length + i + 1));
+    },
+    gold(): number {
+      return this.gameState.playerState.gold;
+    },
+    level(): PlayerProgress {
+      return playerProgress(this.gameState.playerState.xp);
+    },
+    xpPercent(): number {
+      return this.level.xpToNext ? 100 * this.level.xpIntoLevel / this.level.xpToNext : 100;
+    },
+    xpText(): string {
+      return this.level.xpToNext ? `${this.level.xpIntoLevel} / ${this.level.xpToNext} XP` : "Max level";
+    },
+    locked(): boolean {
+      return this.gameState.shopState.lock;
+    },
+    benchFull(): boolean {
+      return this.gameState.playerState.bench.length >= BattleTDGameSimulator.BENCH_SIZE;
+    },
+    refreshCost(): number {
+      return BattleTDGameSimulator.refreshCost(this.gameState);
+    },
   },
   methods: {
+    countOwned,
+    purchaseResult,
+    hasRoom(card: TowerCardDef): boolean {
+      return hasBenchRoom(this.gameState, card.towerId, BattleTDGameSimulator.BENCH_SIZE);
+    },
     buyCard(index: number) {
-      console.log(index);
       eventBus.emit(events.buyCard, index);
-    }
+    },
+    refresh() {
+      eventBus.emit(events.refreshShop);
+    },
+    buyXp() {
+      eventBus.emit(events.buyXp);
+    },
+    toggleLock() {
+      eventBus.emit(events.toggleShopLock);
+    },
   }
 })
 </script>
 
 <style lang="scss" scoped>
 .battletd-shop {
-  display: flex;
-  align-items: center;
-  position: relative;
-  left: 0;
-  transition: left 0.2s;
-
-  &.hide {
-    left: -550px;
-  }
+  padding: 12px;
+  border: 1px solid var(--td-border);
+  border-radius: 16px;
+  background-color: var(--td-surface);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
 }
-.shop-window {
+
+.controls {
   display: grid;
-  grid-template-areas: "levels controls"
-                       "tcards controls";
-  grid-template-rows: 1fr 2fr;
-  grid-template-columns: 5fr 1fr;
-
-  border-radius: 6px;
-  background-color: #bcc7d5;
-
-  box-shadow: 0 4px 6px 2px rgba(40, 40, 40, 0.6);
-  
-  .level {
-    grid-area: levels;
-    display: flex;
-    justify-content: space-evenly;
-    align-items: center;
-    padding: 5px;
-    gap: 5px;
-
-    h2 {
-      padding: 10px;
-      margin: 0;
-    }
-    .bar {
-      width: 50%;
-      height: 20px;
-      background-color: #cccccc;
-
-      .progress {
-        background-color: #7d9cdc;
-        width: 40%;
-        height: 100%;
-      }
-    }
-  }
-
-  .cards-container {
-    grid-area: tcards;
-    display: flex;
-    gap: 10px;
-    justify-content: center;
-    align-items: center;
-    padding: 5px;
-
-    background-color: #abacbf;
-    border-radius: 6px;
-    box-shadow: inset 0 0 2px rgba(40, 40, 40, 0.8);
-    margin: 5px;
-  }
-
-  .controls {
-    grid-area: controls;
-    padding: 10px 10px 15px;
-
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    gap: 5px;
-
-    .spacer {
-      height: 20px;
-    }
-
-    .ps-button {
-
-    }
-  }
+  grid-template-columns: 1fr 122px 164px;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
 }
-.toggle {
-  height: 80px;
-  padding: 6px;
-  border-radius: 0 6px 6px 0;
-  background-color: #bcc7d5;
+
+.title, .player-level {
   display: flex;
   align-items: center;
-  cursor: pointer;
+  gap: 10px;
 }
-.chevron {
-  position: relative;
-  display: inline-block;
-  border-right: 4px solid white;
-  border-bottom: 4px solid white;
-  width: 10px; height: 10px;
-  transition: transform 0.2s;
-  &.left {
-    transform: rotate(135deg);
-    left: 2px;
+
+.title {
+  h2 {
+    margin: 0;
+    font-size: 22px;
   }
-  &.right {
-    transform: rotate(-45deg);
-    right: 4px;
+  .notice {
+    color: #ff8a8a;
+    font-size: 13px;
   }
 }
 
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.xp-bar {
+  position: relative;
+  flex: 1;
+  height: 18px;
+  margin-right: 6px;
+  border-radius: 9px;
+  overflow: hidden;
+  background-color: var(--td-raised);
+  font-size: 12px;
+  line-height: 18px;
+  text-align: center;
+
+  div {
+    position: absolute;
+    height: 100%;
+    background-color: #4a74d8;
+    transition: width 0.25s;
+  }
+  span {
+    position: relative;
+  }
+}
+
+.odds {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  height: 32px;
+  border-radius: 8px;
+  overflow: hidden;
+  color: #1b1d2a;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 32px;
+  text-align: center;
+
+  .rarity-common {
+    background-color: #63b3e8;
+  }
+  .rarity-uncommon {
+    background-color: #55c98a;
+  }
+  .rarity-rare {
+    background-color: #ee6f6f;
+  }
+  .rarity-epic {
+    background-color: #a97bf0;
+  }
+  .rarity-legendary {
+    background-color: #ffa552;
+  }
+}
+
+.cards-container {
+  display: flex;
+  justify-content: space-between;
+}
+
+.sold {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 134px;
+  min-height: 262px;
+  padding: 12px;
+  border: 1px dashed var(--td-border);
+  border-radius: 12px;
+  color: var(--td-muted);
+  font-size: 14px;
+  text-align: center;
+}
 </style>

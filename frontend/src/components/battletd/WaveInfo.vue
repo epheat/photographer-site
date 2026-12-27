@@ -1,24 +1,20 @@
 <template>
   <div class="battletd-wave-info">
     <div class="row">
-      <span class="wave-number">{{ waveState.waveNumber }}</span>
-      <div class="bar">
-        <div class="background"></div>
-        <div class="timeline"></div>
-        <div class="wave-indicator next" :style="indicatorStyle"></div>
-        <div class="waveinfo current"></div>
-        <div class="waveinfo next"></div>
-        <div class="waveinfo future"></div>
+      <div>
+        <strong>Wave {{ waveState.waveNumber }}</strong>
+        <button v-if="canSkip" type="button" class="skip" @click="skip">Skip &gt;</button>
       </div>
+      <span :class="{ 'boss-next': bossNext }">{{ description }}</span>
     </div>
-    <div class="row">
-      <p class="description">{{ phaseDescription }}</p>
-    </div>
+    <div class="bar" :class="{ battle: inBattle }"><div :style="{ width: `${progress * 100}%` }"/></div>
   </div>
 </template>
 <script lang="ts">
 import { WavePhase, WaveState } from '@/phaser/battletd/model/GameState';
-import { defineComponent, PropType, StyleValue } from 'vue';
+import { bossesForWave } from '@/phaser/battletd/model/Enemies';
+import { eventBus, events } from '@/phaser/battletd/events/EventBus';
+import { defineComponent, PropType } from 'vue';
 
 export default defineComponent({
   props: {
@@ -27,26 +23,41 @@ export default defineComponent({
       required: true,
     }
   },
-  data() {
-    return {
-      foo: "initial value"
+  methods: {
+    skip() {
+      eventBus.emit(events.skipCooldown);
     }
   },
   computed: {
-    indicatorStyle(): StyleValue {
-      return {
-        left: `${(1 - this.waveState.phaseTimeRemainingMillis / this.waveState.phaseTime) * 100}%`,
-      }
+    canSkip(): boolean {
+      return !this.inBattle;
     },
-    phaseDescription(): string | undefined {
-      if (this.waveState.phase == WavePhase.BuyPhase) {
-        return "Buy new towers from the shop!";
-      } else if (this.waveState.phase == WavePhase.BattlePhase) {
-        return "Destroy all enemies!";
-      } else if (this.waveState.phase == WavePhase.PreBattlePhase) {
-        return "Preparing for battle...";
+    inBattle(): boolean {
+      return this.waveState.phase == WavePhase.BattlePhase;
+    },
+    bossNext(): boolean {
+      const { phase, waveNumber } = this.waveState;
+      return phase == WavePhase.BuyPhase && bossesForWave(waveNumber + 1).length > 0;
+    },
+    // time left in the current phase, or enemies left during a battle
+    progress(): number {
+      const { enemiesRemaining, enemyCount, phaseTimeRemainingMillis, phaseTime } = this.waveState;
+      const [left, total] = this.inBattle ? [enemiesRemaining, enemyCount] : [phaseTimeRemainingMillis, phaseTime];
+      return total > 0 ? Math.max(0, left / total) : 0;
+    },
+    description(): string {
+      const { phase, waveNumber, lastIncome, lastInterest, enemiesRemaining, enemyCount, phaseTimeRemainingMillis } = this.waveState;
+      const seconds = Math.ceil(phaseTimeRemainingMillis / 1000);
+      if (this.bossNext) {
+        return `Boss in ${seconds}s`;
+      } else if (phase == WavePhase.BuyPhase) {
+        return waveNumber == 0
+          ? `Starts in ${seconds}s`
+          : `+${lastIncome + lastInterest} gold, next in ${seconds}s`;
+      } else if (phase == WavePhase.PreBattlePhase) {
+        return `${enemyCount} ${enemyCount == 1 ? "enemy" : "enemies"} incoming...`;
       }
-      return undefined;
+      return `${enemiesRemaining} of ${enemyCount} left`;
     }
   }
 })
@@ -54,85 +65,50 @@ export default defineComponent({
 
 <style lang="scss" scoped>
 .battletd-wave-info {
-  
+  flex: 1;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+
   .row {
     display: flex;
+    justify-content: space-between;
+    white-space: nowrap;
   }
 
-  .wave-number {
-    height: 20px;
-    width: 20px;
-    text-align: center;
-    background-color: rgba(240, 240, 240, 0.8);
-    padding: 1px;
-    box-sizing: border-box;
-    border-radius: 2px;
+  .skip {
+    margin-left: 8px;
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--td-accent);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+
+    &:hover {
+      text-decoration: underline;
+    }
   }
+
+  .boss-next {
+    color: #ff8a7e;
+    font-weight: 700;
+  }
+
   .bar {
-    height: 20px;
-    width: 80%;
-    margin: 0 auto;
-    position: relative;
-    border: solid black;
-    border-width: 0 2px;
+    height: 8px;
+    margin-top: 4px;
+    border-radius: 4px;
+    overflow: hidden;
+    background-color: var(--td-raised);
 
-    .background {
-      position: absolute;
-      height: 12px;
-      width: 100%;
-      margin: 4px 0;
-      background-color: rgba(240, 240, 240, 0.8);
-    }
-
-    .timeline {
-      position: absolute;
-      height: 10px;
-      width: 100%;
-
-      border-bottom: 2px solid black;
-
-    }
-
-    .wave-indicator {
+    div {
       height: 100%;
-      width: 0;
-      position: absolute;
-      border-right: 2px solid black;
-
-      &.current {
-        left: 0%;
-      }
-      &.next {
-        left: 50%;
-      }
-      &.future {
-        left: 100%;
-      }
+      background-color: #7ba7ff;
+    }
+    &.battle div {
+      background-color: #ff9d4d;
     }
   }
-  .description {
-    margin-top: 5px;
-    text-align: center;
-    margin: 0 auto;
-    color: white;
-    font-weight: bold;
-    transform: scale(1);
-    animation: pulse 4s infinite;
-  }
 }
-
-@keyframes pulse {
-	0% {
-		transform: scale(0.95);
-	}
-
-	50% {
-		transform: scale(1);
-	}
-
-	100% {
-		transform: scale(0.95);
-	}
-}
-
 </style>

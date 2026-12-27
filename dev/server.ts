@@ -38,6 +38,7 @@ import {
   getHunt, putClue, deleteClue, getUploadUrl as mukGetUploadUrl, submitPhoto,
   revealHint, deleteSubmission, getMySubmissions, getAllSubmissions,
 } from "../lib/lambda/mukhunt";
+import { getHighScores, submitScore } from "../lib/lambda/battletd";
 
 const PORT = Number(process.env.PORT ?? 3000);
 
@@ -178,6 +179,10 @@ app.get("/games/mukhunt/submissions", lambda(getMySubmissions));
 app.get("/games/mukhunt/submissions/all", lambda(getAllSubmissions));
 app.post("/games/mukhunt/submissions/delete", lambda(deleteSubmission));
 app.post("/games/mukhunt/hints", lambda(revealHint));
+
+// battletd
+app.get("/games/battletd/leaderboard", lambda(getHighScores));
+app.post("/games/battletd/scores", lambda(submitScore));
 
 // images
 app.get("/images/uploadUrl/:imageFileName", lambda(imagesGetUploadUrl));

@@ -1,4 +1,6 @@
 import { TowerId } from "@/phaser/battletd/model/Towers";
+import { RelicId } from "@/phaser/battletd/model/Relics";
+import { Score } from "@/phaser/battletd/model/Score";
 import { EnemyType } from "@/phaser/battletd/model/Enemies";
 
 export class BattleTDGameState implements GameState {
@@ -18,6 +20,12 @@ export class BattleTDGameState implements GameState {
             xp: 0,
             bench: [],
             selectedCard: undefined,
+            selectedTile: undefined,
+            relics: [],
+            relicOffer: undefined,
+            mana: 0,
+            aimingSpell: false,
+            score: { kills: 0, bosses: 0, waves: 0, flawless: 0 },
             castle: {
                 hp: 20,
                 maxHp: 20,
@@ -29,15 +37,21 @@ export class BattleTDGameState implements GameState {
         this.shopState = {
             offerings: [],
             lock: false,
+            refreshes: 0,
         };
         this.waveState = {
             phase: WavePhase.BattlePhase,
             waveNumber: 0,
             phaseTime: 0,
             phaseTimeRemainingMillis: 0,
-            complete: true,
-            enemyType: EnemyType.Orc1,
+            enemiesRemaining: 0,
+            lastIncome: 0,
+            lastInterest: 0,
+            nextWave: [],
+            spawnQueue: [],
+            bosses: [],
             enemyCount: 0,
+            leaked: false,
         }
     }
 
@@ -53,26 +67,55 @@ export interface GameState {
     waveState: WaveState,
 }
 
+export function tileKey(col: number, row: number): string {
+    return `${col},${row}`;
+}
+
+/** A tower that the player owns. It keeps its stars and experience as it moves between the bench and the map. */
+export interface TowerInstance {
+    readonly id: number,
+    readonly towerId: TowerId,
+    readonly stars: number,
+    xp: number,
+    /** Rounds that it has stood on the map for. */
+    roundsSurvived: number,
+}
+
 export interface PlayerState {
     castle: {
         hp: number;
         maxHp: number;
     },
     gold: number,
+    /** Total experience, see playerProgress(). */
     xp: number,
-    bench: TowerId[],
+    bench: TowerInstance[],
+    /** The selected tower: an index on the bench, or a tile on the map. At most one of them is set. */
     selectedCard: number | undefined,
+    selectedTile: string | undefined,
+    relics: RelicId[],
+    /** The relics to pick one from. The game waits for that. */
+    relicOffer: RelicId[] | undefined,
+    /** Collected by killing enemies while the Magic synergy is active, see BattleTDGameSimulator.SPELL_COST. */
+    mana: number,
+    /** Whether the player is aiming the spell. */
+    aimingSpell: boolean,
+    score: Score,
 }
 
 export interface MapState {
     towers: {
-        [plotId: number]: TowerId,
+        /** Keyed by map tile, see tileKey(). */
+        [tile: string]: TowerInstance,
     }
 }
 
 export interface ShopState {
-    offerings: TowerId[],
+    /** null marks a slot that has been bought. */
+    offerings: (TowerId | null)[],
     lock: boolean,
+    /** Times the shop has been refreshed this round. */
+    refreshes: number,
 }
 
 export interface WaveState {
@@ -80,12 +123,21 @@ export interface WaveState {
     waveNumber: number,
     phaseTime: number,
     phaseTimeRemainingMillis: number,
-    complete: boolean,
+    /** Enemies in the current wave that have not been killed or reached the castle yet. */
+    enemiesRemaining: number,
+    /** Gold paid out for clearing the previous wave, and the interest on top of it. */
+    lastIncome: number,
+    lastInterest: number,
 
-    // TODO: more details about enemy troops, including enemy type, number of enemies.
-    // Should be flexible enough to support waves with multiple enemy types.
-    enemyType: EnemyType,
+    /** What the next wave will be made of, so that the player can prepare for it. */
+    nextWave: EnemyType[],
+    /** Enemies of the current wave that are yet to appear, in order. */
+    spawnQueue: EnemyType[],
+    /** The bosses that are on the map right now. */
+    bosses: { enemyType: EnemyType, hpPercent: number }[],
     enemyCount: number,
+    /** Whether any enemy of the current wave has reached the castle. */
+    leaked: boolean,
 }
 
 export enum WavePhase {
