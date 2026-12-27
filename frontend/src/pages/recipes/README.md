@@ -9,6 +9,7 @@ Recipes are stored in the existing `PSPosts` DynamoDB table with `postType="RECI
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | postId | String | Yes | UUID primary key |
+| slug | String | No | Readable URL name, e.g. `butter-chicken` (see below) |
 | postType | String | Yes | "RECIPE" |
 | createdDate | Number | Yes | Unix timestamp |
 | author | String | Yes | Username |
@@ -23,6 +24,13 @@ Recipes are stored in the existing `PSPosts` DynamoDB table with `postType="RECI
 | cookTime | Number | No | Cook time in minutes |
 | servings | Number | No | Number of servings |
 | editedDate | Number | No | Unix timestamp of last edit |
+
+### Readable URLs
+
+The backend (`lib/lambda/slugs.ts`) makes a recipe's slug from its title when the recipe is created. A
+duplicate gets a number, e.g. `butter-chicken-2`. Editing the title does not change the slug, so shared
+links keep working. Recipes created before slugs existed get one worked out from the title on each read,
+and it is saved the next time they are edited. Links that use the `postId` still work.
 
 ### Ingredient Structure
 
@@ -49,7 +57,7 @@ Recipes support a flexible tag system. Example tags:
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | GET | `/posts?postType=RECIPE` | List all recipes |
-| GET | `/posts/{postId}` | Get single recipe |
+| GET | `/posts/{postId}` | Get single recipe, by `postId` or slug |
 | POST | `/posts/new` | Create recipe (with `postType: "RECIPE"`) |
 | POST | `/posts/{postId}` | Edit recipe |
 | DELETE | `/posts/{postId}` | Delete recipe |
@@ -59,7 +67,7 @@ Recipes support a flexible tag system. Example tags:
 | File | Route | Description |
 |------|-------|-------------|
 | RecipeListPage.vue | `/recipes` | List all recipes with category filter |
-| RecipePage.vue | `/recipes/:postId` | View single recipe |
+| RecipePage.vue | `/recipes/:postId` | View single recipe (slug or `postId`) |
 | RecipeEditorPage.vue | `/recipes/new`, `/recipes/:postId/edit` | Create/edit recipe |
 
 ## Components

@@ -7,14 +7,14 @@
     <template v-else-if="recipe">
       <div class="actions">
         <router-link to="/recipes">Back to recipes</router-link>
-        <router-link v-if="isAdmin" :to="`/recipes/${recipe.postId}/edit`">Edit</router-link>
+        <router-link v-if="isAdmin" :to="`/recipes/${recipe.slug ?? recipe.postId}/edit`">Edit</router-link>
       </div>
       <recipe-view :recipe="recipe" />
     </template>
     <div class="controls">
-      <Button info v-if="recipe?.previous" @press="goToRecipe(recipe.previous.postId)">Previous</Button>
+      <Button info v-if="recipe?.previous" @press="goToRecipe(recipe.previous)">Previous</Button>
       <div v-else></div>
-      <Button info v-if="recipe?.next" @press="goToRecipe(recipe.next.postId)">Next</Button>
+      <Button info v-if="recipe?.next" @press="goToRecipe(recipe.next)">Next</Button>
       <div v-else></div>
     </div>
     <Footer></Footer>
@@ -42,9 +42,9 @@ export default {
     this.loadRecipe(this.$route.params.postId);
   },
   methods: {
-    goToRecipe(postId) {
-      this.$router.push(`/recipes/${postId}`);
-      this.loadRecipe(postId);
+    goToRecipe({ postId, slug }) {
+      this.$router.push(`/recipes/${slug ?? postId}`);
+      this.loadRecipe(slug ?? postId);
     },
     async loadRecipe(postId) {
       this.loading = true;
@@ -52,9 +52,18 @@ export default {
         const response = await apiGet(`/posts/${postId}`);
         this.recipe = response.post;
         this.loading = false;
+        this.showReadableUrl(postId);
       } catch (err) {
         this.loading = false;
         console.log(err);
+      }
+    },
+    // links from before recipes had slugs use the postId
+    showReadableUrl(postId) {
+      const { slug } = this.recipe;
+      // skip if the user has already moved on to another page
+      if (slug && slug !== postId && this.$route.path === `/recipes/${postId}`) {
+        this.$router.replace(`/recipes/${slug}`);
       }
     }
   },

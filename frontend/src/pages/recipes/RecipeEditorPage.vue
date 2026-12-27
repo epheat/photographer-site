@@ -98,6 +98,7 @@ import { authStore } from "@/auth/store";
 
 interface RecipeEditorData {
   mode: 'edit' | 'preview';
+  postId: string;
   title: string;
   description: string;
   tagsInput: string;
@@ -120,6 +121,7 @@ export default defineComponent({
   data(): RecipeEditorData {
     return {
       mode: 'edit',
+      postId: '',
       title: '',
       description: '',
       tagsInput: '',
@@ -242,6 +244,7 @@ export default defineComponent({
       try {
         const response = await apiGet(`/posts/${this.$route.params.postId}`, {});
         const recipe = response.post as Recipe;
+        this.postId = recipe.postId || '';
         this.title = recipe.title || '';
         this.description = recipe.description || '';
         this.tagsInput = recipe.recipeTags ? recipe.recipeTags.join(', ') : '';
@@ -328,7 +331,7 @@ export default defineComponent({
         };
 
         if (this.isEditing) {
-          await apiPost(`/posts/${this.$route.params.postId}`, {
+          await apiPost(`/posts/${this.postId}`, {
             body: payload,
             headers: { Authorization: `Bearer ${token}` }
           });
@@ -340,6 +343,7 @@ export default defineComponent({
           });
           this.successMessage = 'Recipe created successfully.';
           if (response.postId) {
+            // by postId, as a new slug can take a moment to resolve. The page switches to the slug.
             this.$router.push(`/recipes/${response.postId}`);
           }
         }

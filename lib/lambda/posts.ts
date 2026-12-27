@@ -7,12 +7,37 @@ import { getUserInfo } from "./auth";
 import middy from '@middy/core';
 import cloudwatchMetrics, { Context } from '@middy/cloudwatch-metrics';
 import { requireGroup } from './middleware';
+import { getSlugs, uniqueSlug } from './slugs';
 
 const tableName = process.env.postsTableName;
 const client = new DynamoDBClient([{ region: "us-east-1" }]);
 // DynamoDB document client abstracts the mapping from ddb attributes into javascript objects.
 // docs: https://docs.aws.amazon.com/AWSJavaScriptSDK/latest/AWS/DynamoDB/DocumentClient.html
 const ddb = DynamoDBDocument.from(client);
+
+/**
+ * Returns every recipe, newest first, each with its slug. Slugs have to be unique across all
+ * recipes, so this reads every page of results.
+ */
+async function getRecipes(): Promise<Record<string, any>[]> {
+  const recipes: Record<string, any>[] = [];
+  let lastEvaluatedKey: Record<string, any> | undefined;
+  do {
+    const results = await ddb.query({
+      TableName: tableName,
+      IndexName: "postTypeTimeSorted",
+      KeyConditionExpression: "postType = :postType",
+      ScanIndexForward: false,
+      ExpressionAttributeValues: { ':postType': 'RECIPE' },
+      ExclusiveStartKey: lastEvaluatedKey,
+    });
+    recipes.push(...(results.Items ?? []));
+    lastEvaluatedKey = results.LastEvaluatedKey;
+  } while (lastEvaluatedKey);
+
+  const slugs = getSlugs(recipes as any[]);
+  return recipes.map(recipe => ({ ...recipe, slug: slugs.get(recipe.postId) }));
+}
 
 /**
  * GET /posts
@@ -28,6 +53,10 @@ async function getPosts(event: APIGatewayProxyEventV2, context: Context): Promis
 
   // get the first 10 posts, sorted by timestamp by querying on the "postTypeTimeSorted" index.
   try {
+    if (postType === 'RECIPE') {
+      return success({ message: "Success.", items: await getRecipes() });
+    }
+
     const results = await ddb.query({
       TableName: tableName,
       IndexName: "postTypeTimeSorted",
@@ -49,7 +78,7 @@ async function getPosts(event: APIGatewayProxyEventV2, context: Context): Promis
 /**
  * GET /posts/{postId}
  * 
- * Returns the post with postId={postId}
+ * Returns the post with postId={postId}. Recipes can also be looked up by slug.
  */
 async function getPost(event: APIGatewayProxyEventV2, context: Context): Promise<APIGatewayProxyResultV2> {
   context.metrics.setProperty("RequestId", context.awsRequestId);
@@ -62,8 +91,8 @@ async function getPost(event: APIGatewayProxyEventV2, context: Context): Promise
       Key: { postId: event.pathParameters.postId }
     });
 
-    if (!result.Item) {
-      return error({ message: "Post does not exist." });
+    if (!result.Item || result.Item.postType === 'RECIPE') {
+      return await getRecipe(event.pathParameters.postId, result.Item);
     }
 
     // Get previous/next posts of the same type for navigation
@@ -97,6 +126,30 @@ async function getPost(event: APIGatewayProxyEventV2, context: Context): Promise
   } catch (err) {
     return fault({ message: err });
   }
+}
+
+/**
+ * Returns the recipe already found by postId, or else the one with the given slug.
+ */
+async function getRecipe(slug: string, found?: Record<string, any>): Promise<APIGatewayProxyResultV2> {
+  const recipes = await getRecipes();
+  const index = recipes.findIndex(recipe => found ? recipe.postId === found.postId : recipe.slug === slug);
+  // a recipe created moments ago may not be in the index yet, but it's the newest, so -1 is
+  // still the right position for finding its neighbors.
+  if (index === -1 && !found) {
+    return error({ message: "Post does not exist." });
+  }
+
+  return success({
+    message: "Success.",
+    post: {
+      ...recipes[index],
+      ...found,
+      // recipes are sorted newest first
+      previous: recipes[index + 1] ?? null,
+      next: recipes[index - 1] ?? null,
+    },
+  });
 }
 
 /**
@@ -155,6 +208,10 @@ async function putPost(event: APIGatewayProxyEventV2WithJWTAuthorizer, context: 
   }
 
   try {
+    if (postType === 'RECIPE') {
+      const recipes = await getRecipes();
+      dbItem.slug = uniqueSlug(item.post.title, recipes.map(recipe => recipe.slug));
+    }
     const putResult = await ddb.put({
       TableName: tableName,
       Item: dbItem
@@ -162,6 +219,7 @@ async function putPost(event: APIGatewayProxyEventV2WithJWTAuthorizer, context: 
     return success({
       message: "Success.",
       postId: id,
+      slug: dbItem.slug,
       attributes: putResult.Attributes,
     });
   } catch (err) {
@@ -231,6 +289,11 @@ async function editPost(event: APIGatewayProxyEventV2, context: Context): Promis
   }
 
   try {
+    if (postType === 'RECIPE' && !updatedItem.slug) {
+      // save the slug the recipe already has, so that changing the title doesn't change its URL
+      const recipes = await getRecipes();
+      updatedItem.slug = recipes.find(recipe => recipe.postId === postItem.postId)?.slug;
+    }
     const putResult = await ddb.put({
       TableName: tableName,
       Item: updatedItem
