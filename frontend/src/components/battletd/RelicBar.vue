@@ -1,27 +1,31 @@
 <template>
   <div class="battletd-relic-bar">
-    <span v-for="relic in relics" :key="relic" :title="`${relic}: ${relicDescriptions[relic]}`">
+    <button
+        v-for="relic in relics"
+        :key="relic"
+        type="button"
+        :class="{ selected: relic == selected }"
+        :title="relic"
+        @click="$emit('select', relic)"
+    >
       <RelicIcon :relic="relic" />
-    </span>
+    </button>
   </div>
 </template>
 <script lang="ts">
 import { defineComponent, PropType } from "vue";
 import RelicIcon from "@/components/battletd/RelicIcon.vue";
-import { relicDescriptions, RelicId } from "@/phaser/battletd/model/Relics";
+import { RelicId } from "@/phaser/battletd/model/Relics";
 
 export default defineComponent({
   components: {RelicIcon},
+  emits: ['select'],
   props: {
     relics: {
       type: Array as PropType<RelicId[]>,
       required: true,
     },
-  },
-  data() {
-    return {
-      relicDescriptions,
-    }
+    selected: String as PropType<RelicId>,
   },
 })
 </script>
@@ -33,11 +37,20 @@ export default defineComponent({
   height: 32px;
   padding: 0 8px;
 
-  span {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 32px;
+  button {
+    padding: 0;
+    border: none;
+    border-radius: 8px;
+    background: none;
+    cursor: pointer;
+
+    &:hover, &:focus-visible {
+      background-color: var(--td-raised);
+      outline: none;
+    }
+    &.selected {
+      background-color: var(--td-hover);
+    }
   }
 }
 </style>

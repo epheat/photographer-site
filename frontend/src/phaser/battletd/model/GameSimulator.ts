@@ -1,4 +1,5 @@
-import { FEATHER_HEAL, GOOSE_GOLD, RELIC_CHOICES, RelicId, towerLimit } from "@/phaser/battletd/model/Relics";
+import { FEATHER_HEAL, RELIC_CHOICES, RelicId, SEAL_FREE_REFRESHES, towerLimit } from "@/phaser/battletd/model/Relics";
+import { FLAWLESS_POINTS_PER_WAVE, killPoints, POINTS_PER_WAVE } from "@/phaser/battletd/model/Score";
 import { synergyBonuses } from "@/phaser/battletd/model/Synergies";
 import { MersenneTwister } from "@/utils/mersenne-twister";
 import {GameState, TowerInstance, WavePhase} from "@/phaser/battletd/model/GameState";
@@ -62,8 +63,8 @@ export class BattleTDGameSimulator {
 
     /** Each refresh within a round costs one more than the last. */
     public static refreshCost({ shopState, playerState }: GameState): number {
-        const discount = playerState.relics.includes(RelicId.MerchantsSeal) ? 1 : 0;
-        return BattleTDGameSimulator.BASE_REFRESH_COST + shopState.refreshes - discount;
+        const discount = playerState.relics.includes(RelicId.MerchantsSeal) ? SEAL_FREE_REFRESHES : 0;
+        return Math.max(0, BattleTDGameSimulator.BASE_REFRESH_COST + shopState.refreshes - discount);
     }
 
     public get atTowerLimit(): boolean {
@@ -145,12 +146,17 @@ export class BattleTDGameSimulator {
     }
 
     public enemyKilled(enemyType: EnemyType) {
-        this.gameState.waveState.enemiesRemaining--;
-        if (enemyDefinitions[enemyType].rank == EnemyRank.Boss) {
-            this.gameState.playerState.gold += BattleTDGameSimulator.BOSS_BOUNTY;
+        const { playerState, waveState } = this.gameState;
+        const { rank } = enemyDefinitions[enemyType];
+        waveState.enemiesRemaining--;
+        if (rank == EnemyRank.Boss) {
+            playerState.gold += BattleTDGameSimulator.BOSS_BOUNTY;
+        }
+        // whatever dies after the castle has fallen doesn't count
+        if (!this.isGameOver) {
+            playerState.score[rank == EnemyRank.Boss ? "bosses" : "kills"] += killPoints[rank];
         }
         if (this.spellPower > 0) {
-            const { playerState } = this.gameState;
             playerState.mana = Math.min(BattleTDGameSimulator.SPELL_COST, playerState.mana + 1);
         }
     }
@@ -214,6 +220,7 @@ export class BattleTDGameSimulator {
 
     public enemyReachedCastle(damage: number) {
         this.gameState.waveState.enemiesRemaining--;
+        this.gameState.waveState.leaked = true;
         const castle = this.gameState.playerState.castle;
         castle.hp = Math.max(0, castle.hp - damage);
     }
@@ -333,9 +340,13 @@ export class BattleTDGameSimulator {
         if (waveState.waveNumber == 0) {
             return; // nothing has been fought yet, this is the start of the game
         }
-        waveState.lastIncome = BattleTDGameSimulator.BASE_INCOME
-            + Math.floor(waveState.waveNumber / BattleTDGameSimulator.WAVES_PER_INCOME_RAISE)
-            + (playerState.relics.includes(RelicId.GoldenGoose) ? GOOSE_GOLD : 0);
+        playerState.score.waves += POINTS_PER_WAVE * waveState.waveNumber;
+        if (!waveState.leaked) {
+            playerState.score.flawless += FLAWLESS_POINTS_PER_WAVE * waveState.waveNumber;
+        }
+        waveState.lastIncome = (BattleTDGameSimulator.BASE_INCOME
+            + Math.floor(waveState.waveNumber / BattleTDGameSimulator.WAVES_PER_INCOME_RAISE))
+            * (playerState.relics.includes(RelicId.GoldenGoose) ? 2 : 1);
         if (playerState.relics.includes(RelicId.PhoenixFeather)) {
             const { castle } = playerState;
             castle.hp = Math.min(castle.maxHp, castle.hp + FEATHER_HEAL);
@@ -366,6 +377,7 @@ export class BattleTDGameSimulator {
         waveState.phaseTime = BattleTDGameSimulator.PRE_BATTLE_PHASE_TIME_MILLIS;
         waveState.phaseTimeRemainingMillis = waveState.phaseTime;
         waveState.waveNumber++;
+        waveState.leaked = false;
         waveState.spawnQueue = waveState.nextWave;
         waveState.nextWave = [];
         waveState.enemyCount = waveState.spawnQueue.length;

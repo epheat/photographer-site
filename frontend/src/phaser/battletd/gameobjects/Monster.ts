@@ -135,7 +135,10 @@ export class Monster extends Phaser.GameObjects.Container {
   }
 
   /** What is left of a hit after the shield and the armor. A blocked hit has no effect at all. */
-  public absorb(damage: number, ignoresArmor: boolean): number {
+  public absorb(damage: number, piercesDefense: boolean): number {
+    if (piercesDefense) {
+      return damage;
+    }
     if (this.shieldHits > 0) {
       this.shieldHits--;
       if (this.shieldHits == 0) {
@@ -144,7 +147,7 @@ export class Monster extends Phaser.GameObjects.Container {
       }
       return 0;
     }
-    return ignoresArmor ? damage : Math.max(damage * MIN_ARMORED_DAMAGE, damage - this.armor);
+    return Math.max(damage * MIN_ARMORED_DAMAGE, damage - this.armor);
   }
 
   /** Counts a hit from an archery tower, and returns how many there were before it. */

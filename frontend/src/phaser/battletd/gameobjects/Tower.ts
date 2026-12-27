@@ -96,15 +96,16 @@ export class Tower extends Phaser.GameObjects.Container {
     if (!monster.active) {
       return;
     }
-    const { slow, soak, burn, directBonus, focusBonus, slowedBonus, executeBelow, ignoresArmor } = this.stats;
+    const { slow, soak, burn, directBonus, focusBonus, distantBonus, slowedBonus, executeBelow, piercesDefense } = this.stats;
     const { type, rootChance = 0 } = this.towerDefinition.projectile;
     const isLightning = type == ProjectileType.Lightning || this.towerDefinition.projectile.chain != undefined;
     const fullDamage = damage
       * (direct ? 1 + directBonus : 1)
       * (focusBonus > 0 ? 1 + focusBonus * monster.addFocus() : 1)
       * (1 + monster.soakBonus * (isLightning ? LIGHTNING_SOAK_FACTOR : 1))
+      * (Phaser.Math.Distance.BetweenPoints(this, monster) > this.range / 2 ? 1 + distantBonus : 1)
       * (monster.isSlowed ? 1 + slowedBonus : 1);
-    const absorbed = monster.absorb(fullDamage, ignoresArmor);
+    const absorbed = monster.absorb(fullDamage, piercesDefense);
     if (absorbed == 0) {
       return;
     }
@@ -255,9 +256,9 @@ export class Tower extends Phaser.GameObjects.Container {
 
   protected fireBullet(monster: Monster) {
     const { speed, drag, lifespan, type, volley } = this.towerDefinition.projectile;
-    const aim = this.getLeadingAngleToFire(monster);
     // short-lived projectiles have to fly faster to cover a longer range
-    const actualSpeed = speed * (lifespan ? this.range / this.towerDefinition.range : 1);
+    const actualSpeed = speed * (lifespan ? this.range / this.towerDefinition.range : this.stats.shotSpeed);
+    const aim = this.getLeadingAngleToFire(monster, actualSpeed);
     const count = volley?.count ?? 1;
     const spread = Phaser.Math.DegToRad(volley?.spread ?? 0);
     // a full circle has no edges, so its first and last shot shouldn't overlap
@@ -320,7 +321,7 @@ export class Tower extends Phaser.GameObjects.Container {
     let landing = target.predictPosition(0);
     let flightTime = 0;
     for (let i = 0; i < 6; i++) {
-      flightTime = Phaser.Math.Distance.BetweenPoints(this, landing) / speed;
+      flightTime = Phaser.Math.Distance.BetweenPoints(this, landing) / (speed * this.stats.shotSpeed);
       landing = target.predictPosition(flightTime);
     }
     const scene = this.scene as GameScene;
@@ -391,12 +392,11 @@ export class Tower extends Phaser.GameObjects.Container {
   }
 
   // inspiration from https://www.reddit.com/r/gamedev/comments/3hgxs7/projectile_interception_how_ai_lead_their_shots/cu7lg92/
-  protected getLeadingAngleToFire(monster: Monster): number {
+  protected getLeadingAngleToFire(monster: Monster, projectileSpeed: number): number {
     // in case the tower can't actually hit the monster based on its current path/speed and the projectile speed, we'll
     // fire directly toward the monster's current location.
     const directAngle = this.getDirectFireVector(monster).angle();
 
-    const projectileSpeed = this.towerDefinition.projectile.speed;
     const deltaX = monster.x - this.x;
     const deltaY = monster.y - this.y;
     const a = monster.velocity.x * monster.velocity.x + monster.velocity.y * monster.velocity.y - projectileSpeed * projectileSpeed;

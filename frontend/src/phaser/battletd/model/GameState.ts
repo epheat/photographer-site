@@ -1,5 +1,6 @@
 import { TowerId } from "@/phaser/battletd/model/Towers";
 import { RelicId } from "@/phaser/battletd/model/Relics";
+import { Score } from "@/phaser/battletd/model/Score";
 import { EnemyType } from "@/phaser/battletd/model/Enemies";
 
 export class BattleTDGameState implements GameState {
@@ -24,6 +25,7 @@ export class BattleTDGameState implements GameState {
             relicOffer: undefined,
             mana: 0,
             aimingSpell: false,
+            score: { kills: 0, bosses: 0, waves: 0, flawless: 0 },
             castle: {
                 hp: 20,
                 maxHp: 20,
@@ -49,6 +51,7 @@ export class BattleTDGameState implements GameState {
             spawnQueue: [],
             bosses: [],
             enemyCount: 0,
+            leaked: false,
         }
     }
 
@@ -97,6 +100,7 @@ export interface PlayerState {
     mana: number,
     /** Whether the player is aiming the spell. */
     aimingSpell: boolean,
+    score: Score,
 }
 
 export interface MapState {
@@ -132,6 +136,8 @@ export interface WaveState {
     /** The bosses that are on the map right now. */
     bosses: { enemyType: EnemyType, hpPercent: number }[],
     enemyCount: number,
+    /** Whether any enemy of the current wave has reached the castle. */
+    leaked: boolean,
 }
 
 export enum WavePhase {

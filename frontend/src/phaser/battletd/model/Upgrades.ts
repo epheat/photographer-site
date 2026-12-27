@@ -2,8 +2,8 @@ import { GameState, TowerInstance } from "@/phaser/battletd/model/GameState";
 import { EnemyRank } from "@/phaser/battletd/model/Enemies";
 import { GROWTH_MAX_ROUNDS, SynergyBonuses, synergyBonuses } from "@/phaser/battletd/model/Synergies";
 import {
-    AXE_THRESHOLD, TRIDENT_DAMAGE, ECHO_CHANCE, HOURGLASS_FIRE_RATE, PHALANX_DAMAGE, PHALANX_MAX_NEIGHBORS, PRISM_DAMAGE,
-    RelicId, SPYGLASS_RANGE, STORM_JUMPS, WOLF_DAMAGE
+    AXE_THRESHOLD, BOOK_DAMAGE_PER_LEVEL, TRIDENT_DAMAGE, ECHO_CHANCE, HOURGLASS_FIRE_RATE, PHALANX_DAMAGE, PHALANX_MAX_NEIGHBORS, PRISM_DAMAGE,
+    RelicId, SPYGLASS_DAMAGE, SPYGLASS_RANGE, STORM_JUMPS, WOLF_DAMAGE
 } from "@/phaser/battletd/model/Relics";
 import { getTowerCard } from "@/phaser/battletd/model/Cards";
 import { PLOT_BONUS, SlowEffect, SynergyId, towerDefinitions, TowerId } from "@/phaser/battletd/model/Towers";
@@ -81,13 +81,18 @@ export interface TowerStats {
     readonly soak: number,
     /** Extra damage dealt over time, as a fraction of each hit. */
     readonly burn: number,
+    /** Extra damage to enemies in the outer half of its range. */
+    readonly distantBonus: number,
+    /** Speed of its shots, compared to normal. They have to be faster to hit anything from further away. */
+    readonly shotSpeed: number,
     /** Extra damage to enemies that are slowed. */
     readonly slowedBonus: number,
     /** Chance for an attack to be followed by a second one right away. */
     readonly doubleChance: number,
     /** Enemies with a smaller fraction of their health left die right away. */
     readonly executeBelow: number,
-    readonly ignoresArmor: boolean,
+    /** Whether armor and shields are no use against it. */
+    readonly piercesDefense: boolean,
     readonly leavesFire: boolean,
     readonly xpMultiplier: number,
 }
@@ -130,7 +135,8 @@ export function towerStats(tower: TowerInstance, context?: TowerContext, boosted
     const plotBonus = boosted ? PLOT_BONUS : 1;
     const synergy = (id: SynergyId) => definition.synergies.includes(id) ? context?.bonuses[id] ?? 0 : 0;
     const has = (relic: RelicId) => context?.relics.includes(relic) ?? false;
-    const levelBonus = 1 + DAMAGE_PER_LEVEL * (levelForXp(tower.xp) - 1);
+    const damagePerLevel = DAMAGE_PER_LEVEL + (has(RelicId.ApprenticeBook) ? BOOK_DAMAGE_PER_LEVEL : 0);
+    const levelBonus = 1 + damagePerLevel * (levelForXp(tower.xp) - 1);
     const growth = 1 + synergy(SynergyId.Nature) * Math.min(GROWTH_MAX_ROUNDS, tower.roundsSurvived);
     return {
         damage: projectile.impactDamage * upgrade.damage * levelBonus * plotBonus * growth
@@ -145,10 +151,12 @@ export function towerStats(tower: TowerInstance, context?: TowerContext, boosted
         focusBonus: synergy(SynergyId.Archery),
         soak: synergy(SynergyId.Water),
         burn: synergy(SynergyId.Fire),
+        distantBonus: has(RelicId.Spyglass) ? SPYGLASS_DAMAGE : 0,
+        shotSpeed: has(RelicId.Spyglass) ? 1 + 2 * SPYGLASS_RANGE : 1,
         slowedBonus: has(RelicId.TidalTrident) ? TRIDENT_DAMAGE : 0,
         doubleChance: has(RelicId.EchoCrystal) ? ECHO_CHANCE : 0,
         executeBelow: has(RelicId.HeadsmansAxe) ? AXE_THRESHOLD : 0,
-        ignoresArmor: has(RelicId.Warhammer),
+        piercesDefense: has(RelicId.Warhammer),
         leavesFire: has(RelicId.CinderShells),
         xpMultiplier: has(RelicId.ApprenticeBook) ? 2 : 1,
     };
@@ -183,15 +191,15 @@ export function countOwned(gameState: GameState, towerId: TowerId): number {
         total + countCopies(gameState, towerId, stars) * COPIES_TO_COMBINE ** (stars - 1), 0);
 }
 
-export type PurchaseResult = "pair" | "two-star" | "three-star";
+export type PurchaseResult = "two-star" | "three-star";
 
-/** What buying one more of a tower leads to, if it is anything special. */
+/** The star that buying one more of a tower would complete, if any. */
 export function purchaseResult(gameState: GameState, towerId: TowerId): PurchaseResult | undefined {
     const missing = (stars: number) => COPIES_TO_COMBINE - countCopies(gameState, towerId, stars);
-    if (missing(1) == 1) {
-        return missing(2) == 1 ? "three-star" : "two-star";
+    if (missing(1) != 1) {
+        return undefined;
     }
-    return missing(1) == 2 ? "pair" : undefined;
+    return missing(2) == 1 ? "three-star" : "two-star";
 }
 
 /** A purchase that completes a set can fit on a full bench, because the copies waiting there make room. */

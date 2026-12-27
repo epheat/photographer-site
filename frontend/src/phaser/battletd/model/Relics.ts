@@ -23,16 +23,18 @@ export enum RelicId {
 
 export const RELIC_CHOICES = 3;
 
-export const SPYGLASS_RANGE = 0.15;
-export const GOOSE_GOLD = 4;
-export const BANNER_TOWERS = 2;
-export const FEATHER_HEAL = 2;
-export const STORM_JUMPS = 2;
-export const HOURGLASS_FIRE_RATE = 0.12;
-export const AXE_THRESHOLD = 0.12;
-export const TRIDENT_DAMAGE = 0.2;
+export const SPYGLASS_RANGE = 0.25;
+export const SPYGLASS_DAMAGE = 0.25;
+export const SEAL_FREE_REFRESHES = 2;
+export const BANNER_TOWERS = 3;
+export const FEATHER_HEAL = 3;
+export const STORM_JUMPS = 4;
+export const HOURGLASS_FIRE_RATE = 0.2;
+export const AXE_THRESHOLD = 0.25;
+export const TRIDENT_DAMAGE = 0.5;
+export const BOOK_DAMAGE_PER_LEVEL = 0.04;
 export const ECHO_CHANCE = 0.2;
-export const WOLF_DAMAGE = 0.4;
+export const WOLF_DAMAGE = 0.6;
 export const PHALANX_DAMAGE = 0.08;
 export const PHALANX_MAX_NEIGHBORS = 5;
 export const PRISM_DAMAGE = 0.08;
@@ -41,17 +43,17 @@ const percent = (fraction: number) => `${Math.round(fraction * 100)}%`;
 
 export const relicDescriptions: { [key in RelicId]: string } = {
     [RelicId.CinderShells]: "Blasts leave burning ground behind",
-    [RelicId.Spyglass]: `Towers have ${percent(SPYGLASS_RANGE)} more range`,
-    [RelicId.MerchantsSeal]: "The first refresh of every round is free",
-    [RelicId.GoldenGoose]: `Earn ${GOOSE_GOLD} extra gold every round`,
+    [RelicId.Spyglass]: `Towers have ${percent(SPYGLASS_RANGE)} more range, and deal ${percent(SPYGLASS_DAMAGE)} more damage to enemies that are far away`,
+    [RelicId.MerchantsSeal]: `The first ${SEAL_FREE_REFRESHES} refreshes of every round are free`,
+    [RelicId.GoldenGoose]: "Clearing a wave pays twice as much gold",
     [RelicId.WarBanner]: `Place ${BANNER_TOWERS} more towers`,
-    [RelicId.Warhammer]: "Attacks ignore armor",
+    [RelicId.Warhammer]: "Attacks go right through armor and shields",
     [RelicId.PhoenixFeather]: `The castle heals ${FEATHER_HEAL} after every round`,
     [RelicId.BottledStorm]: `Lightning jumps to ${STORM_JUMPS} more enemies`,
     [RelicId.Hourglass]: `Towers attack ${percent(HOURGLASS_FIRE_RATE)} faster`,
     [RelicId.HeadsmansAxe]: `Hits finish off enemies below ${percent(AXE_THRESHOLD)} health, except bosses`,
     [RelicId.TidalTrident]: `Slowed enemies take ${percent(TRIDENT_DAMAGE)} more damage`,
-    [RelicId.ApprenticeBook]: "Towers earn twice the experience",
+    [RelicId.ApprenticeBook]: "Towers earn twice the experience, and every level makes them even stronger",
     [RelicId.EchoCrystal]: `Attacks have a ${percent(ECHO_CHANCE)} chance to repeat`,
     [RelicId.LoneWolf]: `Towers with no other tower within 2 tiles deal ${percent(WOLF_DAMAGE)} more damage`,
     [RelicId.Phalanx]: `Towers deal ${percent(PHALANX_DAMAGE)} more damage for each tower within 2 tiles, up to ${PHALANX_MAX_NEIGHBORS}`,

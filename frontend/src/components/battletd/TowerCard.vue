@@ -2,7 +2,7 @@
   <button
       type="button"
       class="battletd-tower-card"
-      :class="[`rarity-${card.rarity}`, { selected, compact, combined: stars > 1, 'max-stars': stars == 3, frozen }]"
+      :class="[`rarity-${card.rarity}`, { selected, compact, combined: stars > 1, 'max-stars': stars == 3, frozen, 'has-copies': owned > 0 && !purchaseResult }]"
       :disabled="disabled"
       :title="title"
       @click="$emit('clickTowerCard', card.towerId)"
@@ -151,6 +151,11 @@ export default defineComponent({
     --rarity: #ffa552;
   }
 
+  &.has-copies {
+    border-color: rgba(190, 210, 245, 0.45);
+    box-shadow: 0 0 10px 1px rgba(170, 200, 250, 0.4);
+  }
+
   // a rim of ice around the card, with icicles hanging off its top edge
   &.frozen {
     border-color: #d8f4ff;
@@ -196,10 +201,6 @@ export default defineComponent({
 
 // a light that circles the card and leaves a trail
 .trail {
-  --color: rgba(150, 175, 210, 0.75);
-  --thickness: 2px;
-  --duration: 5s;
-
   position: absolute;
   inset: calc(-1px - var(--thickness));
   z-index: 2;
@@ -226,9 +227,6 @@ export default defineComponent({
     border-radius: 14px;
     background: conic-gradient(from var(--trail-angle), transparent 25%, var(--color) 97%, white 99%, transparent);
     mask: linear-gradient(black, black) content-box exclude, linear-gradient(black, black);
-  }
-  &.pair::after {
-    content: none;
   }
   &::after {
     filter: blur(5px);

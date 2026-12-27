@@ -19,6 +19,7 @@
     </div>
     <div class="map-area">
       <slot />
+      <div class="score" title="Score">{{ score.toLocaleString() }}</div>
       <BossBars :bosses="gameState.waveState.bosses" />
       <SynergyDrawer :gameState="gameState" />
       <WavePreview
@@ -32,22 +33,19 @@
       </Transition>
       <Announcement :gameState="gameState" />
       <RelicPicker v-if="gameState.playerState.relicOffer" :relics="gameState.playerState.relicOffer" />
-      <div class="game-over" v-if="gameOver">
-        <h2>Your castle has fallen</h2>
-        <p>You made it to wave {{ gameState.waveState.waveNumber }}.</p>
-        <GameButton variant="primary" @click="$emit('restart')">Play again</GameButton>
-      </div>
+      <GameOver v-if="gameOver" :gameState="gameState" @restart="$emit('restart')" />
     </div>
     <div class="bottom">
       <div>
-        <RelicBar :relics="gameState.playerState.relics" />
+        <RelicBar :relics="gameState.playerState.relics" :selected="selectedRelic" @select="toggleRelic" />
         <Bench
           :towers="gameState.playerState.bench"
           :selectedCard="gameState.playerState.selectedCard"
           @toggleSelected="toggleSelected"
         />
       </div>
-      <SelectedTower :gameState="gameState" />
+      <RelicDetails v-if="selectedRelic" :relic="selectedRelic" />
+      <SelectedTower v-else :gameState="gameState" />
     </div>
   </div>
 </template>
@@ -56,24 +54,27 @@ import { defineComponent, PropType } from "vue";
 import { events, eventBus } from "@/phaser/battletd/events/EventBus";
 import Shop from "@/components/battletd/Shop.vue";
 import GameButton from "@/components/battletd/GameButton.vue";
+import GameOver from "@/components/battletd/GameOver.vue";
 import SelectedTower from "@/components/battletd/SelectedTower.vue";
 import SynergyDrawer from "@/components/battletd/SynergyDrawer.vue";
 import Announcement from "@/components/battletd/Announcement.vue";
 import BossBars from "@/components/battletd/BossBars.vue";
 import Bench from "@/components/battletd/Bench.vue";
 import RelicBar from "@/components/battletd/RelicBar.vue";
+import RelicDetails from "@/components/battletd/RelicDetails.vue";
 import RelicPicker from "@/components/battletd/RelicPicker.vue";
 import SpellButton from "@/components/battletd/SpellButton.vue";
 import WavePreview from "@/components/battletd/WavePreview.vue";
 import WaveInfo from "@/components/battletd/WaveInfo.vue";
 import { BattleTDGameState, PlayerState, WavePhase } from "@/phaser/battletd/model/GameState";
-import { towerLimit } from "@/phaser/battletd/model/Relics";
+import { RelicId, towerLimit } from "@/phaser/battletd/model/Relics";
+import { totalScore } from "@/phaser/battletd/model/Score";
 import { synergyProgress } from "@/phaser/battletd/model/Synergies";
 import { SynergyId } from "@/phaser/battletd/model/Towers";
 import { BattleTDGameSimulator } from "@/phaser/battletd/model/GameSimulator";
 
 export default defineComponent({
-  components: {Announcement, Bench, BossBars, GameButton, RelicBar, RelicPicker, SelectedTower, Shop, SpellButton, SynergyDrawer, WaveInfo, WavePreview},
+  components: {Announcement, Bench, BossBars, GameButton, GameOver, RelicBar, RelicDetails, RelicPicker, SelectedTower, Shop, SpellButton, SynergyDrawer, WaveInfo, WavePreview},
   emits: ['restart'],
   props: {
     gameState: {
@@ -84,6 +85,7 @@ export default defineComponent({
   data() {
     return {
       showShop: true,
+      selectedRelic: undefined as RelicId | undefined,
     }
   },
   computed: {
@@ -92,6 +94,13 @@ export default defineComponent({
     },
     interest(): number {
       return BattleTDGameSimulator.interestOn(this.gameState.playerState.gold);
+    },
+    score(): number {
+      return totalScore(this.gameState.playerState.score);
+    },
+    hasSelectedTower(): boolean {
+      const { selectedCard, selectedTile } = this.gameState.playerState;
+      return selectedCard != undefined || selectedTile != undefined;
     },
     towerLimit(): number {
       return towerLimit(this.gameState.playerState);
@@ -113,6 +122,15 @@ export default defineComponent({
     },
   },
   watch: {
+    // a tower and a relic show their details in the same place
+    hasSelectedTower(selected: boolean) {
+      if (selected) {
+        this.selectedRelic = undefined;
+      }
+    },
+    gameState() {
+      this.selectedRelic = undefined;
+    },
     // bring up the new stock each round, and get out of the way for the battle
     'gameState.waveState.phase'(phase: WavePhase) {
       if (phase == WavePhase.BuyPhase) {
@@ -123,6 +141,10 @@ export default defineComponent({
     }
   },
   methods: {
+    toggleRelic(relic: RelicId) {
+      eventBus.emit(events.selectCard, undefined);
+      this.selectedRelic = this.selectedRelic == relic ? undefined : relic;
+    },
     toggleSelected(index: number) {
       this.showShop = false;
       if (this.gameState.playerState.selectedCard === index) {
@@ -137,7 +159,7 @@ export default defineComponent({
 
 <style lang="scss">
 // the theme, shared by all components inside
-.battletd-ui {
+.battletd-ui, .battletd-panel {
   --td-surface: #1b1d2a;
   --td-raised: #2a2d40;
   --td-hover: #383c55;
@@ -146,6 +168,7 @@ export default defineComponent({
   --td-muted: #a4a9c0;
   --td-accent: #ffd15c;
 
+  box-sizing: border-box;
   width: 640px;
   margin: 0 auto;
   border-radius: 14px;
@@ -217,6 +240,19 @@ export default defineComponent({
   overflow: hidden; // the shop and the synergies slide in from outside of it
 }
 
+.score {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 4px 10px;
+  border-radius: 10px;
+  background-color: rgba(27, 29, 42, 0.8);
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
 // towers can be built underneath
 .let-through {
   pointer-events: none;
@@ -238,21 +274,6 @@ export default defineComponent({
 }
 .slide-enter-from, .slide-leave-to {
   transform: translateX(-660px);
-}
-
-.game-over {
-  position: absolute;
-  z-index: 4;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  background-color: rgba(27, 29, 42, 0.8);
-
-  h2 {
-    margin: 0;
-  }
 }
 
 .bottom {
