@@ -50,7 +50,6 @@ const GROUND_FIRE = { tickMillis: 500, ticks: 6 };
 const SPELL_RADIUS = 80;
 // how far a tap can be off, for fingers
 const TAP_RADIUS = 20;
-const FAST_FORWARD = { speed: 2.5, extraSteps: 2 };
 
 export default class GameScene extends Phaser.Scene {
 
@@ -141,7 +140,7 @@ export default class GameScene extends Phaser.Scene {
         eventBus.on(events.sellSelected, this.sellSelected, this);
         eventBus.on(events.skipCooldown, this.skipCooldown, this);
         eventBus.on(events.toggleSpell, this.toggleSpell, this);
-        eventBus.on(events.fastForward, this.fastForward, this);
+        eventBus.on(events.setBattleSpeed, this.setBattleSpeed, this);
         eventBus.on(events.pickRelic, this.pickRelic, this);
         eventBus.on(events.toggleShopLock, this.toggleShopLock, this);
 
@@ -175,27 +174,28 @@ export default class GameScene extends Phaser.Scene {
         this.events.on(Phaser.Scenes.Events.PRE_UPDATE, (time: number, delta: number) => this.stepMillis = delta);
         this.tweens.getDelta = () => this.stepMillis;
 
-        const { speed, extraSteps } = FAST_FORWARD;
         this.game.events.on(Phaser.Core.Events.STEP, (time: number, delta: number) => {
-            for (let i = 0; i < extraSteps && this.isFastForwarding; i++) {
-                this.sys.step(time, delta * (speed - 1) / extraSteps);
+            const extraTime = this.gameSimulator.gameState.battleSpeed - 1;
+            const steps = Math.ceil(extraTime);
+            for (let i = 0; i < steps && this.isBattling; i++) {
+                this.sys.step(time, delta * extraTime / steps);
             }
         });
     }
 
-    private get isFastForwarding(): boolean {
-        const { gameState: { fastForward, waveState }, isGameOver } = this.gameSimulator;
-        return fastForward && waveState.phase == WavePhase.BattlePhase && !isGameOver && this.sys.isActive();
+    private get isBattling(): boolean {
+        const { gameState: { waveState }, isGameOver } = this.gameSimulator;
+        return waveState.phase == WavePhase.BattlePhase && !isGameOver && this.sys.isActive();
     }
 
-    private fastForward(enabled: boolean): void {
-        this.gameSimulator.gameState.fastForward = enabled;
+    private setBattleSpeed(speed: number): void {
+        this.gameSimulator.gameState.battleSpeed = speed;
     }
 
     /** Sends the enemies on the map back to the start of the path, for the next scene to pick up from there. */
     public recallMonsters() {
         const { waveState } = this.gameSimulator.gameState;
-        this.fastForward(false); // nothing would notice the button being released in between
+        this.setBattleSpeed(1); // nothing would notice the button being released in between
         waveState.spawnQueue.unshift(...(this.monsters.getChildren() as Monster[]).map(({ enemyType }) => enemyType));
         waveState.bosses = [];
     }
@@ -218,7 +218,7 @@ export default class GameScene extends Phaser.Scene {
         eventBus.off(events.sellSelected, this.sellSelected, this);
         eventBus.off(events.skipCooldown, this.skipCooldown, this);
         eventBus.off(events.toggleSpell, this.toggleSpell, this);
-        eventBus.off(events.fastForward, this.fastForward, this);
+        eventBus.off(events.setBattleSpeed, this.setBattleSpeed, this);
         eventBus.off(events.pickRelic, this.pickRelic, this);
         eventBus.off(events.toggleShopLock, this.toggleShopLock, this);
     }

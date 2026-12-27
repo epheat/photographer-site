@@ -15,8 +15,7 @@ export const events: any = {
   sellSelected: "sell-selected",
   skipCooldown: "skip-cooldown",
   toggleSpell: "toggle-spell",
-  /** Whether to, for as long as a button is held. */
-  fastForward: "fast-forward",
+  setBattleSpeed: "set-battle-speed",
   pickRelic: "pick-relic",
   toggleShopLock: "toggle-shop-lock",
 

@@ -47,7 +47,7 @@
         </div>
       </Transition>
       <SpellButton v-if="hasSpell && inBattle" :playerState="gameState.playerState" />
-      <FastForwardButton v-if="inBattle && gameState.started && !gameOver" :active="gameState.fastForward" />
+      <FastForwardButton v-if="inBattle && gameState.started && !gameOver" :speed="gameState.battleSpeed" />
       <Transition name="slide">
         <Shop v-if="showShop && gameState.started && !gameOver" class="shop" :gameState="gameState" @closeShop="showShop = false" />
       </Transition>

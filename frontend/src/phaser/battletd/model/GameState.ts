@@ -10,7 +10,7 @@ export class BattleTDGameState implements GameState {
     seed: number;
     rules: GameRules;
     started: boolean;
-    fastForward: boolean = false;
+    battleSpeed: number = 1;
     playerState: PlayerState;
     mapState: MapState;
     shopState: ShopState;
@@ -73,8 +73,8 @@ export interface GameState {
     rules: GameRules,
     /** Nothing happens until the player starts the game. */
     started: boolean,
-    /** Battles play faster. */
-    fastForward: boolean,
+    /** Compared to normal, while the player fast-forwards. */
+    battleSpeed: number,
     playerState: PlayerState,
     mapState: MapState,
     shopState: ShopState,
