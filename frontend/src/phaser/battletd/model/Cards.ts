@@ -52,6 +52,7 @@ const towersByRarity: { [key in RarityType]: TowerId[] } = {
         TowerId.Ballista,
         TowerId.FrostBow,
         TowerId.SporePot,
+        TowerId.SawLauncher,
         TowerId.Goldsmith,
         TowerId.Watchtower,
     ],

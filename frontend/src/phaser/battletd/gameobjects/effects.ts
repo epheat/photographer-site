@@ -72,6 +72,25 @@ export function createEffectTextures(scene: Phaser.Scene) {
   graphics.fillStyle(0xfff6c0).fillRect(3, 3, 2, 2);
   graphics.generateTexture('molten-gold', 12, 12).clear();
 
+  graphics.fillStyle(0x000000).fillCircle(8, 8, 8);
+  graphics.generateTexture('shadow', 16, 16).clear();
+
+  // a saw blade
+  const teeth = 12;
+  for (let i = 0; i < teeth; i++) {
+    const point = (radius: number, step: number) => {
+      const angle = (i + step) * 2 * Math.PI / teeth;
+      return [15 + radius * Math.cos(angle), 15 + radius * Math.sin(angle)] as const;
+    };
+    graphics.fillStyle(0x2b2f3f).fillTriangle(...point(10, 0), ...point(15, 0.9), ...point(10, 1.1));
+    graphics.fillStyle(0xe8edf2).fillTriangle(...point(9, 0.1), ...point(13, 0.85), ...point(9, 1));
+  }
+  graphics.fillStyle(0x2b2f3f).fillCircle(15, 15, 11);
+  graphics.fillStyle(0xc3ccd4).fillCircle(15, 15, 10);
+  graphics.fillStyle(0x8b9aa6).fillCircle(15, 15, 6);
+  graphics.fillStyle(0xd8483c).fillCircle(15, 15, 3);
+  graphics.generateTexture('saw', 30, 30).clear();
+
   // enemy traits
   graphics.fillStyle(0x2b2f3f).fillRect(0, 0, 9, 6).fillTriangle(0, 6, 9, 6, 4.5, 11);
   graphics.fillStyle(0xd5dbe6).fillRect(1, 1, 7, 5).fillTriangle(1, 6, 8, 6, 4.5, 9.5);
@@ -233,6 +252,26 @@ export function shieldBreak(scene: Phaser.Scene, at: Point) {
     lifespan: 250,
     scale: { start: 0.5, end: 0 },
     tint: 0xc8ecff,
+  });
+}
+
+/** Sparks where a saw blade cuts into an enemy. */
+export function sawSparks(scene: Phaser.Scene, at: Point) {
+  burst(scene, 'saw', at, 2, {
+    speed: { min: 40, max: 110 },
+    lifespan: 180,
+    scale: { start: 0.35, end: 0 },
+    tint: [0xffffff, 0xffe14a],
+  });
+}
+
+/** A slowed enemy bursting into shards of ice. */
+export function shatter(scene: Phaser.Scene, at: Point, radius: number) {
+  burst(scene, 'shatter', at, 8, {
+    speed: { min: radius * 2, max: radius * 4 },
+    lifespan: 250,
+    scale: { start: 0.7, end: 0 },
+    tint: [0xffffff, 0xbdeeff, 0x6fc1ff],
   });
 }
 

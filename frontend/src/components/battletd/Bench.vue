@@ -1,5 +1,5 @@
 <template>
-  <div class="battletd-bench">
+  <TransitionGroup tag="div" name="bench" class="battletd-bench">
     <TowerCard
         v-for="(tower, index) in towers"
         :key="tower.id"
@@ -7,12 +7,13 @@
         :tower="tower"
         :rules="rules"
         :selected="selectedCard == index"
+        :copy="selectedCard != index && towers[selectedCard ?? -1]?.towerId == tower.towerId"
         compact
         @pointerdown="$emit('pressed', index, $event)"
         @clickTowerCard="$emit('toggleSelected', index)"
     />
     <div v-for="slot in benchSize - towers.length" :key="`empty-${slot}`" class="empty-slot" />
-  </div>
+  </TransitionGroup>
 </template>
 <script lang="ts">
 import { defineComponent, PropType } from "vue";
@@ -43,6 +44,21 @@ export default defineComponent({
   },
   methods: {
     getTowerCard,
+    /** The place on the bench under a point in the browser window, or undefined if that isn't on the bench. */
+    slotAt({ clientX, clientY }: { clientX: number, clientY: number }): number | undefined {
+      const bench = (this.$el as HTMLElement).getBoundingClientRect();
+      if (clientX < bench.left || clientX > bench.right || clientY < bench.top || clientY > bench.bottom) {
+        return undefined;
+      }
+      // the grid is centered, and the slots all have the same size
+      const slots = [...this.$el.children] as HTMLElement[];
+      const { left } = bench;
+      const first = left + slots[0].offsetLeft - (this.$el as HTMLElement).offsetLeft;
+      const last = slots[slots.length - 1];
+      const width = last.offsetLeft + last.offsetWidth - slots[0].offsetLeft;
+      const slot = Math.floor((clientX - first) / width * slots.length);
+      return Math.max(0, Math.min(this.towers.length - 1, slot));
+    },
   },
 })
 </script>
@@ -66,6 +82,14 @@ export default defineComponent({
     height: 62px;
     padding: 0 6px;
   }
+}
+
+.bench-move {
+  transition: transform 0.15s;
+}
+// it would take up a slot for as long as the cards' own transition otherwise
+.bench-leave-active {
+  display: none;
 }
 
 .empty-slot {

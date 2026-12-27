@@ -41,6 +41,15 @@ import goblinChief from "@/phaser/battletd/assets/tiles/miniworld/enemies/goblin
 import dragonTan from "@/phaser/battletd/assets/tiles/miniworld/enemies/dragon_tan.png";
 import dragonBronze from "@/phaser/battletd/assets/tiles/miniworld/enemies/dragon_bronze.png";
 import dragonWhite from "@/phaser/battletd/assets/tiles/miniworld/enemies/dragon_white.png";
+import bat from "@/phaser/battletd/assets/tiles/miniworld/enemies/bat.png";
+import frostBat from "@/phaser/battletd/assets/tiles/miniworld/enemies/frost_bat.png";
+import bee from "@/phaser/battletd/assets/tiles/miniworld/enemies/bee.png";
+import wingedSerpent from "@/phaser/battletd/assets/tiles/miniworld/enemies/winged_serpent.png";
+import fireSkull from "@/phaser/battletd/assets/tiles/miniworld/enemies/fire_skull.png";
+import boneKing from "@/phaser/battletd/assets/tiles/miniworld/enemies/bone_king.png";
+import pumpkinKing from "@/phaser/battletd/assets/tiles/miniworld/enemies/pumpkin_king.png";
+import toadstoolKing from "@/phaser/battletd/assets/tiles/miniworld/enemies/toadstool_king.png";
+import infernalKnight from "@/phaser/battletd/assets/tiles/miniworld/enemies/infernal_knight.png";
 import { EnemyType } from "@/phaser/battletd/model/Enemies";
 
 /** Spritesheets, laid out as described by getEnemySheet(). */
@@ -89,4 +98,16 @@ export const enemyImages: { [key in EnemyType]: string } = {
     [EnemyType.BronzeDragon]: dragonBronze,
     [EnemyType.WhiteDragon]: dragonWhite,
     [EnemyType.KingCrab]: crab,
+    [EnemyType.Bat]: bat,
+    [EnemyType.FrostBat]: frostBat,
+    [EnemyType.Bee]: bee,
+    [EnemyType.WingedSerpent]: wingedSerpent,
+    [EnemyType.FireSkull]: fireSkull,
+    [EnemyType.BoneKing]: boneKing,
+    [EnemyType.PumpkinKing]: pumpkinKing,
+    [EnemyType.ToadstoolKing]: toadstoolKing,
+    [EnemyType.InfernalKnight]: infernalKnight,
+    [EnemyType.MinotaurLord]: minotaur,
+    [EnemyType.YetiKing]: yeti,
+    [EnemyType.DreadPirate]: pirateCaptain,
 }

@@ -24,7 +24,7 @@ describe('scores', () => {
     await submit({ score: 500, wave: 3 });
     await submit({ score: 500, wave: 3, day: '2026-12-31' });
     const [classic, daily] = put.mock.calls.map(([{ Item }]) => Item);
-    expect(classic).toMatchObject({ resourceId: 'BattleTD-1-HighScore', username: 'someone', points: 500, wave: 3 });
+    expect(classic).toMatchObject({ resourceId: 'BattleTD-2-HighScore', username: 'someone', points: 500, wave: 3 });
     expect(daily).toMatchObject({ resourceId: 'BattleTD-1-Daily-2026-12-31', points: 500, wave: 3 });
   });
 
@@ -45,7 +45,7 @@ describe('scores', () => {
 
 describe('the leaderboard', () => {
   test.each([
-    [undefined, 'BattleTD-1-HighScore'],
+    [undefined, 'BattleTD-2-HighScore'],
     ['2026-12-31', 'BattleTD-1-Daily-2026-12-31'],
   ])('of %s', async (day, resourceId) => {
     expect((await view(day)).statusCode).toBe(200);

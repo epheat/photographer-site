@@ -5,6 +5,9 @@
         <div class="sprite" :style="squad.sprite" />
         <div>
           <div class="count">{{ squad.name ?? `x${squad.count}` }}</div>
+          <div v-if="squad.flying" class="trait flying">
+            <GameIcon :path="flyingIcon" /> Flying
+          </div>
           <div v-if="squad.trait" class="trait" :class="squad.trait.toLowerCase()">
             <GameIcon :path="traitIcons[squad.trait]" /> {{ squad.trait }}
           </div>
@@ -12,6 +15,9 @@
       </div>
     </div>
     <template v-if="showTraits">
+      <div v-if="squads.some(squad => squad.flying)" class="trait flying">
+        <GameIcon :path="flyingIcon" /> {{ FLYING_DESCRIPTION }}
+      </div>
       <div v-for="trait in traits" :key="trait" class="trait" :class="trait.toLowerCase()">
         <GameIcon :path="traitIcons[trait]" /> {{ traitDescriptions[trait] }}
       </div>
@@ -21,10 +27,10 @@
 <script lang="ts">
 import { defineComponent, PropType, StyleValue } from "vue";
 import GameIcon from "@/components/battletd/GameIcon.vue";
-import { traitIcons } from "@/components/battletd/icons";
+import { flyingIcon, traitIcons } from "@/components/battletd/icons";
 import { enemyImages } from "@/phaser/battletd/model/EnemyImages";
 import {
-  bossDefinitions, EnemyTrait, EnemyType, getEnemySheet, traitDescriptions
+  bossDefinitions, enemyDefinitions, EnemyTrait, EnemyType, FLYING_DESCRIPTION, getEnemySheet, traitDescriptions
 } from "@/phaser/battletd/model/Enemies";
 import { enemyTrait, Modifiers } from "@/phaser/battletd/model/DailyRules";
 import { Direction } from "@/phaser/battletd/model/Common";
@@ -35,6 +41,7 @@ interface Squad {
   name?: string,
   count: number,
   trait?: EnemyTrait,
+  flying?: boolean,
   sprite: StyleValue,
 }
 
@@ -53,6 +60,8 @@ export default defineComponent({
   data() {
     return {
       showTraits: false,
+      flyingIcon,
+      FLYING_DESCRIPTION,
       traitDescriptions,
       traitIcons,
     }
@@ -67,6 +76,7 @@ export default defineComponent({
         name: bossDefinitions[type]?.name,
         count: this.enemies.filter(enemy => enemy == type).length,
         trait: enemyTrait(type, this.modifiers),
+        flying: enemyDefinitions[type].flying,
         sprite: this.spriteStyle(type),
       }));
     },
@@ -140,6 +150,9 @@ export default defineComponent({
     height: 13px;
   }
 
+  &.flying {
+    color: #c9b4ff;
+  }
   &.armored {
     color: #d5dbe6;
   }

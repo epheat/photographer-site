@@ -27,14 +27,15 @@ const BURN_PER_TICK = 0.3;
 const BOSS_ABILITY_MILLIS = 5000;
 const BOSS_SLOW_RESISTANCE = 0.5;
 const ENRAGED_SPEED = 2;
+const CHARGE = { factor: 3, millis: 1200 };
 const HASTE = { factor: 1.7, millis: 3000 };
 const SOAK_MILLIS = 3000;
 // even the smallest hit gets this much of its damage through armor
 const MIN_ARMORED_DAMAGE = 0.25;
 
-// some bosses are drawn as small as the other enemies
-const BOSS_FRAME_SIZE = 32;
-const SMALL_BOSS_SCALE = 1.7;
+/** How far flying enemies are above the ground, in pixels. */
+const FLYING_HEIGHT = 5;
+const BOSS_FLYING_HEIGHT = 9;
 
 const rankScale: { [key in EnemyRank]: number } = {
   [EnemyRank.Soldier]: 1,
@@ -42,6 +43,11 @@ const rankScale: { [key in EnemyRank]: number } = {
   [EnemyRank.Leader]: 1.3,
   [EnemyRank.Elite]: 1.6,
   [EnemyRank.Boss]: 2,
+}
+
+/** Bosses end up about the same size, but not all of them are drawn that way. */
+function bossScale(frameSize: number): number {
+  return frameSize > 32 ? 1.5 : frameSize < 32 ? 3.4 : rankScale[EnemyRank.Boss];
 }
 
 export class Monster extends Phaser.GameObjects.Container {
@@ -58,6 +64,9 @@ export class Monster extends Phaser.GameObjects.Container {
   private readonly pathProgressSpeed: number; // amount to move on the path per tick, normalized between 0 and 1
   public pathProgress: number; // progress on the path normalized between 0 and 1
 
+  /** Artillery can't hit it. */
+  public readonly flying: boolean;
+  private flightTime: number = Math.random() * 1000; // so that a swarm doesn't move as one
   private readonly trait?: EnemyTrait;
   private shieldIcon?: Phaser.GameObjects.Image;
   private readonly armor: number;
@@ -66,6 +75,7 @@ export class Monster extends Phaser.GameObjects.Container {
   private focus: number = 0;
 
   private hasteRemaining: number = 0;
+  private chargeRemaining: number = 0;
   private slow = { factor: 0, remaining: 0 };
   private soak = { bonus: 0, remaining: 0 };
   private rootRemaining: number = 0;
@@ -83,18 +93,17 @@ export class Monster extends Phaser.GameObjects.Container {
     this.boss = bossDefinitions[this.enemyType];
     this.laneOffset = props.laneOffset ?? { x: 0, y: 0 };
     this.path = path;
-    this.monster = this.scene.add.sprite(0, 0, this.enemyType).setScale(rankScale[this.rank]);
-    if (this.boss && getEnemySheet(this.enemyType).frameSize < BOSS_FRAME_SIZE) {
-      this.monster.setScale(rankScale[this.rank] * SMALL_BOSS_SCALE);
-    }
+    this.flying = enemyDefinition.flying ?? false;
+    this.monster = this.scene.add.sprite(0, -this.altitude, this.enemyType)
+      .setScale(this.boss ? bossScale(getEnemySheet(this.enemyType).frameSize) : rankScale[this.rank]);
     this.monster.texture.setFilter(FilterMode.NEAREST);
     this.setSize(this.monster.displayWidth, this.monster.displayHeight);
     // only shown once damaged, to keep big waves readable
     this.hpBar = this.scene.add.rectangle(0, this.monster.displayHeight / 2 + 2, this.monster.displayWidth, 2, 0xff3333)
       .setVisible(false);
-    if (this.boss) {
-      // it flies, so it has a shadow
-      this.add(this.scene.add.ellipse(0, this.monster.displayHeight * 0.45, this.monster.displayWidth * 0.6, 12, 0x000000, 0.3));
+    if (this.flying) {
+      const width = this.monster.displayWidth * 0.6;
+      this.add(this.scene.add.image(0, this.monster.displayHeight * 0.45, 'shadow').setDisplaySize(width, width * 0.35).setAlpha(0.35));
     }
     this.add([this.monster, this.hpBar]);
     this.trait = props.trait;
@@ -104,7 +113,7 @@ export class Monster extends Phaser.GameObjects.Container {
       this.shieldIcon = this.createShieldIcon();
       this.add(this.shieldIcon);
     } else if (this.trait) {
-      this.add(this.scene.add.image(0, -this.monster.displayHeight / 2 - 5, this.trait).setScale(0.8));
+      this.add(this.scene.add.image(0, -this.monster.displayHeight / 2 - 5 - this.altitude, this.trait).setScale(0.8));
     }
     this.scene.add.existing(this);
     this.scene.physics.add.existing(this);
@@ -122,7 +131,11 @@ export class Monster extends Phaser.GameObjects.Container {
   }
 
   private createShieldIcon(): Phaser.GameObjects.Image {
-    return this.scene.add.image(0, 0, EnemyTrait.Shielded).setScale((this.monster.displayWidth + 8) / 32);
+    return this.scene.add.image(0, -this.altitude, EnemyTrait.Shielded).setScale((this.monster.displayWidth + 8) / 32);
+  }
+
+  private get altitude(): number {
+    return !this.flying ? 0 : this.boss ? BOSS_FLYING_HEIGHT : FLYING_HEIGHT;
   }
 
   /** Gives it a shield, or tops up the one it has. */
@@ -147,7 +160,17 @@ export class Monster extends Phaser.GameObjects.Container {
   private get currentSpeed(): number {
     return this.rootRemaining > 0 ? 0
       : this.pathProgressSpeed * (1 - this.slow.factor) * (this.isEnraged ? ENRAGED_SPEED : 1)
-        * (this.hasteRemaining > 0 ? HASTE.factor : 1);
+        * (this.hasteRemaining > 0 ? HASTE.factor : 1) * (this.chargeRemaining > 0 ? CHARGE.factor : 1);
+  }
+
+  /** Gets back a fraction of its full health. */
+  public heal(fraction: number) {
+    this.hp = Math.min(this.maxHp, this.hp + this.maxHp * fraction);
+    this.hpBar.setScale(this.hpFraction, 1);
+  }
+
+  public get fullHealth(): number {
+    return this.maxHp;
   }
 
   /** Loses a fraction of its full health. */
@@ -240,6 +263,7 @@ export class Monster extends Phaser.GameObjects.Container {
       this.soak.bonus = 0;
     }
     this.hasteRemaining -= delta;
+    this.chargeRemaining -= delta;
     this.rootRemaining -= delta;
     this.rootImmunity -= delta;
     this.monster.setTint(this.rootRemaining > 0 ? 0x8fdc5a
@@ -269,6 +293,10 @@ export class Monster extends Phaser.GameObjects.Container {
       return;
     }
 
+    if (this.flying) {
+      this.flightTime += delta;
+      this.monster.y = -this.altitude + 1.5 * Math.sin(this.flightTime / 180);
+    }
     const currentPosition = new Vector2(this.x, this.y);
     const nextPosition = this.path.getPoint(this.pathProgress).add(this.laneOffset as Vector2);
     this.setPosition(nextPosition.x, nextPosition.y);
@@ -282,7 +310,7 @@ export class Monster extends Phaser.GameObjects.Container {
     if (!this.boss) {
       return;
     }
-    const { regeneration = 0, freezesTowers, summons, hastens, shieldsOthers, shell } = this.boss;
+    const { regeneration = 0, freezesTowers, summons, hastens, shieldsOthers, shell, charges, healsOthers } = this.boss;
     this.hp = Math.min(this.maxHp, this.hp + this.maxHp * regeneration * delta / 1000);
     this.untilAbility -= delta;
     if (this.untilAbility > 0) {
@@ -304,11 +332,19 @@ export class Monster extends Phaser.GameObjects.Container {
     if (shell) {
       this.shield(shell);
     }
+    if (charges) {
+      this.chargeRemaining = CHARGE.millis;
+    }
+    if (healsOthers) {
+      eventBus.emit(events.bossHeals, this);
+    }
   }
 
   private playWalk(direction: Direction) {
-    const mirrored = !getEnemySheet(this.enemyType).rows.includes(direction);
-    const animToPlay = `${this.enemyType}Walk${mirrored ? Direction.RIGHT : direction}`;
+    const { rows } = getEnemySheet(this.enemyType);
+    const mirrored = !rows.includes(direction) && rows.includes(Direction.RIGHT);
+    const row = mirrored ? Direction.RIGHT : rows.includes(direction) ? direction : Direction.DOWN;
+    const animToPlay = `${this.enemyType}Walk${row}`;
     this.monster.setFlipX(mirrored);
     if (animToPlay != this.monster.anims.currentAnim?.key) {
       this.monster.play(animToPlay);
@@ -318,6 +354,11 @@ export class Monster extends Phaser.GameObjects.Container {
   /** Where this monster will be on the path after the given number of seconds. */
   public predictPosition(seconds: number): Vector2 {
     return this.path.getPoint(Math.min(1, this.pathProgress + this.currentSpeed * seconds)).add(this.laneOffset as Vector2);
+  }
+
+  /** The middle of the path where this monster will be after the given number of seconds. */
+  public predictPathPoint(seconds: number): Vector2 {
+    return this.path.getPoint(Math.min(1, this.pathProgress + this.currentSpeed * seconds));
   }
 
   /** Returns whether this was the killing blow. */

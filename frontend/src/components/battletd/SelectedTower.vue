@@ -2,12 +2,16 @@
   <div v-if="tower" class="battletd-selected-tower">
     <div class="about">
       <strong>{{ tower.towerId }} {{ "★".repeat(tower.stars) }}</strong>
+      <span v-if="tower.stars < MAX_STARS" class="copies">
+        <i v-for="copy in COPIES_TO_COMBINE" :key="copy" :class="{ owned: copy <= copies }" />
+        {{ copies }}/{{ COPIES_TO_COMBINE }} for {{ "★".repeat(tower.stars + 1) }}
+      </span>
       <div class="synergies">
         <span v-for="synergy in synergies" :key="synergy"><SynergyIcon :synergy="synergy" /> {{ synergy }}</span>
       </div>
       <span>Level {{ level }} ({{ progress }})</span>
       <span v-if="support">Nearby: {{ describeAura(auraOf(tower, gameState.playerState.selectedTile, gameState)) }}</span>
-      <span v-else>{{ Math.round(stats.damage) }} damage, {{ (1000 / stats.reloadTime).toFixed(1) }} shots/s, {{ range }} range</span>
+      <span v-else>{{ Math.round(stats.damage) }} damage, {{ (1000 / stats.reloadTime).toFixed(1) }} shots/s, {{ range }} range{{ stats.hitsFlying ? "" : ", ground only" }}</span>
       <span v-if="boost" class="boost">{{ boost }} from support</span>
     </div>
     <div class="actions">
@@ -26,7 +30,7 @@ import { towerLimit } from "@/phaser/battletd/model/Relics";
 import { towerSynergies } from "@/phaser/battletd/model/Cards";
 import { Aura, isSupport, SynergyId, towerDefinitions } from "@/phaser/battletd/model/Towers";
 import {
-  auraOf, levelForXp, MAX_LEVEL, sellValue, TowerContext, towerContext, TowerStats, towerStats, xpForLevel
+  auraOf, COPIES_TO_COMBINE, countCopies, levelForXp, MAX_LEVEL, MAX_STARS, sellValue, TowerContext, towerContext, TowerStats, towerStats, xpForLevel
 } from "@/phaser/battletd/model/Upgrades";
 
 export default defineComponent({
@@ -37,7 +41,17 @@ export default defineComponent({
       required: true,
     },
   },
+  data() {
+    return {
+      COPIES_TO_COMBINE,
+      MAX_STARS,
+    }
+  },
   computed: {
+    /** On the bench and on the map, including this one. */
+    copies(): number {
+      return countCopies(this.gameState, this.tower!.towerId, this.tower!.stars);
+    },
     placed(): boolean {
       return this.gameState.playerState.selectedTile != undefined;
     },
@@ -109,6 +123,22 @@ export default defineComponent({
     display: flex;
     flex-direction: column;
     gap: 2px;
+  }
+  .copies {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    color: var(--td-text);
+
+    i {
+      width: 8px;
+      height: 8px;
+      border: 1px solid var(--td-accent);
+      border-radius: 50%;
+    }
+    i.owned {
+      background-color: var(--td-accent);
+    }
   }
   .boost {
     color: #7ddc9a;

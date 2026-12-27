@@ -43,6 +43,13 @@ export enum EnemyType {
     Samurai = "Samurai",
     GoblinChief = "GoblinChief",
 
+    // flying
+    Bat = "Bat",
+    FrostBat = "FrostBat",
+    Bee = "Bee",
+    WingedSerpent = "WingedSerpent",
+    FireSkull = "FireSkull",
+
     // bosses
     GreenDragon = "GreenDragon",
     BlueDragon = "BlueDragon",
@@ -53,6 +60,13 @@ export enum EnemyType {
     BronzeDragon = "BronzeDragon",
     WhiteDragon = "WhiteDragon",
     KingCrab = "KingCrab",
+    BoneKing = "BoneKing",
+    PumpkinKing = "PumpkinKing",
+    ToadstoolKing = "ToadstoolKing",
+    InfernalKnight = "InfernalKnight",
+    MinotaurLord = "MinotaurLord",
+    YetiKing = "YetiKing",
+    DreadPirate = "DreadPirate",
 }
 
 export enum EnemyRank {
@@ -84,7 +98,11 @@ export interface EnemyDefinition {
     readonly rank: EnemyRank,
     readonly castleDamage: number,
     readonly trait?: EnemyTrait,
+    /** Artillery and anything that happens on the ground can't hurt it. */
+    readonly flying?: boolean,
 }
+
+export const FLYING_DESCRIPTION = "Out of reach for artillery and burning ground.";
 
 /** The enemies that can show up in a game. */
 export interface Roster {
@@ -101,19 +119,21 @@ export const classicRoster: Roster = {
         [EnemyType.Orc2]: 2,
         [EnemyType.Demon1]: 3,
         [EnemyType.Orc3]: 4,
+        [EnemyType.Bat]: 4,
         [EnemyType.Demon2]: 5,
         [EnemyType.Woolly]: 6,
         [EnemyType.Demon3]: 7,
         [EnemyType.Orc4]: 8,
         [EnemyType.Elk]: 9,
+        [EnemyType.WingedSerpent]: 9,
         [EnemyType.Yeti]: 10,
         [EnemyType.Minotaur]: 12,
     },
     bosses: [
+        EnemyType.BoneKing,
         EnemyType.GreenDragon,
-        EnemyType.BlueDragon,
+        EnemyType.MinotaurLord,
         EnemyType.RedDragon,
-        EnemyType.PurpleDragon,
         EnemyType.BlackDragon,
     ],
 }
@@ -134,16 +154,19 @@ export interface EnemySheet {
 const standardRows = [Direction.DOWN, Direction.UP, Direction.RIGHT, Direction.LEFT];
 const standardSheet: EnemySheet = { frameSize: 16, columns: 5, walkStart: 1, walkFrames: 4, rows: standardRows };
 
+const leftFirstRows = [Direction.DOWN, Direction.LEFT, Direction.RIGHT, Direction.UP];
+
 /** A sheet with nothing but the walk cycle in it. */
-function walkOnly(walkFrames: number): EnemySheet {
-    return { frameSize: 16, columns: walkFrames, walkStart: 0, walkFrames, rows: standardRows };
+function walkOnly(walkFrames: number, frameSize: number = 16, rows: Direction[] = standardRows): EnemySheet {
+    return { frameSize, columns: walkFrames, walkStart: 0, walkFrames, rows };
 }
 
 export function getEnemySheet(enemyType: EnemyType): EnemySheet {
     switch (enemyType) {
         case EnemyType.Elk:
             return { frameSize: 16, columns: 4, walkStart: 0, walkFrames: 4, rows: standardRows };
-        case EnemyType.Minotaur: // has no row facing left, so the right one is mirrored
+        case EnemyType.Minotaur:
+        case EnemyType.MinotaurLord: // has no row facing left, so the right one is mirrored
             return { frameSize: 16, columns: 4, walkStart: 0, walkFrames: 4, rows: [Direction.DOWN, Direction.UP, Direction.RIGHT] };
         case EnemyType.Woolly:
             return { frameSize: 16, columns: 4, walkStart: 0, walkFrames: 4, rows: [Direction.RIGHT, Direction.LEFT, Direction.DOWN, Direction.UP] };
@@ -179,14 +202,28 @@ export function getEnemySheet(enemyType: EnemyType): EnemySheet {
         case EnemyType.Demon3:
         case EnemyType.Skeleton:
         case EnemyType.Yeti:
+        case EnemyType.YetiKing:
             return standardSheet;
+        case EnemyType.Bat:
+        case EnemyType.FrostBat:
+        case EnemyType.Bee:
+        case EnemyType.WingedSerpent:
+            return walkOnly(2, 16, leftFirstRows);
+        case EnemyType.FireSkull: // looks the same from the front and from the sides
+            return walkOnly(8, 28, [Direction.DOWN, Direction.UP]);
+        case EnemyType.BoneKing:
+        case EnemyType.PumpkinKing:
+        case EnemyType.ToadstoolKing:
+            return walkOnly(3, 48, leftFirstRows);
+        case EnemyType.InfernalKnight:
+            return walkOnly(3, 32, [Direction.UP, Direction.RIGHT, Direction.DOWN, Direction.LEFT]);
         default:
             return walkOnly(4);
     }
 }
 
 /** Before it is multiplied by the size of the wave, see bossHpMultiplier. */
-const BOSS_BASE_HP = 130;
+const BOSS_BASE_HP = 115;
 
 export const enemyDefinitions: { [key in EnemyType]: EnemyDefinition } = {
     [EnemyType.Orc1]: {
@@ -307,6 +344,7 @@ export const enemyDefinitions: { [key in EnemyType]: EnemyDefinition } = {
     },
     [EnemyType.GreenDragon]: {
         enemyType: EnemyType.GreenDragon,
+        flying: true,
         baseHp: BOSS_BASE_HP,
         baseSpeed: 28,
         baseResistances: [ ],
@@ -316,6 +354,7 @@ export const enemyDefinitions: { [key in EnemyType]: EnemyDefinition } = {
     },
     [EnemyType.BlueDragon]: {
         enemyType: EnemyType.BlueDragon,
+        flying: true,
         baseHp: BOSS_BASE_HP,
         baseSpeed: 28,
         baseResistances: [ ],
@@ -325,6 +364,7 @@ export const enemyDefinitions: { [key in EnemyType]: EnemyDefinition } = {
     },
     [EnemyType.RedDragon]: {
         enemyType: EnemyType.RedDragon,
+        flying: true,
         baseHp: BOSS_BASE_HP,
         baseSpeed: 28,
         baseResistances: [ ],
@@ -334,6 +374,7 @@ export const enemyDefinitions: { [key in EnemyType]: EnemyDefinition } = {
     },
     [EnemyType.PurpleDragon]: {
         enemyType: EnemyType.PurpleDragon,
+        flying: true,
         baseHp: BOSS_BASE_HP,
         baseSpeed: 28,
         baseResistances: [ ],
@@ -343,6 +384,7 @@ export const enemyDefinitions: { [key in EnemyType]: EnemyDefinition } = {
     },
     [EnemyType.BlackDragon]: {
         enemyType: EnemyType.BlackDragon,
+        flying: true,
         baseHp: BOSS_BASE_HP,
         baseSpeed: 28,
         baseResistances: [ ],
@@ -571,6 +613,7 @@ export const enemyDefinitions: { [key in EnemyType]: EnemyDefinition } = {
     },
     [EnemyType.TanDragon]: {
         enemyType: EnemyType.TanDragon,
+        flying: true,
         baseHp: BOSS_BASE_HP,
         baseSpeed: 28,
         baseResistances: [ ],
@@ -580,6 +623,7 @@ export const enemyDefinitions: { [key in EnemyType]: EnemyDefinition } = {
     },
     [EnemyType.BronzeDragon]: {
         enemyType: EnemyType.BronzeDragon,
+        flying: true,
         baseHp: 0.8 * BOSS_BASE_HP,
         baseSpeed: 28,
         baseResistances: [ ],
@@ -590,6 +634,7 @@ export const enemyDefinitions: { [key in EnemyType]: EnemyDefinition } = {
     },
     [EnemyType.WhiteDragon]: {
         enemyType: EnemyType.WhiteDragon,
+        flying: true,
         baseHp: BOSS_BASE_HP,
         baseSpeed: 28,
         baseResistances: [ ],
@@ -606,6 +651,120 @@ export const enemyDefinitions: { [key in EnemyType]: EnemyDefinition } = {
         rank: EnemyRank.Boss,
         castleDamage: 8,
         trait: EnemyTrait.Shielded,
+    },
+    [EnemyType.Bat]: {
+        enemyType: EnemyType.Bat,
+        flying: true,
+        baseHp: 120,
+        baseSpeed: 75,
+        baseResistances: [ ],
+        baseWeaknesses: [ ],
+        rank: EnemyRank.Soldier,
+        castleDamage: 1,
+    },
+    [EnemyType.FrostBat]: {
+        enemyType: EnemyType.FrostBat,
+        flying: true,
+        baseHp: 140,
+        baseSpeed: 70,
+        baseResistances: [ ],
+        baseWeaknesses: [ ],
+        rank: EnemyRank.Soldier,
+        castleDamage: 1,
+    },
+    [EnemyType.Bee]: {
+        enemyType: EnemyType.Bee,
+        flying: true,
+        baseHp: 100,
+        baseSpeed: 85,
+        baseResistances: [ ],
+        baseWeaknesses: [ ],
+        rank: EnemyRank.Soldier,
+        castleDamage: 1,
+    },
+    [EnemyType.WingedSerpent]: {
+        enemyType: EnemyType.WingedSerpent,
+        flying: true,
+        baseHp: 320,
+        baseSpeed: 60,
+        baseResistances: [ ],
+        baseWeaknesses: [ ],
+        rank: EnemyRank.Leader,
+        castleDamage: 1,
+    },
+    [EnemyType.FireSkull]: {
+        enemyType: EnemyType.FireSkull,
+        flying: true,
+        baseHp: 220,
+        baseSpeed: 62,
+        baseResistances: [ ],
+        baseWeaknesses: [ ],
+        rank: EnemyRank.Commander,
+        castleDamage: 1,
+    },
+    [EnemyType.BoneKing]: {
+        enemyType: EnemyType.BoneKing,
+        baseHp: BOSS_BASE_HP,
+        baseSpeed: 28,
+        baseResistances: [ ],
+        baseWeaknesses: [ ],
+        rank: EnemyRank.Boss,
+        castleDamage: 8,
+    },
+    [EnemyType.PumpkinKing]: {
+        enemyType: EnemyType.PumpkinKing,
+        baseHp: 0.9 * BOSS_BASE_HP,
+        baseSpeed: 28,
+        baseResistances: [ ],
+        baseWeaknesses: [ ],
+        rank: EnemyRank.Boss,
+        castleDamage: 8,
+    },
+    [EnemyType.ToadstoolKing]: {
+        enemyType: EnemyType.ToadstoolKing,
+        baseHp: BOSS_BASE_HP,
+        baseSpeed: 26,
+        baseResistances: [ ],
+        baseWeaknesses: [ ],
+        rank: EnemyRank.Boss,
+        castleDamage: 8,
+    },
+    [EnemyType.InfernalKnight]: {
+        enemyType: EnemyType.InfernalKnight,
+        baseHp: 0.8 * BOSS_BASE_HP,
+        baseSpeed: 30,
+        baseResistances: [ ],
+        baseWeaknesses: [ ],
+        rank: EnemyRank.Boss,
+        castleDamage: 8,
+        trait: EnemyTrait.Armored,
+    },
+    [EnemyType.MinotaurLord]: {
+        enemyType: EnemyType.MinotaurLord,
+        baseHp: BOSS_BASE_HP,
+        baseSpeed: 28,
+        baseResistances: [ ],
+        baseWeaknesses: [ ],
+        rank: EnemyRank.Boss,
+        castleDamage: 8,
+    },
+    [EnemyType.YetiKing]: {
+        enemyType: EnemyType.YetiKing,
+        baseHp: BOSS_BASE_HP,
+        baseSpeed: 28,
+        baseResistances: [ ],
+        baseWeaknesses: [ ],
+        rank: EnemyRank.Boss,
+        castleDamage: 8,
+    },
+    [EnemyType.DreadPirate]: {
+        enemyType: EnemyType.DreadPirate,
+        baseHp: BOSS_BASE_HP,
+        baseSpeed: 28,
+        baseResistances: [ ],
+        baseWeaknesses: [ ],
+        rank: EnemyRank.Boss,
+        castleDamage: 8,
     },
 }
 
@@ -630,6 +789,10 @@ export interface BossDefinition {
     readonly shieldsOthers?: boolean,
     /** Its shield grows back every now and then, and blocks this many hits. */
     readonly shell?: number,
+    /** Storms ahead for a moment every now and then. */
+    readonly charges?: boolean,
+    /** Heals the enemies around it every now and then. */
+    readonly healsOthers?: boolean,
 }
 
 export const bossDefinitions: { [key in EnemyType]?: BossDefinition } = {
@@ -646,6 +809,13 @@ export const bossDefinitions: { [key in EnemyType]?: BossDefinition } = {
     [EnemyType.TanDragon]: { name: "Dune Dragon", description: "Speeds up nearby enemies", hastens: true },
     [EnemyType.BronzeDragon]: { name: "Stone Dragon", description: "Armored" },
     [EnemyType.WhiteDragon]: { name: "Blizzard Dragon", description: "Shields nearby enemies", shieldsOthers: true },
+    [EnemyType.BoneKing]: { name: "Bone King", description: "Summons skeletons", summons: EnemyType.Skeleton },
+    [EnemyType.PumpkinKing]: { name: "Pumpkin King", description: "Speeds up when hurt", enrages: true },
+    [EnemyType.ToadstoolKing]: { name: "Toadstool King", description: "Heals nearby enemies", healsOthers: true },
+    [EnemyType.InfernalKnight]: { name: "Infernal Knight", description: "Armored, summons demons", summons: EnemyType.Demon1 },
+    [EnemyType.MinotaurLord]: { name: "Minotaur Lord", description: "Charges ahead now and then", charges: true },
+    [EnemyType.YetiKing]: { name: "Yeti King", description: "Freezes nearby towers", freezesTowers: true },
+    [EnemyType.DreadPirate]: { name: "Dread Pirate", description: "Speeds up nearby enemies", hastens: true },
     [EnemyType.KingCrab]: { name: "King Crab", description: "Its shield keeps growing back", shell: 12 },
 }
 

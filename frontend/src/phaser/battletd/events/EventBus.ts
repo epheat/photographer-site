@@ -7,8 +7,11 @@ export const events: any = {
   bossSummons: "boss-summons",
   bossHastens: "boss-hastens",
   bossShields: "boss-shields",
+  bossHeals: "boss-heals",
 
   selectCard: "select-card",
+  /** With its place on the bench, and the one to move it to. */
+  moveCard: "move-card",
   buyCard: "buy-card",
   refreshShop: "refresh-shop",
   buyXp: "buy-xp",

@@ -2,7 +2,7 @@ import Phaser from 'phaser'
 import miniTerrainTileset from "@/phaser/battletd/assets/tiles/miniworld/terrain.png";
 import miniBuildingsTileset from "@/phaser/battletd/assets/tiles/miniworld/buildings.png";
 import miniNatureTileset from "@/phaser/battletd/assets/tiles/miniworld/nature.png";
-import miniThingsTileset from "@/phaser/battletd/assets/tiles/miniworld/things.png";
+import towers from "@/phaser/battletd/assets/tiles/miniworld/towers.png";
 import tower from "@/phaser/battletd/assets/tiles/miniworld/tower.png";
 import plot from "@/phaser/battletd/assets/tiles/miniworld/plot.png";
 import bomb from "@/phaser/battletd/assets/bomb.png";
@@ -23,17 +23,17 @@ import { SpriteInfo, TILE_SIZE, tileKey } from "@/phaser/battletd/model/Common";
 import { enemyTrait } from "@/phaser/battletd/model/DailyRules";
 import { generateMap } from "@/phaser/battletd/model/MapGenerator";
 import { BattleTDGame } from "@/phaser/battletd/BattleTD";
-import { isSupport, towerDefinitions, towerSpriteInfos } from "@/phaser/battletd/model/Towers";
+import { isSupport, towerDefinitions, towerSpriteInfo } from "@/phaser/battletd/model/Towers";
 import { towerContext, towerStats } from "@/phaser/battletd/model/Upgrades";
 import { Tower } from "@/phaser/battletd/gameobjects/Tower";
 import { PlacedTower } from "@/phaser/battletd/gameobjects/PlacedTower";
 import { SupportTower } from "@/phaser/battletd/gameobjects/SupportTower";
 import { createClassicMap, createGeneratedMap, GameMap } from "@/phaser/battletd/scenes/GameMap";
 import {
-    bossDeath, coinPop, createEffectTextures, Depth, fireSpread, flyToBench, frostPulse, groundFire, rallyPulse, soldBurst, spellBlast
+    bossDeath, coinPop, createEffectTextures, Depth, fireSpread, flyToBench, frostPulse, groundFire, rallyPulse, shatter, soldBurst, spellBlast
 } from "@/phaser/battletd/gameobjects/effects";
 import { enemyImages } from "@/phaser/battletd/model/EnemyImages";
-import { RelicId } from "@/phaser/battletd/model/Relics";
+import { RelicId, SHATTER_DAMAGE } from "@/phaser/battletd/model/Relics";
 import { enemyDefinitions, EnemyRank, EnemyType, getEnemySheet } from "@/phaser/battletd/model/Enemies";
 import {BattleTDGameSimulator} from "@/phaser/battletd/model/GameSimulator";
 
@@ -42,8 +42,11 @@ const LANE_WIDTH = 11;
 const FREEZE_RADIUS = 110;
 const RALLY_RADIUS = 110;
 const RALLY_SHIELD_HITS = 3;
+const BOSS_HEAL = 0.2;
+const SHATTER_RADIUS = 40;
 const FREEZE_MILLIS = 2000;
-const SUMMON_COUNT = 3;
+const MAX_SUMMON_COUNT = 3;
+const WAVES_PER_SUMMON = 10;
 const BOSS_HEAD_START_MILLIS = 2500;
 const FIRE_SPREAD = { radius: 50, targets: 3, fraction: 0.5 };
 const GROUND_FIRE = { tickMillis: 500, ticks: 6 };
@@ -63,6 +66,7 @@ export default class GameScene extends Phaser.Scene {
     private mapImage!: Phaser.GameObjects.RenderTexture;
     private spawnTimer: number = 0;
     private stepMillis: number = 0;
+    private lastGold: number = 0;
 
     private towersByTile: Map<string, PlacedTower> = new Map();
     private plotsByTile: Map<string, TowerPlot> = new Map();
@@ -97,9 +101,7 @@ export default class GameScene extends Phaser.Scene {
         this.load.image('terrain', miniTerrainTileset);
         this.load.image('nature', miniNatureTileset);
         this.load.image('buildings', miniBuildingsTileset);
-        this.load.spritesheet('buildings_sprites', miniBuildingsTileset, { frameWidth: 16, frameHeight: 16 });
-        this.load.spritesheet('nature_sprites', miniNatureTileset, { frameWidth: 16, frameHeight: 16 });
-        this.load.spritesheet('things_sprites', miniThingsTileset, { frameWidth: 16, frameHeight: 16 });
+        this.load.spritesheet('towers', towers, { frameWidth: 16, frameHeight: 16 });
         this.load.tilemapTiledJSON('classic-map', classicMap);
 
         this.components = new ComponentSystem();
@@ -129,11 +131,13 @@ export default class GameScene extends Phaser.Scene {
         eventBus.on(events.bossSummons, this.summonMonsters, this);
         eventBus.on(events.bossHastens, this.hastenMonsters, this);
         eventBus.on(events.bossShields, this.shieldMonsters, this);
+        eventBus.on(events.bossHeals, this.healMonsters, this);
         eventBus.on(events.dragOverMap, this.dragOverMap, this);
         eventBus.on(events.dropOnMap, this.dropOnMap, this);
         eventBus.on(events.cancelDrag, this.cancelDrag, this);
         eventBus.on(events.pickUpTower, this.pickUpTower, this);
         eventBus.on(events.selectCard, this.selectCard, this);
+        eventBus.on(events.moveCard, this.moveCard, this);
         eventBus.on(events.buyCard, this.buyCard, this);
         eventBus.on(events.refreshShop, this.refreshShop, this);
         eventBus.on(events.buyXp, this.buyXp, this);
@@ -207,11 +211,13 @@ export default class GameScene extends Phaser.Scene {
         eventBus.off(events.bossSummons, this.summonMonsters, this);
         eventBus.off(events.bossHastens, this.hastenMonsters, this);
         eventBus.off(events.bossShields, this.shieldMonsters, this);
+        eventBus.off(events.bossHeals, this.healMonsters, this);
         eventBus.off(events.dragOverMap, this.dragOverMap, this);
         eventBus.off(events.dropOnMap, this.dropOnMap, this);
         eventBus.off(events.cancelDrag, this.cancelDrag, this);
         eventBus.off(events.pickUpTower, this.pickUpTower, this);
         eventBus.off(events.selectCard, this.selectCard, this);
+        eventBus.off(events.moveCard, this.moveCard, this);
         eventBus.off(events.buyCard, this.buyCard, this);
         eventBus.off(events.refreshShop, this.refreshShop, this);
         eventBus.off(events.buyXp, this.buyXp, this);
@@ -255,6 +261,8 @@ export default class GameScene extends Phaser.Scene {
 
         const { waveState } = this.gameSimulator.gameState;
         const phaseBefore = waveState.phase;
+        this.highlightCopies();
+        this.applyWealth();
         this.gameSimulator.update(time, delta);
         if (phaseBefore == WavePhase.BattlePhase && waveState.phase == WavePhase.BuyPhase) {
             this.refreshTowers(); // some of them grow every round
@@ -267,6 +275,25 @@ export default class GameScene extends Phaser.Scene {
         }
         this.spawnMonsters(delta);
         this.updateBosses();
+    }
+
+    /** Shows where the other copies are of the tower that is selected on the bench. */
+    private highlightCopies() {
+        const { bench, selectedCard } = this.gameSimulator.gameState.playerState;
+        const selected = selectedCard == undefined ? undefined : bench[selectedCard];
+        this.towersByTile.forEach(tower => {
+            const { towerId, stars } = tower.instance;
+            tower.setHighlight(towerId != selected?.towerId ? undefined : stars == selected.stars ? 'copy' : 'other-stars');
+        });
+    }
+
+    /** With the Midas Glove, stats depend on the player's gold. */
+    private applyWealth() {
+        const { gold, relics } = this.gameSimulator.gameState.playerState;
+        if (gold != this.lastGold && relics.includes(RelicId.MidasGlove)) {
+            this.refreshTowers();
+        }
+        this.lastGold = gold;
     }
 
     private spawnMonster(enemyType: EnemyType, pathProgress?: number) {
@@ -285,7 +312,7 @@ export default class GameScene extends Phaser.Scene {
             },
             pathProgress,
         });
-        this.monsters.add(monster.setDepth(isBoss ? Depth.Boss : Depth.Monster));
+        this.monsters.add(monster.setDepth((isBoss ? Depth.Boss : Depth.Monster) + (monster.flying ? 0.5 : 0)));
     }
 
     /** Lets the UI know about the bosses, but only when there is something new to show. */
@@ -320,11 +347,18 @@ export default class GameScene extends Phaser.Scene {
         this.monstersWithin(boss, RALLY_RADIUS).forEach(({ monster }) => monster != boss && monster.shield(RALLY_SHIELD_HITS));
     }
 
+    private healMonsters(boss: Monster) {
+        rallyPulse(this, boss, RALLY_RADIUS, 0x7ddc5a);
+        this.monstersWithin(boss, RALLY_RADIUS).forEach(({ monster }) => monster != boss && monster.heal(BOSS_HEAL));
+    }
+
     private summonMonsters(boss: Monster, enemyType: EnemyType) {
-        for (let i = 0; i < SUMMON_COUNT; i++) {
+        const { waveNumber } = this.gameSimulator.gameState.waveState;
+        const count = Math.min(MAX_SUMMON_COUNT, 1 + Math.floor(waveNumber / WAVES_PER_SUMMON));
+        for (let i = 0; i < count; i++) {
             this.spawnMonster(enemyType, boss.pathProgress);
         }
-        this.gameSimulator.enemiesSummoned(SUMMON_COUNT);
+        this.gameSimulator.enemiesSummoned(count);
     }
 
     /** Sends out the current wave one monster at a time. */
@@ -378,7 +412,7 @@ export default class GameScene extends Phaser.Scene {
     private createPlacementPreview() {
         this.rangeIndicator = this.add.circle(0, 0, 1, 0xffffff, 0.15).setDepth(Depth.Overlay).setVisible(false);
         this.minRangeIndicator = this.add.circle(0, 0, 1, 0xff4444, 0.2).setDepth(Depth.Overlay).setVisible(false);
-        this.ghost = this.add.sprite(0, 0, 'buildings_sprites').setDepth(Depth.Overlay).setAlpha(0.8).setVisible(false);
+        this.ghost = this.add.sprite(0, 0, 'towers').setDepth(Depth.Overlay).setAlpha(0.8).setVisible(false);
         this.auraIndicator = this.add.rectangle(0, 0, 1, 1).setDepth(Depth.Overlay).setVisible(false);
     }
 
@@ -412,11 +446,12 @@ export default class GameScene extends Phaser.Scene {
         }
         const tile = this.toTile(point);
         const { towerId } = tower;
+        const sprite = towerSpriteInfo(towerId);
         const canBuild = this.canBuildAt(tile.col, tile.row) && (movingTile != undefined || !this.gameSimulator.atTowerLimit);
         const boosted = canBuild && this.plotsByTile.has(tile.key);
         const color = !canBuild ? 0xff4444 : boosted ? 0xffd84a : 0xffffff;
         this.ghost
-            .setTexture(towerSpriteInfos[towerId].texture, towerSpriteInfos[towerId].frame)
+            .setTexture(sprite.texture, sprite.frame)
             .setPosition(tile.x, tile.y)
             .setTint(canBuild ? 0xffffff : 0xff4444)
             .setVisible(true);
@@ -463,9 +498,22 @@ export default class GameScene extends Phaser.Scene {
     private monsterKilled(monster: Monster): void {
         this.gameSimulator.enemyKilled(monster.enemyType);
         this.spreadFire(monster);
+        this.shatterSlowed(monster);
         if (monster.rank == EnemyRank.Boss) {
             bossDeath(this, monster);
         }
+    }
+
+    /** With the Shatterstone, enemies that die while slowed hurt the ones around them. That can set off a chain. */
+    private shatterSlowed(from: Monster) {
+        const { relics } = this.gameSimulator.gameState.playerState;
+        if (!relics.includes(RelicId.Shatterstone) || !from.isSlowed || from.rank == EnemyRank.Boss) {
+            return;
+        }
+        shatter(this, from, SHATTER_RADIUS);
+        this.monstersWithin(from, SHATTER_RADIUS)
+            .filter(({ monster }) => monster.hpFraction > 0) // the ones that are dying right now have had their turn
+            .forEach(({ monster }) => monster.takeDamage(from.fullHealth * SHATTER_DAMAGE));
     }
 
     /** Trade towers earn gold by killing. */
@@ -490,6 +538,10 @@ export default class GameScene extends Phaser.Scene {
         this.hidePreview();
     }
 
+    private moveCard(from: number, to: number): void {
+        this.gameSimulator.moveCard(from, to);
+    }
+
     private setPlotsHighlighted(highlighted: boolean) {
         this.plotsByTile.forEach(plot => plot.setHighlightVisible(highlighted));
     }
@@ -506,7 +558,7 @@ export default class GameScene extends Phaser.Scene {
             if (mapState.towers[key]) {
                 return;
             }
-            animate(tower, towerSpriteInfos[tower.instance.towerId]);
+            animate(tower, towerSpriteInfo(tower.instance.towerId));
             this.towersByTile.delete(key);
             this.plotsByTile.get(key)?.vacate();
             tower.destroy();
@@ -554,7 +606,9 @@ export default class GameScene extends Phaser.Scene {
         this.time.addEvent({
             delay: tickMillis,
             repeat: ticks - 1,
-            callback: () => this.monstersWithin(at, radius).forEach(({ monster }) => deal(monster, damage)),
+            callback: () => this.monstersWithin(at, radius)
+                .filter(({ monster }) => !monster.flying)
+                .forEach(({ monster }) => deal(monster, damage)),
         });
     }
 

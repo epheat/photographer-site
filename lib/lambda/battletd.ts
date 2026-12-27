@@ -8,7 +8,7 @@ const tableName = process.env.gameDataTableName;
 const ddb = DynamoDBDocument.from(new DynamoDBClient({ region: "us-east-1" }));
 
 // Scores are only comparable while the game stays about the same. To start a fresh leaderboard, bump this.
-const SEASON = 1;
+const SEASON = 2;
 const HIGH_SCORE_RESOURCE_ID = `BattleTD-${SEASON}-HighScore`;
 const DAILY_SEASON = 1;
 const MILLIS_PER_DAY = 24 * 60 * 60 * 1000;
