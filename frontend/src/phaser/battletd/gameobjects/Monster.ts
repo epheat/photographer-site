@@ -1,5 +1,5 @@
 import {eventBus, events} from "@/phaser/battletd/events/EventBus";
-import {EnemyDefinition, enemyDefinitions, EnemyType} from "@/phaser/battletd/model/Enemies";
+import {EnemyDefinition, enemyDefinitions, EnemyRank, EnemyType, getEnemySheet} from "@/phaser/battletd/model/Enemies";
 import {Direction} from "@/phaser/battletd/model/Common";
 import Vector2 = Phaser.Math.Vector2;
 import FilterMode = Phaser.Textures.FilterMode;
@@ -7,7 +7,16 @@ import FilterMode = Phaser.Textures.FilterMode;
 export interface MonsterProps {
   enemyType: EnemyType;
   hpMultiplier?: number;
-  hpBarBaseScale?: number;
+  /** Shifts the monster off the center of the path, so that a crowd fills its whole width. */
+  laneOffset?: Phaser.Types.Math.Vector2Like;
+}
+
+const rankScale: { [key in EnemyRank]: number } = {
+  [EnemyRank.Soldier]: 1,
+  [EnemyRank.Commander]: 1.1,
+  [EnemyRank.Leader]: 1.3,
+  [EnemyRank.Elite]: 1.6,
+  [EnemyRank.Boss]: 2.2,
 }
 
 export class Monster extends Phaser.GameObjects.Container {
@@ -16,9 +25,10 @@ export class Monster extends Phaser.GameObjects.Container {
   private readonly hpBar: Phaser.GameObjects.Rectangle;
   private readonly maxHp: number;
   private hp: number;
-  private readonly hpBarBaseScale: number;
   public readonly castleDmg: number;
   public readonly enemyType: EnemyType;
+  public readonly rank: EnemyRank;
+  private readonly laneOffset: Phaser.Types.Math.Vector2Like;
   private readonly path: Phaser.Curves.Path;
   private readonly pathProgressSpeed: number; // amount to move on the path per tick, normalized between 0 and 1
   public pathProgress: number; // progress on the path normalized between 0 and 1
@@ -27,12 +37,15 @@ export class Monster extends Phaser.GameObjects.Container {
     super(scene, x, y);
     this.enemyType = props.enemyType;
     const enemyDefinition: EnemyDefinition = enemyDefinitions[this.enemyType];
+    this.rank = enemyDefinition.rank;
+    this.laneOffset = props.laneOffset ?? { x: 0, y: 0 };
     this.path = path;
-    this.monster = this.scene.add.sprite(0, 0, this.enemyType);
+    this.monster = this.scene.add.sprite(0, 0, this.enemyType).setScale(rankScale[this.rank]);
     this.monster.texture.setFilter(FilterMode.NEAREST);
     this.setSize(this.monster.displayWidth, this.monster.displayHeight);
-    this.hpBarBaseScale = props.hpBarBaseScale ?? 1.2;
-    this.hpBar = this.scene.add.rectangle(0, this.monster.displayHeight, this.monster.displayWidth * this.hpBarBaseScale, 5, 0xff3333);
+    // only shown once damaged, to keep big waves readable
+    this.hpBar = this.scene.add.rectangle(0, this.monster.displayHeight / 2 + 2, this.monster.displayWidth, 2, 0xff3333)
+      .setVisible(false);
     this.add([this.monster, this.hpBar]);
     this.scene.add.existing(this);
     this.scene.physics.add.existing(this);
@@ -56,10 +69,16 @@ export class Monster extends Phaser.GameObjects.Container {
     }
 
     const currentPosition = new Vector2(this.x, this.y);
-    const nextPosition = this.path.getPoint(this.pathProgress);
+    const nextPosition = this.path.getPoint(this.pathProgress).add(this.laneOffset as Vector2);
     this.setPosition(nextPosition.x, nextPosition.y);
     this.velocity = nextPosition.subtract(currentPosition).scale(1 / delta * 1000);
-    const animToPlay = `${this.enemyType}Walk${this.getDirection(this.velocity)}`;
+    this.playWalk(this.getDirection(this.velocity));
+  }
+
+  private playWalk(direction: Direction) {
+    const mirrored = !getEnemySheet(this.enemyType).rows.includes(direction);
+    const animToPlay = `${this.enemyType}Walk${mirrored ? Direction.RIGHT : direction}`;
+    this.monster.setFlipX(mirrored);
     if (animToPlay != this.monster.anims.currentAnim?.key) {
       this.monster.play(animToPlay);
     }
@@ -67,19 +86,22 @@ export class Monster extends Phaser.GameObjects.Container {
 
   /** Where this monster will be on the path after the given number of seconds. */
   public predictPosition(seconds: number): Vector2 {
-    return this.path.getPoint(Math.min(1, this.pathProgress + this.pathProgressSpeed * seconds));
+    return this.path.getPoint(Math.min(1, this.pathProgress + this.pathProgressSpeed * seconds)).add(this.laneOffset as Vector2);
   }
 
-  public takeDamage(dmg: number) {
+  /** Returns whether this was the killing blow. */
+  public takeDamage(dmg: number): boolean {
     if (!this.active) {
-      return; // already dead, e.g. two projectiles landed on the same frame
+      return false; // already dead, e.g. two projectiles landed on the same frame
     }
     this.hp -= dmg;
-    this.hpBar.setScale(Math.max(0, this.hp / this.maxHp), 1);
+    this.hpBar.setVisible(true).setScale(Math.max(0, this.hp / this.maxHp), 1);
     if (this.hp <= 0) {
       eventBus.emit(events.monsterKilled, this);
       this.destroy();
+      return true;
     }
+    return false;
   }
 
   private getDirection(velocity: Vector2): Direction {

@@ -2,21 +2,24 @@
   <button
       type="button"
       class="battletd-tower-card"
-      :class="[`rarity-${card.rarity}`, { selected, compact }]"
+      :class="[`rarity-${card.rarity}`, { selected, compact, combined: stars > 1, completes: completesSet }]"
       :disabled="disabled"
-      :title="`${card.towerId}: ${tower.description}`"
+      :title="title"
       @click="$emit('clickTowerCard', card.towerId)"
   >
     <div class="tower-image">
       <TowerSprite :towerId="card.towerId" :scale="compact ? 3 : 4" />
+      <div class="stars" v-if="stars > 1">{{ "★".repeat(stars) }}</div>
+      <div class="level" v-if="level > 1">{{ level }}</div>
     </div>
     <template v-if="!compact">
       <div class="name">{{ card.towerId }}</div>
-      <div class="description">{{ tower.description }}</div>
+      <div class="description">{{ definition.description }}</div>
+      <div class="owned">{{ completesSet ? "Makes a ★★!" : owned > 0 ? `${owned} of 3 owned` : "" }}</div>
       <dl class="stats">
-        <div><dt>Damage</dt><dd>{{ tower.projectile.impactDamage }}</dd></div>
+        <div><dt>Damage</dt><dd>{{ definition.projectile.impactDamage }}</dd></div>
         <div><dt>Shots/s</dt><dd>{{ shotsPerSecond }}</dd></div>
-        <div><dt>Range</dt><dd>{{ tower.range }}</dd></div>
+        <div><dt>Range</dt><dd>{{ definition.range }}</dd></div>
       </dl>
       <div class="cost">
         <div class="coin" />
@@ -28,6 +31,8 @@
 <script lang="ts">
 import { TowerCard } from "@/phaser/battletd/model/Cards";
 import { TowerDefinition, towerDefinitions } from "@/phaser/battletd/model/Towers";
+import { TowerInstance } from "@/phaser/battletd/model/GameState";
+import { COPIES_TO_COMBINE, levelForXp, towerStats } from "@/phaser/battletd/model/Upgrades";
 import TowerSprite from "@/components/battletd/TowerSprite.vue";
 import { defineComponent, PropType } from "vue";
 
@@ -42,13 +47,35 @@ export default defineComponent({
     selected: Boolean,
     disabled: Boolean,
     compact: Boolean, // image only, for the bench
+    tower: Object as PropType<TowerInstance>, // the owned tower, if this isn't an offer in the shop
+    owned: { // copies the player already has
+      type: Number,
+      default: 0,
+    },
   },
   computed: {
-    tower(): TowerDefinition {
+    definition(): TowerDefinition {
       return towerDefinitions[this.card.towerId];
     },
+    stars(): number {
+      return this.tower?.stars ?? 1;
+    },
+    level(): number {
+      return levelForXp(this.tower?.xp ?? 0);
+    },
+    completesSet(): boolean {
+      return this.owned == COPIES_TO_COMBINE - 1;
+    },
+    title(): string {
+      if (!this.tower) {
+        return `${this.card.towerId}: ${this.definition.description}`;
+      }
+      const { damage, reloadTime, range } = towerStats(this.tower);
+      return `${this.card.towerId} ${"★".repeat(this.stars)}, level ${this.level}\n`
+        + `${Math.round(damage)} damage, ${(1000 / reloadTime).toFixed(1)} shots/s, ${Math.round(range)} range`;
+    },
     shotsPerSecond(): string {
-      return (1000 / this.tower.reloadTime).toFixed(1);
+      return (1000 / this.definition.reloadTime).toFixed(1);
     }
   }
 })
@@ -110,13 +137,52 @@ export default defineComponent({
     --image-color: #ffc296;
   }
 
+  &.completes:not(:disabled) {
+    box-shadow: 0 0 0 3px #ffd84a, 0 0 12px 3px #ffd84a;
+  }
+
+  &.combined {
+    animation: combined 0.5s ease-out;
+  }
+
   &.selected {
     outline: 4px solid #83ff76;
     animation: selected 1s linear infinite alternate;
   }
 }
 
+.stars {
+  position: absolute;
+  bottom: 0;
+  width: 100%;
+  color: #ffe14a;
+  font-size: 15px;
+  line-height: 1;
+  -webkit-text-stroke: 3px #5a3a00;
+  paint-order: stroke fill;
+}
+
+.level {
+  position: absolute;
+  top: 0;
+  left: 0;
+  min-width: 16px;
+  padding: 1px 2px;
+  border-radius: 4px;
+  background-color: rgba(30, 28, 40, 0.8);
+  color: white;
+  font-size: 11px;
+}
+
+.owned {
+  height: 16px;
+  font-size: 12px;
+  font-weight: bold;
+  color: #8a5a00;
+}
+
 .tower-image {
+  position: relative;
   display: flex;
   justify-content: center;
   align-items: center;
@@ -165,6 +231,15 @@ export default defineComponent({
   border-radius: 4px;
   background-color: rgba(255, 255, 255, 0.6);
   font-weight: bold;
+}
+
+@keyframes combined {
+  from {
+    transform: scale(0.2) rotate(-20deg);
+  }
+  60% {
+    transform: scale(1.3) rotate(5deg);
+  }
 }
 
 @keyframes selected {

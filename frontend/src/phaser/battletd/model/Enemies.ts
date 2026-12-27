@@ -1,3 +1,4 @@
+import { Direction } from "@/phaser/battletd/model/Common";
 import {
     DamageType,
     elementalDamageTypes,
@@ -38,14 +39,45 @@ export interface EnemyDefinition {
     readonly castleDamage: number,
 }
 
-export interface EnemySquad {
-    readonly enemyType: EnemyType,
-    readonly troopCount: number,
-    readonly bonusResistances: DamageType[],
+/** The first wave that each enemy can appear in. */
+export const enemyUnlockWaves: { [key in EnemyType]: number } = {
+    [EnemyType.Skeleton]: 1,
+    [EnemyType.Orc1]: 1,
+    [EnemyType.Orc2]: 2,
+    [EnemyType.Demon1]: 3,
+    [EnemyType.Orc3]: 4,
+    [EnemyType.Demon2]: 5,
+    [EnemyType.Woolly]: 6,
+    [EnemyType.Demon3]: 7,
+    [EnemyType.Orc4]: 8,
+    [EnemyType.Elk]: 9,
+    [EnemyType.Yeti]: 10,
+    [EnemyType.Minotaur]: 12,
 }
 
-export interface EnemyWave {
-    readonly troops: EnemySquad[];
+/** How the walking frames are laid out in an enemy's spritesheet. */
+export interface EnemySheet {
+    readonly columns: number,
+    /** Column where the walk cycle starts. */
+    readonly walkStart: number,
+    /** The direction that each row faces, from top to bottom. */
+    readonly rows: Direction[],
+}
+
+const standardRows = [Direction.DOWN, Direction.UP, Direction.RIGHT, Direction.LEFT];
+const standardSheet: EnemySheet = { columns: 5, walkStart: 1, rows: standardRows };
+
+export function getEnemySheet(enemyType: EnemyType): EnemySheet {
+    switch (enemyType) {
+        case EnemyType.Elk:
+            return { columns: 4, walkStart: 0, rows: standardRows };
+        case EnemyType.Minotaur: // has no row facing left, so the right one is mirrored
+            return { columns: 4, walkStart: 0, rows: [Direction.DOWN, Direction.UP, Direction.RIGHT] };
+        case EnemyType.Woolly:
+            return { columns: 4, walkStart: 0, rows: [Direction.RIGHT, Direction.LEFT, Direction.DOWN, Direction.UP] };
+        default:
+            return standardSheet;
+    }
 }
 
 export const enemyDefinitions: { [key in EnemyType]: EnemyDefinition } = {

@@ -7,6 +7,7 @@ export const events: any = {
   selectCard: "select-card",
   buyCard: "buy-card",
   refreshShop: "refresh-shop",
+  skipCooldown: "skip-cooldown",
   toggleShopLock: "toggle-shop-lock",
 }
 export const eventBus: Phaser.Events.EventEmitter = new Phaser.Events.EventEmitter();

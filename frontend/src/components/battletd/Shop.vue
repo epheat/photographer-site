@@ -2,7 +2,7 @@
   <div class="battletd-shop">
     <div class="header">
       <h2>Shop</h2>
-      <span class="notice" v-if="benchFull">Your bench is full, place a tower first.</span>
+      <span class="notice" v-if="benchFull">Bench full</span>
       <Button :class="{ unavailable: !canRefresh }" @click="refresh">
         Refresh <span class="coin" /> {{ refreshCost }}
       </Button>
@@ -16,7 +16,8 @@
         <TowerCard
             v-if="card"
             :card="card"
-            :disabled="benchFull || card.cost > gold"
+            :owned="countCopies(gameState, card.towerId)"
+            :disabled="!hasRoom(card) || card.cost > gold"
             @clickTowerCard="buyCard(index)"
         />
         <div v-else class="sold">Sold</div>
@@ -27,25 +28,21 @@
 <script lang="ts">
 import { defineComponent, PropType } from "vue";
 import Button from "@/components/Button.vue";
-import {TowerCard as TowerCardDef} from "@/phaser/battletd/model/Cards";
+import {getTowerCard, TowerCard as TowerCardDef} from "@/phaser/battletd/model/Cards";
 import TowerCard from "@/components/battletd/TowerCard.vue";
 import {eventBus, events} from "@/phaser/battletd/events/EventBus";
+import {GameState} from "@/phaser/battletd/model/GameState";
+import {countCopies, hasBenchRoom} from "@/phaser/battletd/model/Upgrades";
 import {BattleTDGameSimulator} from "@/phaser/battletd/model/GameSimulator";
 
 export default defineComponent({
   components: {Button, TowerCard},
   emits: ['closeShop'],
   props: {
-    cards: {
-      type: Array as PropType<Array<TowerCardDef | undefined>>, // undefined once sold
+    gameState: {
+      type: Object as PropType<GameState>,
       required: true,
     },
-    gold: {
-      type: Number,
-      required: true,
-    },
-    benchFull: Boolean,
-    locked: Boolean,
   },
   data() {
     return {
@@ -53,11 +50,28 @@ export default defineComponent({
     }
   },
   computed: {
+    // undefined once sold
+    cards(): (TowerCardDef | undefined)[] {
+      return this.gameState.shopState.offerings.map(towerId => towerId ? getTowerCard(towerId) : undefined);
+    },
+    gold(): number {
+      return this.gameState.playerState.gold;
+    },
+    locked(): boolean {
+      return this.gameState.shopState.lock;
+    },
+    benchFull(): boolean {
+      return this.gameState.playerState.bench.length >= BattleTDGameSimulator.BENCH_SIZE;
+    },
     canRefresh(): boolean {
       return this.gold >= this.refreshCost;
     }
   },
   methods: {
+    countCopies,
+    hasRoom(card: TowerCardDef): boolean {
+      return hasBenchRoom(this.gameState, card.towerId, BattleTDGameSimulator.BENCH_SIZE);
+    },
     buyCard(index: number) {
       eventBus.emit(events.buyCard, index);
     },
@@ -87,6 +101,10 @@ export default defineComponent({
 
   h2 {
     margin: 0 auto 0 4px;
+  }
+
+  .ps-button, .notice {
+    white-space: nowrap;
   }
 
   .notice {

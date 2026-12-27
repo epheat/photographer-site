@@ -37,7 +37,8 @@ export class BattleTDGameState implements GameState {
             phaseTimeRemainingMillis: 0,
             enemiesRemaining: 0,
             lastIncome: 0,
-            enemyType: EnemyType.Orc1,
+            lastInterest: 0,
+            spawnQueue: [],
             enemyCount: 0,
         }
     }
@@ -58,6 +59,14 @@ export function tileKey(col: number, row: number): string {
     return `${col},${row}`;
 }
 
+/** A tower that the player owns. It keeps its stars and experience as it moves between the bench and the map. */
+export interface TowerInstance {
+    readonly id: number,
+    readonly towerId: TowerId,
+    readonly stars: number,
+    xp: number,
+}
+
 export interface PlayerState {
     castle: {
         hp: number;
@@ -65,14 +74,14 @@ export interface PlayerState {
     },
     gold: number,
     xp: number,
-    bench: TowerId[],
+    bench: TowerInstance[],
     selectedCard: number | undefined,
 }
 
 export interface MapState {
     towers: {
         /** Keyed by map tile, see tileKey(). */
-        [tile: string]: TowerId,
+        [tile: string]: TowerInstance,
     }
 }
 
@@ -89,12 +98,12 @@ export interface WaveState {
     phaseTimeRemainingMillis: number,
     /** Enemies in the current wave that have not been killed or reached the castle yet. */
     enemiesRemaining: number,
-    /** Gold paid out for clearing the previous wave. */
+    /** Gold paid out for clearing the previous wave, and the interest on top of it. */
     lastIncome: number,
+    lastInterest: number,
 
-    // TODO: more details about enemy troops, including enemy type, number of enemies.
-    // Should be flexible enough to support waves with multiple enemy types.
-    enemyType: EnemyType,
+    /** Enemies of the current wave that are yet to appear, in order. */
+    spawnQueue: EnemyType[],
     enemyCount: number,
 }
 

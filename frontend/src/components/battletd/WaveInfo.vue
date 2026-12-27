@@ -1,7 +1,10 @@
 <template>
   <div class="battletd-wave-info">
     <div class="row">
-      <strong>Wave {{ waveState.waveNumber }}</strong>
+      <div>
+        <strong>Wave {{ waveState.waveNumber }}</strong>
+        <button v-if="canSkip" type="button" class="skip" @click="skip">Skip wait</button>
+      </div>
       <span>{{ description }}</span>
     </div>
     <div class="bar" :class="{ battle: inBattle }"><div :style="{ width: `${progress * 100}%` }"/></div>
@@ -9,6 +12,7 @@
 </template>
 <script lang="ts">
 import { WavePhase, WaveState } from '@/phaser/battletd/model/GameState';
+import { eventBus, events } from '@/phaser/battletd/events/EventBus';
 import { defineComponent, PropType } from 'vue';
 
 export default defineComponent({
@@ -18,7 +22,15 @@ export default defineComponent({
       required: true,
     }
   },
+  methods: {
+    skip() {
+      eventBus.emit(events.skipCooldown);
+    }
+  },
   computed: {
+    canSkip(): boolean {
+      return !this.inBattle;
+    },
     inBattle(): boolean {
       return this.waveState.phase == WavePhase.BattlePhase;
     },
@@ -29,12 +41,12 @@ export default defineComponent({
       return total > 0 ? Math.max(0, left / total) : 0;
     },
     description(): string {
-      const { phase, waveNumber, lastIncome, enemiesRemaining, enemyCount, phaseTimeRemainingMillis } = this.waveState;
+      const { phase, waveNumber, lastIncome, lastInterest, enemiesRemaining, enemyCount, phaseTimeRemainingMillis } = this.waveState;
       const seconds = Math.ceil(phaseTimeRemainingMillis / 1000);
       if (phase == WavePhase.BuyPhase) {
         return waveNumber == 0
           ? `Buy and place towers! ${seconds}s`
-          : `Cleared! +${lastIncome} gold. Next in ${seconds}s`;
+          : `+${lastIncome} gold${lastInterest ? `, +${lastInterest} interest` : ""}. Next in ${seconds}s`;
       } else if (phase == WavePhase.PreBattlePhase) {
         return `${enemyCount} ${enemyCount == 1 ? "enemy" : "enemies"} incoming...`;
       }
@@ -53,6 +65,17 @@ export default defineComponent({
   .row {
     display: flex;
     justify-content: space-between;
+  }
+
+  .skip {
+    margin-left: 6px;
+    padding: 0;
+    border: none;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
   }
 
   .bar {

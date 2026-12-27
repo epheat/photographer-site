@@ -32,4 +32,10 @@ export class TowerPlot extends Phaser.GameObjects.Container {
     this.image.setVisible(false);
     this.highlight.setVisible(true);
   }
+
+  vacate() {
+    this.occupied = false;
+    this.image.setVisible(true);
+    this.highlight.setVisible(false);
+  }
 }

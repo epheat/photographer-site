@@ -1,22 +1,22 @@
 import Phaser from "phaser";
 import { Monster } from "@/phaser/battletd/gameobjects/Monster";
 import GameScene from "@/phaser/battletd/scenes/GameScene";
-import { Depth, explosion, lightning, lobShell, plasmaTrail } from "@/phaser/battletd/gameobjects/effects";
+import { Depth, explosion, levelUp, lightning, lobShell, plasmaTrail } from "@/phaser/battletd/gameobjects/effects";
 import {
-  PLOT_BONUS,
   projectileSpriteInfos,
   ProjectileType,
   TowerDefinition,
   towerDefinitions,
-  TowerId,
   towerSpriteInfos
 } from "@/phaser/battletd/model/Towers";
+import { TowerInstance } from "@/phaser/battletd/model/GameState";
+import { killXp, levelForXp, TowerStats, towerStats } from "@/phaser/battletd/model/Upgrades";
 import { SpriteInfo } from "@/phaser/battletd/model/Common";
 import FilterMode = Phaser.Textures.FilterMode;
 import ArcadePhysicsCallback = Phaser.Types.Physics.Arcade.ArcadePhysicsCallback;
 
 export interface TowerProps {
-  readonly towerId: TowerId,
+  readonly instance: TowerInstance,
   /** Whether the tower stands on a marked plot. */
   readonly boosted: boolean,
 }
@@ -24,33 +24,71 @@ export interface TowerProps {
 export class Tower extends Phaser.GameObjects.Container {
   private readonly towerSprite: Phaser.GameObjects.Sprite;
   private readonly reloadIndicator: Phaser.GameObjects.Rectangle;
-  private readonly towerId: TowerId;
+  public readonly instance: TowerInstance;
+  private readonly boosted: boolean;
+  private stats: TowerStats;
   private readonly towerDefinition: TowerDefinition;
   private readonly projectiles: Phaser.Physics.Arcade.Group;
-  private readonly damage: number;
-  public readonly range: number;
+  private readonly collider: Phaser.Physics.Arcade.Collider;
   private reloading: boolean = false;
 
   constructor(scene: Phaser.Scene, x: number, y: number, props: TowerProps) {
     super(scene, x, y);
-    this.towerId = props.towerId;
-    this.towerDefinition = towerDefinitions[this.towerId];
-    const bonus = props.boosted ? PLOT_BONUS : 1;
-    this.damage = this.towerDefinition.projectile.impactDamage * bonus;
-    this.range = this.towerDefinition.range * bonus;
+    this.instance = props.instance;
+    this.boosted = props.boosted;
+    this.towerDefinition = towerDefinitions[this.instance.towerId];
+    this.stats = towerStats(this.instance, this.boosted);
     this.towerSprite = this.createTowerSprite();
     this.reloadIndicator = this.createReloadIndicator();
-    this.add([this.towerSprite, this.reloadIndicator]);
+    this.add([this.towerSprite, this.reloadIndicator, ...this.createStars()]);
 
     this.setDepth(Depth.Tower);
     this.scene.add.existing(this);
     this.projectiles = this.scene.physics.add.group();
-    this.scene.physics.add.overlap(this.projectiles, (this.scene as GameScene).monsters, this.hitMonster.bind(this));
+    this.collider = this.scene.physics.add.overlap(this.projectiles, (this.scene as GameScene).monsters, this.hitMonster.bind(this));
+  }
+
+  public get range(): number {
+    return this.stats.range;
+  }
+
+  /** Pick the tower up from the map, along with any shots still in the air. */
+  destroy(fromScene?: boolean) {
+    if (!fromScene) {
+      this.scene.tweens.killTweensOf(this.reloadIndicator);
+      this.collider.destroy();
+      this.projectiles.destroy(true);
+    }
+    super.destroy(fromScene);
+  }
+
+  private hit(monster: Monster, damage: number) {
+    // TODO: apply modifiers based on projectile damage type and monster resistances / weaknesses
+    if (!monster.takeDamage(damage) || !this.active) {
+      return;
+    }
+    const levelBefore = levelForXp(this.instance.xp);
+    this.instance.xp += killXp[monster.rank];
+    if (levelForXp(this.instance.xp) > levelBefore) {
+      this.stats = towerStats(this.instance, this.boosted);
+      levelUp(this.scene, this);
+    }
+  }
+
+  protected createStars(): Phaser.GameObjects.Star[] {
+    const { stars } = this.instance;
+    if (stars == 1) {
+      return [];
+    }
+    const y = -this.towerSprite.displayHeight / 2 - 2;
+    return Array.from({ length: stars }, (_, i) =>
+      this.scene.add.star((i - (stars - 1) / 2) * 7, y, 5, 1.8, 4, 0xffe14a).setStrokeStyle(1, 0x5a3a00));
   }
 
   protected createTowerSprite(): Phaser.GameObjects.Sprite {
-    const spriteInfo: SpriteInfo = towerSpriteInfos[this.towerId];
-    const sprite = this.scene.add.sprite(0, 0, spriteInfo.texture, spriteInfo.frame);
+    const spriteInfo: SpriteInfo = towerSpriteInfos[this.instance.towerId];
+    const sprite = this.scene.add.sprite(0, 0, spriteInfo.texture, spriteInfo.frame)
+      .setScale(1 + 0.15 * (this.instance.stars - 1));
     sprite.texture.setFilter(FilterMode.NEAREST);
     return sprite;
   }
@@ -64,6 +102,9 @@ export class Tower extends Phaser.GameObjects.Container {
   // https://newdocs.phaser.io/docs/3.60.0/Phaser.GameObjects.Group#runChildUpdate
   update() {
     this.removeStrayProjectiles();
+    if (this.reloading) {
+      return;
+    }
     const monsterToAttack = this.getFurthestInPath((this.scene as GameScene).monsters);
     if (monsterToAttack) {
       this.fireAt(monsterToAttack);
@@ -101,7 +142,7 @@ export class Tower extends Phaser.GameObjects.Container {
 
     this.scene.tweens.add({
       targets: this.reloadIndicator,
-      duration: this.towerDefinition.reloadTime,
+      duration: this.stats.reloadTime,
       scaleX: 0.0,
       onComplete: () => {
         this.reloadIndicator.setVisible(false);
@@ -131,7 +172,10 @@ export class Tower extends Phaser.GameObjects.Container {
   protected fireBullet(monster: Monster) {
     const projectile = this.createProjectile();
     const angle = this.getLeadingAngleToFire(monster);
-    this.scene.physics.velocityFromRotation(angle, this.towerDefinition.projectile.speed, projectile.body.velocity);
+    // short-lived projectiles have to fly faster to cover a longer range
+    const speed = this.towerDefinition.projectile.speed
+      * (this.towerDefinition.projectile.lifespan ? this.range / this.towerDefinition.range : 1);
+    this.scene.physics.velocityFromRotation(angle, speed, projectile.body.velocity);
     if (this.towerDefinition.projectile.drag) {
       projectile.body.setDamping(true).setDrag(this.towerDefinition.projectile.drag);
     }
@@ -142,7 +186,8 @@ export class Tower extends Phaser.GameObjects.Container {
 
   /** Hits instantly, then arcs to nearby enemies that haven't been hit yet. */
   protected fireLightning(target: Monster) {
-    const { jumps, jumpRange, falloff } = this.towerDefinition.projectile.chain ?? { jumps: 0, jumpRange: 0, falloff: 1 };
+    const { jumpRange, falloff } = this.towerDefinition.projectile.chain ?? { jumpRange: 0, falloff: 1 };
+    const jumps = this.stats.jumps;
     const monsters = (this.scene as GameScene).monsters.getChildren() as Monster[];
     const struck = [target];
     while (struck.length <= jumps) {
@@ -158,7 +203,7 @@ export class Tower extends Phaser.GameObjects.Container {
       struck.push(next.monster);
     }
     lightning(this.scene, [{ x: this.x, y: this.y - 6 }, ...struck.map(({ x, y }) => ({ x, y }))]);
-    struck.forEach((monster, i) => monster.takeDamage(this.damage * Math.pow(falloff, i)));
+    struck.forEach((monster, i) => this.hit(monster, this.stats.damage * Math.pow(falloff, i)));
   }
 
   /** Lobs a shell over everything in the way, to land where the target is going to be. */
@@ -171,11 +216,12 @@ export class Tower extends Phaser.GameObjects.Container {
       landing = target.predictPosition(flightTime);
     }
     const scene = this.scene as GameScene;
+    const damage = this.stats.damage;
     lobShell(scene, projectileSpriteInfos[type].texture, { x: this.x, y: this.y }, landing, flightTime * 1000, () => {
       explosion(scene, landing, splashRadius);
       (scene.monsters.getChildren() as Monster[])
         .filter(monster => Phaser.Math.Distance.BetweenPoints(monster, landing) <= splashRadius)
-        .forEach(monster => monster.takeDamage(this.damage));
+        .forEach(monster => this.hit(monster, damage));
     });
   }
 
@@ -276,7 +322,6 @@ export class Tower extends Phaser.GameObjects.Container {
     } else {
       shot.destroy();
     }
-    // TODO: apply modifiers based on projectile damage type and monster resistances / weaknesses
-    target.takeDamage(this.damage);
+    this.hit(target, this.stats.damage);
   }
 }

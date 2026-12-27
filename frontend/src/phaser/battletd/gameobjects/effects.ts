@@ -140,3 +140,37 @@ export function plasmaTrail(scene: Phaser.Scene, projectile: Phaser.GameObjects.
     }
   });
 }
+
+/** A golden sparkle and a floating label over a tower that gained a level. */
+export function levelUp(scene: Phaser.Scene, at: Point) {
+  burst(scene, at, 10, {
+    speed: { min: 20, max: 70 },
+    lifespan: 450,
+    scale: { start: 0.6, end: 0 },
+    tint: [0xffe14a, 0xfff6c0],
+  });
+  const label = scene.add.text(at.x, at.y - 12, 'Level up!', {
+    fontFamily: 'sans-serif',
+    fontSize: '10px',
+    fontStyle: 'bold',
+    color: '#ffe14a',
+    stroke: '#3a2a00',
+    strokeThickness: 3,
+    resolution: 2,
+  }).setOrigin(0.5).setDepth(Depth.Effect);
+  scene.tweens.add({ targets: label, y: at.y - 28, alpha: 0, delay: 200, duration: 700, onComplete: () => label.destroy() });
+}
+
+/** A tower being pulled off the map, down towards the bench. */
+export function flyToBench(scene: Phaser.Scene, tower: Phaser.GameObjects.Components.Transform, texture: string, frame?: number) {
+  const sprite = scene.add.sprite(tower.x, tower.y, texture, frame).setDepth(Depth.Overlay);
+  scene.tweens.add({
+    targets: sprite,
+    x: scene.scale.width / 2,
+    y: scene.scale.height + 20,
+    scale: 2,
+    duration: 450,
+    ease: 'Cubic.easeIn',
+    onComplete: () => sprite.destroy(),
+  });
+}

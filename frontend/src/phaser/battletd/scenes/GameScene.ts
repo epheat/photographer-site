@@ -8,6 +8,14 @@ import orc1 from "@/phaser/battletd/assets/tiles/miniworld/enemies/orc1.png";
 import orc2 from "@/phaser/battletd/assets/tiles/miniworld/enemies/orc2.png";
 import orc3 from "@/phaser/battletd/assets/tiles/miniworld/enemies/orc3.png";
 import orc4 from "@/phaser/battletd/assets/tiles/miniworld/enemies/orc4.png";
+import demon1 from "@/phaser/battletd/assets/tiles/miniworld/enemies/demon1.png";
+import demon2 from "@/phaser/battletd/assets/tiles/miniworld/enemies/demon2.png";
+import demon3 from "@/phaser/battletd/assets/tiles/miniworld/enemies/demon3.png";
+import elk from "@/phaser/battletd/assets/tiles/miniworld/enemies/elk.png";
+import minotaur from "@/phaser/battletd/assets/tiles/miniworld/enemies/minotaur.png";
+import skeleton from "@/phaser/battletd/assets/tiles/miniworld/enemies/skeleton.png";
+import woolly from "@/phaser/battletd/assets/tiles/miniworld/enemies/woolly.png";
+import yeti from "@/phaser/battletd/assets/tiles/miniworld/enemies/yeti.png";
 import bomb from "@/phaser/battletd/assets/bomb.png";
 import pellet from "@/phaser/battletd/assets/tiles/miniworld/projectiles/pellet.png";
 import pellet2 from "@/phaser/battletd/assets/tiles/miniworld/projectiles/pellet2.png";
@@ -25,17 +33,34 @@ import { Monster } from "@/phaser/battletd/gameobjects/Monster";
 import { eventBus, events } from "@/phaser/battletd/events/EventBus";
 import { tileKey, WavePhase } from "@/phaser/battletd/model/GameState";
 import { BattleTDGame } from "@/phaser/battletd/BattleTD";
-import { PLOT_BONUS, towerDefinitions, towerSpriteInfos } from "@/phaser/battletd/model/Towers";
+import { towerSpriteInfos } from "@/phaser/battletd/model/Towers";
+import { levelForXp, MAX_LEVEL, towerStats, xpForLevel } from "@/phaser/battletd/model/Upgrades";
 import { Tower } from "@/phaser/battletd/gameobjects/Tower";
-import { createEffectTextures, Depth } from "@/phaser/battletd/gameobjects/effects";
-import { EnemyType } from "@/phaser/battletd/model/Enemies";
+import { createEffectTextures, Depth, flyToBench } from "@/phaser/battletd/gameobjects/effects";
+import { EnemyType, getEnemySheet } from "@/phaser/battletd/model/Enemies";
 import {BattleTDGameSimulator} from "@/phaser/battletd/model/GameSimulator";
 
 const TILE_SIZE = 16;
-const SPAWN_INTERVAL_MILLIS = 1000;
+// how far monsters can stray from the center of the path, which is three tiles wide
+const LANE_WIDTH = 11;
 // tile ids in map3: water shows wherever the base is water and isn't fully covered by grass
 const WATER_TILE = 226;
 const FULL_GRASS_TILE = 52;
+
+const enemyImages: { [key in EnemyType]: string } = {
+    [EnemyType.Orc1]: orc1,
+    [EnemyType.Orc2]: orc2,
+    [EnemyType.Orc3]: orc3,
+    [EnemyType.Orc4]: orc4,
+    [EnemyType.Demon1]: demon1,
+    [EnemyType.Demon2]: demon2,
+    [EnemyType.Demon3]: demon3,
+    [EnemyType.Elk]: elk,
+    [EnemyType.Minotaur]: minotaur,
+    [EnemyType.Skeleton]: skeleton,
+    [EnemyType.Woolly]: woolly,
+    [EnemyType.Yeti]: yeti,
+}
 
 export default class GameScene extends Phaser.Scene {
 
@@ -48,12 +73,13 @@ export default class GameScene extends Phaser.Scene {
     private monsterPathStart!: Phaser.Types.Tilemaps.TiledObject;
 
     private map!: Phaser.Tilemaps.Tilemap;
-    private spawnedInWave: number = 0;
     private spawnTimer: number = 0;
 
     private towersByTile: Map<string, Tower> = new Map();
     private plotsByTile: Map<string, TowerPlot> = new Map();
     private rangeIndicator!: Phaser.GameObjects.Arc;
+    private towerLabel!: Phaser.GameObjects.Text;
+    private hoveredTower?: Tower;
     private ghost!: Phaser.GameObjects.Sprite;
 
     public gameSimulator!: BattleTDGameSimulator;
@@ -73,10 +99,9 @@ export default class GameScene extends Phaser.Scene {
         this.load.image('star', star);
         this.load.image('plot', plot);
         this.load.image('tower', tower);
-        this.load.spritesheet('Orc1', orc1, { frameWidth: 16, frameHeight: 16 });
-        this.load.spritesheet('Orc2', orc2, { frameWidth: 16, frameHeight: 16 });
-        this.load.spritesheet('Orc3', orc3, { frameWidth: 16, frameHeight: 16 });
-        this.load.spritesheet('Orc4', orc4, { frameWidth: 16, frameHeight: 16 });
+        Object.entries(enemyImages).forEach(([enemyType, image]) => {
+            this.load.spritesheet(enemyType, image, { frameWidth: 16, frameHeight: 16 });
+        });
         this.load.image('terrain', miniTerrainTileset);
         this.load.image('nature', miniNatureTileset);
         this.load.image('buildings', miniBuildingsTileset);
@@ -109,6 +134,7 @@ export default class GameScene extends Phaser.Scene {
         eventBus.on(events.selectCard, this.selectCard, this);
         eventBus.on(events.buyCard, this.buyCard, this);
         eventBus.on(events.refreshShop, this.refreshShop, this);
+        eventBus.on(events.skipCooldown, this.skipCooldown, this);
         eventBus.on(events.toggleShopLock, this.toggleShopLock, this);
 
         // Press, drag to adjust, release to build. This works the same for mouse and touch.
@@ -124,6 +150,7 @@ export default class GameScene extends Phaser.Scene {
         eventBus.off(events.selectCard, this.selectCard, this);
         eventBus.off(events.buyCard, this.buyCard, this);
         eventBus.off(events.refreshShop, this.refreshShop, this);
+        eventBus.off(events.skipCooldown, this.skipCooldown, this);
         eventBus.off(events.toggleShopLock, this.toggleShopLock, this);
     }
 
@@ -140,32 +167,18 @@ export default class GameScene extends Phaser.Scene {
             frameRate: 10,
             repeat: -1,
         });
-        [EnemyType.Orc1, EnemyType.Orc2, EnemyType.Orc3, EnemyType.Orc4].forEach(enemyType => {
-            this.anims.create({
-                key: `${enemyType}WalkD`,
-                frames: this.anims.generateFrameNumbers(enemyType, { start: 1, end: 4 }),
+        Object.values(EnemyType).forEach(enemyType => {
+            const { columns, walkStart, rows } = getEnemySheet(enemyType);
+            rows.forEach((direction, row) => this.anims.create({
+                key: `${enemyType}Walk${direction}`,
+                frames: this.anims.generateFrameNumbers(enemyType, {
+                    start: row * columns + walkStart,
+                    end: row * columns + walkStart + 3,
+                }),
                 frameRate: 8,
                 repeat: -1,
-            });
-            this.anims.create({
-                key: `${enemyType}WalkU`,
-                frames: this.anims.generateFrameNumbers(enemyType, { start: 6, end: 9 }),
-                frameRate: 8,
-                repeat: -1,
-            });
-            this.anims.create({
-                key: `${enemyType}WalkR`,
-                frames: this.anims.generateFrameNumbers(enemyType, { start: 11, end: 14 }),
-                frameRate: 8,
-                repeat: -1,
-            });
-            this.anims.create({
-                key: `${enemyType}WalkL`,
-                frames: this.anims.generateFrameNumbers(enemyType, { start: 16, end: 19 }),
-                frameRate: 8,
-                repeat: -1,
-            });
-        })
+            }));
+        });
     }
 
     update(time: number, delta: number) {
@@ -179,25 +192,28 @@ export default class GameScene extends Phaser.Scene {
             return;
         }
         this.spawnMonsters(delta);
+        this.updateTowerLabel();
     }
 
     /** Sends out the current wave one monster at a time. */
     private spawnMonsters(delta: number) {
-        const { phase, enemyType, enemyCount } = this.gameSimulator.gameState.waveState;
+        const { phase, spawnQueue } = this.gameSimulator.gameState.waveState;
         if (phase != WavePhase.BattlePhase) {
-            this.spawnedInWave = 0;
             this.spawnTimer = 0;
             return;
         }
         this.spawnTimer -= delta;
-        if (this.spawnedInWave < enemyCount && this.spawnTimer <= 0) {
+        if (this.spawnTimer <= 0 && spawnQueue.length > 0) {
             const monster = new Monster(this, this.monsterPath, this.monsterPathStart.x!, this.monsterPathStart.y!, {
-                enemyType,
+                enemyType: spawnQueue.shift()!,
                 hpMultiplier: this.gameSimulator.enemyHpMultiplier,
+                laneOffset: {
+                    x: Phaser.Math.Between(-LANE_WIDTH, LANE_WIDTH),
+                    y: Phaser.Math.Between(-LANE_WIDTH, LANE_WIDTH),
+                },
             });
             this.monsters.add(monster.setDepth(Depth.Monster));
-            this.spawnedInWave++;
-            this.spawnTimer += SPAWN_INTERVAL_MILLIS;
+            this.spawnTimer += this.gameSimulator.spawnIntervalMillis;
         }
     }
 
@@ -233,6 +249,15 @@ export default class GameScene extends Phaser.Scene {
     private createPlacementPreview() {
         this.rangeIndicator = this.add.circle(0, 0, 1, 0xffffff, 0.15).setDepth(Depth.Overlay).setVisible(false);
         this.ghost = this.add.sprite(0, 0, 'buildings_sprites').setDepth(Depth.Overlay).setAlpha(0.8).setVisible(false);
+        this.towerLabel = this.add.text(0, 0, '', {
+            fontFamily: 'sans-serif',
+            fontSize: '12px',
+            color: '#ffffff',
+            backgroundColor: 'rgba(30, 28, 40, 0.85)',
+            padding: { x: 6, y: 4 },
+            align: 'center',
+            resolution: 2,
+        }).setOrigin(0.5, 0).setDepth(Depth.Overlay).setVisible(false);
     }
 
     /** The map tile under a point, along with the coordinates of that tile's center. */
@@ -260,10 +285,12 @@ export default class GameScene extends Phaser.Scene {
         const tile = this.toTile(pointer);
         if (selectedCard == undefined) {
             this.ghost.setVisible(false);
-            this.showRange(tile, this.towersByTile.get(tile.key)?.range, 0xffffff);
+            this.hoveredTower = this.towersByTile.get(tile.key);
+            this.showRange(tile, this.hoveredTower?.range, 0xffffff);
             return;
         }
-        const towerId = bench[selectedCard];
+        this.hoveredTower = undefined;
+        const { towerId } = bench[selectedCard];
         const canBuild = this.canBuildAt(tile.col, tile.row);
         const boosted = canBuild && this.plotsByTile.has(tile.key);
         const color = !canBuild ? 0xff4444 : boosted ? 0xffd84a : 0xffffff;
@@ -272,7 +299,7 @@ export default class GameScene extends Phaser.Scene {
             .setPosition(tile.x, tile.y)
             .setTint(canBuild ? 0xffffff : 0xff4444)
             .setVisible(true);
-        this.showRange(tile, towerDefinitions[towerId].range * (boosted ? PLOT_BONUS : 1), color);
+        this.showRange(tile, towerStats(bench[selectedCard], boosted).range, color);
     }
 
     private showRange({ x, y }: { x: number, y: number }, range: number | undefined, color: number) {
@@ -282,7 +309,27 @@ export default class GameScene extends Phaser.Scene {
         }
     }
 
+    /** Stats of the tower being pointed at. Refreshed constantly, since it can earn experience at any moment. */
+    private updateTowerLabel() {
+        this.towerLabel.setVisible(this.hoveredTower != undefined);
+        if (!this.hoveredTower) {
+            return;
+        }
+        const { x, y, instance } = this.hoveredTower;
+        const level = levelForXp(instance.xp);
+        const progress = level == MAX_LEVEL ? 'max' : `${instance.xp} / ${xpForLevel(level + 1)} XP`;
+        this.towerLabel.setText(`${instance.towerId} ${'★'.repeat(instance.stars)}\nLevel ${level} (${progress})`);
+        const halfWidth = this.towerLabel.width / 2;
+        const below = y + TILE_SIZE;
+        this.towerLabel.setPosition(
+            Phaser.Math.Clamp(x, halfWidth, this.scale.width - halfWidth),
+            below + this.towerLabel.height > this.scale.height ? y - TILE_SIZE - this.towerLabel.height : below
+        );
+    }
+
     private hidePreview() {
+        this.hoveredTower = undefined;
+        this.towerLabel.setVisible(false);
         this.ghost.setVisible(false);
         this.rangeIndicator.setVisible(false);
     }
@@ -307,6 +354,27 @@ export default class GameScene extends Phaser.Scene {
 
     private buyCard(shopIndex: number): void {
         this.gameSimulator.buyCard(shopIndex);
+        this.pickUpCombinedTowers();
+    }
+
+    /** Buying a third copy takes the other two back, even off the map. */
+    private pickUpCombinedTowers() {
+        const { mapState, playerState } = this.gameSimulator.gameState;
+        this.towersByTile.forEach((tower, key) => {
+            if (mapState.towers[key]) {
+                return;
+            }
+            const { texture, frame } = towerSpriteInfos[tower.instance.towerId];
+            flyToBench(this, tower, texture, frame);
+            this.towersByTile.delete(key);
+            this.plotsByTile.get(key)?.vacate();
+            tower.destroy();
+        });
+        this.selectCard(playerState.selectedCard);
+    }
+
+    private skipCooldown(): void {
+        this.gameSimulator.skipCooldown();
     }
 
     private refreshShop(): void {
@@ -322,15 +390,15 @@ export default class GameScene extends Phaser.Scene {
         if (!this.canBuildAt(tile.col, tile.row)) {
             return;
         }
-        const towerId = this.gameSimulator.placeSelectedCard(tile.key);
-        if (!towerId) {
+        const instance = this.gameSimulator.placeSelectedCard(tile.key);
+        if (!instance) {
             return;
         }
         const plot = this.plotsByTile.get(tile.key);
         plot?.occupy();
         this.map.removeTileAt(tile.col, tile.row, true, true, 'Nature'); // clear any trees
 
-        const tower = new Tower(this, tile.x, tile.y, { towerId, boosted: plot != undefined });
+        const tower = new Tower(this, tile.x, tile.y, { instance, boosted: plot != undefined });
         this.towers.add(tower);
         this.towersByTile.set(tile.key, tower);
 

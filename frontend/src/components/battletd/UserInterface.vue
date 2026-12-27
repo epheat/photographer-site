@@ -5,6 +5,7 @@
       <div class="player-gold" title="Gold">
         <div class="coin" />
         {{ gameState.playerState.gold }}
+        <span class="interest" title="Interest at the end of the round: 1 for every 10 gold you keep">+{{ interest }}</span>
       </div>
       <WaveInfo :waveState="gameState.waveState"/>
       <div class="castle-hp" title="Castle health">
@@ -14,15 +15,9 @@
     </div>
     <div class="map-area">
       <slot />
-      <Shop
-          v-if="showShop && !gameOver"
-          class="shop"
-          :cards="gameState.shopState.offerings.map(towerId => towerId ? getTowerCard(towerId) : undefined)"
-          :gold="gameState.playerState.gold"
-          :benchFull="gameState.playerState.bench.length >= benchSize"
-          :locked="gameState.shopState.lock"
-          @closeShop="showShop = false"
-      />
+      <Transition name="slide">
+        <Shop v-if="showShop && !gameOver" class="shop" :gameState="gameState" @closeShop="showShop = false" />
+      </Transition>
       <div class="game-over" v-if="gameOver">
         <h2>Your castle has fallen</h2>
         <p>You made it to wave {{ gameState.waveState.waveNumber }}.</p>
@@ -30,7 +25,7 @@
       </div>
     </div>
     <Bench
-      :cards="gameState.playerState.bench.map(towerId => getTowerCard(towerId)!)"
+      :towers="gameState.playerState.bench"
       :selectedCard="gameState.playerState.selectedCard"
       @toggleSelected="toggleSelected"
     />
@@ -43,7 +38,6 @@ import Shop from "@/components/battletd/Shop.vue";
 import Button from "@/components/Button.vue";
 import Bench from "@/components/battletd/Bench.vue";
 import WaveInfo from "@/components/battletd/WaveInfo.vue";
-import {getTowerCard} from "@/phaser/battletd/model/Cards";
 import { BattleTDGameState, PlayerState, WavePhase } from "@/phaser/battletd/model/GameState";
 import { BattleTDGameSimulator } from "@/phaser/battletd/model/GameSimulator";
 
@@ -59,12 +53,14 @@ export default defineComponent({
   data() {
     return {
       showShop: true,
-      benchSize: BattleTDGameSimulator.BENCH_SIZE,
     }
   },
   computed: {
     castle(): PlayerState["castle"] {
       return this.gameState.playerState.castle;
+    },
+    interest(): number {
+      return BattleTDGameSimulator.interestOn(this.gameState.playerState.gold);
     },
     gameOver(): boolean {
       return this.castle.hp <= 0;
@@ -75,13 +71,12 @@ export default defineComponent({
     'gameState.waveState.phase'(phase: WavePhase) {
       if (phase == WavePhase.BuyPhase) {
         this.showShop = this.gameState.playerState.selectedCard == undefined;
-      } else if (phase == WavePhase.PreBattlePhase) {
+      } else {
         this.showShop = false;
       }
     }
   },
   methods: {
-    getTowerCard,
     toggleSelected(index: number) {
       this.showShop = false;
       if (this.gameState.playerState.selectedCard === index) {
@@ -127,6 +122,11 @@ export default defineComponent({
   font-weight: bold;
 }
 
+.interest {
+  color: #2a7a3f;
+  font-size: 14px;
+}
+
 .castle-hp {
   width: 120px;
   font-size: 14px;
@@ -148,14 +148,22 @@ export default defineComponent({
 
 .map-area {
   position: relative;
+  overflow: hidden; // the shop slides in from outside of it
 }
 
 .shop {
   position: absolute;
   top: 16px;
   left: 50%;
-  width: 608px;
-  transform: translateX(-50%);
+  width: 480px;
+  margin-left: -240px;
+}
+
+.slide-enter-active, .slide-leave-active {
+  transition: transform 0.3s ease-out;
+}
+.slide-enter-from, .slide-leave-to {
+  transform: translateX(-580px);
 }
 
 .game-over {
