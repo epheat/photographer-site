@@ -1,13 +1,13 @@
 <template>
   <div class="ps-recipe-card">
-    <router-link :to="`/recipes/${postId}`" class="image">
+    <router-link :to="`/recipes/${slug ?? postId}`" class="image">
       <img v-if="pictureUrl" :src="pictureUrl" :alt="title" />
       <div v-else class="placeholder">
         <span>No Image</span>
       </div>
     </router-link>
     <div class="details">
-      <h2><router-link :to="`/recipes/${postId}`">{{ title }}</router-link></h2>
+      <h2><router-link :to="`/recipes/${slug ?? postId}`">{{ title }}</router-link></h2>
       <div class="subtitle">by <b>{{ author }}</b> - <span>{{ localeDateString }}</span></div>
       <div class="tags" v-if="recipeTags && recipeTags.length">
         <span class="tag" v-for="tag in recipeTags" :key="tag">{{ tag }}</span>
@@ -26,6 +26,7 @@ export default defineComponent({
   name: 'RecipeCard',
   props: {
     postId: String,
+    slug: String,
     title: String,
     author: String,
     description: String,

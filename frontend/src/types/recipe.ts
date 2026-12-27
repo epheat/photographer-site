@@ -17,6 +17,7 @@ export interface IngredientRow extends Ingredient {
 
 export interface Recipe {
   postId?: string;
+  slug?: string;
   title: string;
   author?: string;
   createdDate?: string;
@@ -28,6 +29,6 @@ export interface Recipe {
   servings?: number;
   ingredients: (IngredientSection | Ingredient)[];
   instructions: string;
-  previous?: { postId: string };
-  next?: { postId: string };
+  previous?: { postId: string, slug?: string };
+  next?: { postId: string, slug?: string };
 }
