@@ -42,12 +42,7 @@ const rankScale: { [key in EnemyRank]: number } = {
   [EnemyRank.Commander]: 1.1,
   [EnemyRank.Leader]: 1.3,
   [EnemyRank.Elite]: 1.6,
-  [EnemyRank.Boss]: 2,
-}
-
-/** Bosses end up about the same size, but not all of them are drawn that way. */
-function bossScale(frameSize: number): number {
-  return frameSize > 32 ? 1.5 : frameSize < 32 ? 3.4 : rankScale[EnemyRank.Boss];
+  [EnemyRank.Boss]: 2.5, // the same for all of them, so that their pixels match
 }
 
 export class Monster extends Phaser.GameObjects.Container {
@@ -95,7 +90,7 @@ export class Monster extends Phaser.GameObjects.Container {
     this.path = path;
     this.flying = enemyDefinition.flying ?? false;
     this.monster = this.scene.add.sprite(0, -this.altitude, this.enemyType)
-      .setScale(this.boss ? bossScale(getEnemySheet(this.enemyType).frameSize) : rankScale[this.rank]);
+      .setScale(rankScale[this.rank]);
     this.monster.texture.setFilter(FilterMode.NEAREST);
     this.setSize(this.monster.displayWidth, this.monster.displayHeight);
     // only shown once damaged, to keep big waves readable

@@ -105,8 +105,8 @@ describe('relics', () => {
   test('only work for the towers that they are made for', () => {
     expect(withRelics(TowerId.EmberCandles, [RelicId.EmberHeart]).burn).toBeCloseTo(0.6);
     expect(withRelics(TowerId.WaterUrn, [RelicId.EmberHeart]).burn).toBe(0);
-    expect(withRelics(TowerId.HuntingBow, [RelicId.TwinQuiver]).secondShot).toBe(0.5);
-    expect(withRelics(TowerId.WaterUrn, [RelicId.TwinQuiver]).secondShot).toBe(0);
+    expect(withRelics(TowerId.HuntingBow, [RelicId.TwinArrow]).secondShot).toBe(0.5);
+    expect(withRelics(TowerId.WaterUrn, [RelicId.TwinArrow]).secondShot).toBe(0);
     expect(withRelics(TowerId.WaterUrn, [RelicId.Hourglass]).slow).toEqual({ factor: 0.2 * 1.5, duration: 2000 });
   });
 

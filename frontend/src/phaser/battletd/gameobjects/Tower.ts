@@ -239,8 +239,8 @@ export class Tower extends PlacedTower {
     const ahead = monster.predictPathPoint(flightTime + SAW_LEAD);
     const spot = Phaser.Math.Distance.BetweenPoints(this, ahead) <= this.range ? ahead : monster.predictPathPoint(0);
     const { texture } = projectileSpriteInfos[ProjectileType.Saw];
-    const sprite = this.scene.add.image(this.x, this.y, texture).setDepth(Depth.Projectile).setScale(0.5);
-    this.scene.tweens.add({ targets: sprite, x: spot.x, y: spot.y, scale: 1, duration: flightTime * 1000, ease: 'Cubic.easeOut' });
+    const sprite = this.scene.add.image(this.x, this.y, texture).setDepth(Depth.Projectile);
+    this.scene.tweens.add({ targets: sprite, x: spot.x, y: spot.y, scale: 2, duration: flightTime * 1000, ease: 'Cubic.easeOut' });
     this.blades.push({ sprite, age: 0, nextHits: new Map() });
   }
 

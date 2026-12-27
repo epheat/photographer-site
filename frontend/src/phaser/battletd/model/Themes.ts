@@ -83,7 +83,7 @@ export const themeDefinitions: { [key in ThemeId]: ThemeDefinition } = {
                 [EnemyType.Bee]: 3,
                 [EnemyType.WingedSerpent]: 9,
             },
-            bosses: [EnemyType.ToadstoolKing, EnemyType.GreenDragon, EnemyType.MinotaurLord, EnemyType.PurpleDragon, EnemyType.BlackDragon],
+            bosses: [EnemyType.OrcShaman, EnemyType.GreenDragon, EnemyType.MinotaurLord, EnemyType.PurpleDragon, EnemyType.BlackDragon],
         },
     },
     [ThemeId.Desert]: {
@@ -107,7 +107,7 @@ export const themeDefinitions: { [key in ThemeId]: ThemeDefinition } = {
                 [EnemyType.WingedSerpent]: 5,
                 [EnemyType.Bat]: 9,
             },
-            bosses: [EnemyType.BoneKing, EnemyType.TanDragon, EnemyType.MinotaurLord, EnemyType.BronzeDragon, EnemyType.BlackDragon],
+            bosses: [EnemyType.LichKing, EnemyType.TanDragon, EnemyType.MinotaurLord, EnemyType.BronzeDragon, EnemyType.BlackDragon],
         },
     },
     [ThemeId.Ocean]: {
@@ -153,7 +153,7 @@ export const themeDefinitions: { [key in ThemeId]: ThemeDefinition } = {
                 [EnemyType.Yeti]: 10,
                 [EnemyType.FrostBat]: 3,
             },
-            bosses: [EnemyType.YetiKing, EnemyType.WhiteDragon, EnemyType.BoneKing, EnemyType.BlueDragon, EnemyType.BlackDragon],
+            bosses: [EnemyType.YetiKing, EnemyType.WhiteDragon, EnemyType.LichKing, EnemyType.BlueDragon, EnemyType.BlackDragon],
         },
     },
     [ThemeId.Volcano]: {
@@ -174,10 +174,10 @@ export const themeDefinitions: { [key in ThemeId]: ThemeDefinition } = {
                 [EnemyType.Demon3]: 7,
                 [EnemyType.Necromancer]: 8,
                 [EnemyType.Minotaur]: 11,
-                [EnemyType.FireSkull]: 4,
-                [EnemyType.Bat]: 9,
+                [EnemyType.Bat]: 4,
+                [EnemyType.WingedSerpent]: 9,
             },
-            bosses: [EnemyType.InfernalKnight, EnemyType.RedDragon, EnemyType.MinotaurLord, EnemyType.PurpleDragon, EnemyType.BlackDragon],
+            bosses: [EnemyType.DemonLord, EnemyType.RedDragon, EnemyType.MinotaurLord, EnemyType.PurpleDragon, EnemyType.BlackDragon],
         },
     },
     [ThemeId.Autumn]: {
@@ -200,7 +200,7 @@ export const themeDefinitions: { [key in ThemeId]: ThemeDefinition } = {
                 [EnemyType.Bat]: 3,
                 [EnemyType.WingedSerpent]: 8,
             },
-            bosses: [EnemyType.PumpkinKing, EnemyType.BronzeDragon, EnemyType.ToadstoolKing, EnemyType.RedDragon, EnemyType.BlackDragon],
+            bosses: [EnemyType.Shogun, EnemyType.BronzeDragon, EnemyType.OrcShaman, EnemyType.RedDragon, EnemyType.BlackDragon],
         },
     },
 }

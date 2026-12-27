@@ -3,8 +3,8 @@ import { GameRules } from "@/phaser/battletd/model/GameRules";
 import { EnemyRank } from "@/phaser/battletd/model/Enemies";
 import { GROWTH_MAX_ROUNDS, SynergyBonuses, synergyBonuses } from "@/phaser/battletd/model/Synergies";
 import {
-    ACORN_GROWTH, ACORN_MAX_ROUNDS, AXE_THRESHOLD, BOOK_DAMAGE_PER_LEVEL, ECHO_CHANCE, FLAK_DAMAGE, GLOVE_DAMAGE_PER_GOLD, GLOVE_MAX_GOLD,
-    HEART_BURN, HOURGLASS_DURATION, HOURGLASS_SLOW, LANTERN_REACH, PHALANX_DAMAGE, PHALANX_MAX_NEIGHBORS, PRISM_DAMAGE, QUIVER_DAMAGE, RelicId,
+    HEARTWOOD_GROWTH, HEARTWOOD_MAX_ROUNDS, AXE_THRESHOLD, BOOK_DAMAGE_PER_LEVEL, ECHO_CHANCE, FLAK_DAMAGE, CUP_DAMAGE_PER_GOLD, CUP_MAX_GOLD,
+    HEART_BURN, HOURGLASS_DURATION, HOURGLASS_SLOW, CANDLE_REACH, PHALANX_DAMAGE, PHALANX_MAX_NEIGHBORS, PRISM_DAMAGE, TWIN_ARROW_DAMAGE, RelicId,
     SPYGLASS_DAMAGE, SPYGLASS_RANGE, STORM_JUMPS, TRIDENT_DAMAGE, WHETSTONE_DAMAGE, WOLF_DAMAGE
 } from "@/phaser/battletd/model/Relics";
 import { defaultModifiers, Modifiers } from "@/phaser/battletd/model/DailyRules";
@@ -90,7 +90,7 @@ export function auraOf(tower: TowerInstance, tile: string | undefined, gameState
 
 /** How many tiles support towers reach. */
 function auraReach(relics: RelicId[]): number {
-    return AURA_REACH + (relics.includes(RelicId.Lantern) ? LANTERN_REACH : 0);
+    return AURA_REACH + (relics.includes(RelicId.VigilCandle) ? CANDLE_REACH : 0);
 }
 
 /** Everything that the support towers around a tile add up to. Of several copies of a tower, only the best one counts. */
@@ -236,14 +236,14 @@ export function towerStats(tower: TowerInstance, context?: TowerContext, boosted
     /** For relics that only work for the towers of one synergy. */
     const hasFor = (relic: RelicId, id: SynergyId) => has(relic) && belongsTo(id);
     const spyglass = hasFor(RelicId.Spyglass, SynergyId.Archery);
-    const acorn = hasFor(RelicId.AncientAcorn, SynergyId.Nature);
+    const heartwood = hasFor(RelicId.Heartwood, SynergyId.Nature);
     const flak = hasFor(RelicId.FlakShells, SynergyId.Artillery);
     const damagePerLevel = DAMAGE_PER_LEVEL + (has(RelicId.ApprenticeBook) ? BOOK_DAMAGE_PER_LEVEL : 0);
     const levelBonus = 1 + damagePerLevel * (levelForXp(tower.xp) - 1);
-    const growth = 1 + (synergy(SynergyId.Nature) + (acorn ? ACORN_GROWTH : 0))
-        * Math.min(acorn ? ACORN_MAX_ROUNDS : GROWTH_MAX_ROUNDS, tower.roundsSurvived);
-    const wealth = 1 + (hasFor(RelicId.MidasGlove, SynergyId.Trade)
-        ? GLOVE_DAMAGE_PER_GOLD * Math.min(GLOVE_MAX_GOLD, context?.gold ?? 0)
+    const growth = 1 + (synergy(SynergyId.Nature) + (heartwood ? HEARTWOOD_GROWTH : 0))
+        * Math.min(heartwood ? HEARTWOOD_MAX_ROUNDS : GROWTH_MAX_ROUNDS, tower.roundsSurvived);
+    const wealth = 1 + (hasFor(RelicId.MidasCup, SynergyId.Trade)
+        ? CUP_DAMAGE_PER_GOLD * Math.min(CUP_MAX_GOLD, context?.gold ?? 0)
         : 0);
     const slow = projectile?.slow;
     return {
@@ -273,7 +273,7 @@ export function towerStats(tower: TowerInstance, context?: TowerContext, boosted
         xpMultiplier: modifiers.towerXp * (has(RelicId.ApprenticeBook) ? 2 : 1),
         hitsFlying: flak || hitsFlying(tower.towerId, context?.synergies),
         flyingBonus: flak ? FLAK_DAMAGE : 0,
-        secondShot: hasFor(RelicId.TwinQuiver, SynergyId.Archery) ? QUIVER_DAMAGE : 0,
+        secondShot: hasFor(RelicId.TwinArrow, SynergyId.Archery) ? TWIN_ARROW_DAMAGE : 0,
         pierceBonus: has(RelicId.Whetstone) ? WHETSTONE_DAMAGE : 0,
     };
 }

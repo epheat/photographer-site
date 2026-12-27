@@ -2,6 +2,7 @@ import Phaser from 'phaser'
 import miniTerrainTileset from "@/phaser/battletd/assets/tiles/miniworld/terrain.png";
 import miniBuildingsTileset from "@/phaser/battletd/assets/tiles/miniworld/buildings.png";
 import miniNatureTileset from "@/phaser/battletd/assets/tiles/miniworld/nature.png";
+import saw from "@/phaser/battletd/assets/tiles/miniworld/projectiles/saw.png";
 import towers from "@/phaser/battletd/assets/tiles/miniworld/towers.png";
 import tower from "@/phaser/battletd/assets/tiles/miniworld/tower.png";
 import plot from "@/phaser/battletd/assets/tiles/miniworld/plot.png";
@@ -101,6 +102,7 @@ export default class GameScene extends Phaser.Scene {
         this.load.image('terrain', miniTerrainTileset);
         this.load.image('nature', miniNatureTileset);
         this.load.image('buildings', miniBuildingsTileset);
+        this.load.image('saw', saw);
         this.load.spritesheet('towers', towers, { frameWidth: 16, frameHeight: 16 });
         this.load.tilemapTiledJSON('classic-map', classicMap);
 
@@ -287,10 +289,10 @@ export default class GameScene extends Phaser.Scene {
         });
     }
 
-    /** With the Midas Glove, stats depend on the player's gold. */
+    /** With the Midas Cup, stats depend on the player's gold. */
     private applyWealth() {
         const { gold, relics } = this.gameSimulator.gameState.playerState;
-        if (gold != this.lastGold && relics.includes(RelicId.MidasGlove)) {
+        if (gold != this.lastGold && relics.includes(RelicId.MidasCup)) {
             this.refreshTowers();
         }
         this.lastGold = gold;

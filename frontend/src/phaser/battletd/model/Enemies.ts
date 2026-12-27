@@ -48,7 +48,6 @@ export enum EnemyType {
     FrostBat = "FrostBat",
     Bee = "Bee",
     WingedSerpent = "WingedSerpent",
-    FireSkull = "FireSkull",
 
     // bosses
     GreenDragon = "GreenDragon",
@@ -60,10 +59,10 @@ export enum EnemyType {
     BronzeDragon = "BronzeDragon",
     WhiteDragon = "WhiteDragon",
     KingCrab = "KingCrab",
-    BoneKing = "BoneKing",
-    PumpkinKing = "PumpkinKing",
-    ToadstoolKing = "ToadstoolKing",
-    InfernalKnight = "InfernalKnight",
+    LichKing = "LichKing",
+    Shogun = "Shogun",
+    OrcShaman = "OrcShaman",
+    DemonLord = "DemonLord",
     MinotaurLord = "MinotaurLord",
     YetiKing = "YetiKing",
     DreadPirate = "DreadPirate",
@@ -130,7 +129,7 @@ export const classicRoster: Roster = {
         [EnemyType.Minotaur]: 12,
     },
     bosses: [
-        EnemyType.BoneKing,
+        EnemyType.LichKing,
         EnemyType.GreenDragon,
         EnemyType.MinotaurLord,
         EnemyType.RedDragon,
@@ -203,20 +202,14 @@ export function getEnemySheet(enemyType: EnemyType): EnemySheet {
         case EnemyType.Skeleton:
         case EnemyType.Yeti:
         case EnemyType.YetiKing:
+        case EnemyType.OrcShaman:
+        case EnemyType.DemonLord:
             return standardSheet;
         case EnemyType.Bat:
         case EnemyType.FrostBat:
         case EnemyType.Bee:
         case EnemyType.WingedSerpent:
             return walkOnly(2, 16, leftFirstRows);
-        case EnemyType.FireSkull: // looks the same from the front and from the sides
-            return walkOnly(8, 28, [Direction.DOWN, Direction.UP]);
-        case EnemyType.BoneKing:
-        case EnemyType.PumpkinKing:
-        case EnemyType.ToadstoolKing:
-            return walkOnly(3, 48, leftFirstRows);
-        case EnemyType.InfernalKnight:
-            return walkOnly(3, 32, [Direction.UP, Direction.RIGHT, Direction.DOWN, Direction.LEFT]);
         default:
             return walkOnly(4);
     }
@@ -692,18 +685,8 @@ export const enemyDefinitions: { [key in EnemyType]: EnemyDefinition } = {
         rank: EnemyRank.Leader,
         castleDamage: 1,
     },
-    [EnemyType.FireSkull]: {
-        enemyType: EnemyType.FireSkull,
-        flying: true,
-        baseHp: 220,
-        baseSpeed: 62,
-        baseResistances: [ ],
-        baseWeaknesses: [ ],
-        rank: EnemyRank.Commander,
-        castleDamage: 1,
-    },
-    [EnemyType.BoneKing]: {
-        enemyType: EnemyType.BoneKing,
+    [EnemyType.LichKing]: {
+        enemyType: EnemyType.LichKing,
         baseHp: BOSS_BASE_HP,
         baseSpeed: 28,
         baseResistances: [ ],
@@ -711,8 +694,8 @@ export const enemyDefinitions: { [key in EnemyType]: EnemyDefinition } = {
         rank: EnemyRank.Boss,
         castleDamage: 8,
     },
-    [EnemyType.PumpkinKing]: {
-        enemyType: EnemyType.PumpkinKing,
+    [EnemyType.Shogun]: {
+        enemyType: EnemyType.Shogun,
         baseHp: 0.9 * BOSS_BASE_HP,
         baseSpeed: 28,
         baseResistances: [ ],
@@ -720,8 +703,8 @@ export const enemyDefinitions: { [key in EnemyType]: EnemyDefinition } = {
         rank: EnemyRank.Boss,
         castleDamage: 8,
     },
-    [EnemyType.ToadstoolKing]: {
-        enemyType: EnemyType.ToadstoolKing,
+    [EnemyType.OrcShaman]: {
+        enemyType: EnemyType.OrcShaman,
         baseHp: BOSS_BASE_HP,
         baseSpeed: 26,
         baseResistances: [ ],
@@ -729,8 +712,8 @@ export const enemyDefinitions: { [key in EnemyType]: EnemyDefinition } = {
         rank: EnemyRank.Boss,
         castleDamage: 8,
     },
-    [EnemyType.InfernalKnight]: {
-        enemyType: EnemyType.InfernalKnight,
+    [EnemyType.DemonLord]: {
+        enemyType: EnemyType.DemonLord,
         baseHp: 0.8 * BOSS_BASE_HP,
         baseSpeed: 30,
         baseResistances: [ ],
@@ -809,10 +792,10 @@ export const bossDefinitions: { [key in EnemyType]?: BossDefinition } = {
     [EnemyType.TanDragon]: { name: "Dune Dragon", description: "Speeds up nearby enemies", hastens: true },
     [EnemyType.BronzeDragon]: { name: "Stone Dragon", description: "Armored" },
     [EnemyType.WhiteDragon]: { name: "Blizzard Dragon", description: "Shields nearby enemies", shieldsOthers: true },
-    [EnemyType.BoneKing]: { name: "Bone King", description: "Summons skeletons", summons: EnemyType.Skeleton },
-    [EnemyType.PumpkinKing]: { name: "Pumpkin King", description: "Speeds up when hurt", enrages: true },
-    [EnemyType.ToadstoolKing]: { name: "Toadstool King", description: "Heals nearby enemies", healsOthers: true },
-    [EnemyType.InfernalKnight]: { name: "Infernal Knight", description: "Armored, summons demons", summons: EnemyType.Demon1 },
+    [EnemyType.LichKing]: { name: "Lich King", description: "Summons skeletons", summons: EnemyType.Skeleton },
+    [EnemyType.Shogun]: { name: "Shogun", description: "Speeds up when hurt", enrages: true },
+    [EnemyType.OrcShaman]: { name: "Orc Shaman", description: "Heals nearby enemies", healsOthers: true },
+    [EnemyType.DemonLord]: { name: "Demon Lord", description: "Armored, summons demons", summons: EnemyType.Demon1 },
     [EnemyType.MinotaurLord]: { name: "Minotaur Lord", description: "Charges ahead now and then", charges: true },
     [EnemyType.YetiKing]: { name: "Yeti King", description: "Freezes nearby towers", freezesTowers: true },
     [EnemyType.DreadPirate]: { name: "Dread Pirate", description: "Speeds up nearby enemies", hastens: true },
