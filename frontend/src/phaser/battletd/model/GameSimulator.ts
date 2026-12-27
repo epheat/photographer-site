@@ -1,13 +1,15 @@
 import { FEATHER_HEAL, RELIC_CHOICES, RelicId, SEAL_FREE_REFRESHES, towerLimit } from "@/phaser/battletd/model/Relics";
 import { FLAWLESS_POINTS_PER_WAVE, killPoints, POINTS_PER_WAVE } from "@/phaser/battletd/model/Score";
 import { synergyBonuses } from "@/phaser/battletd/model/Synergies";
-import { MersenneTwister } from "@/utils/mersenne-twister";
+import { Random } from "@/phaser/battletd/model/Random";
+import { bossesInWave } from "@/phaser/battletd/model/GameRules";
+import { Modifiers } from "@/phaser/battletd/model/DailyRules";
 import {GameState, TowerInstance, WavePhase} from "@/phaser/battletd/model/GameState";
-import {SynergyId, TowerId} from "@/phaser/battletd/model/Towers";
+import {isSupport, SynergyId, towerDefinitions, TowerId} from "@/phaser/battletd/model/Towers";
 import {playerProgress, PlayerProgress} from "@/phaser/battletd/model/PlayerLevel";
-import {COPIES_TO_COMBINE, hasBenchRoom, MAX_STARS, sellValue} from "@/phaser/battletd/model/Upgrades";
-import {getTowerCard, RarityType, towerCards} from "@/phaser/battletd/model/Cards";
-import { bossesForWave, enemyDefinitions, EnemyRank, EnemyType, enemyUnlockWaves } from "@/phaser/battletd/model/Enemies";
+import {COPIES_TO_COMBINE, hasBenchRoom, incomeOf, MAX_STARS, sellValue, SUPPORT_XP_PER_ROUND} from "@/phaser/battletd/model/Upgrades";
+import {availableCards, RarityType, towerCost} from "@/phaser/battletd/model/Cards";
+import { enemyDefinitions, EnemyRank, EnemyType } from "@/phaser/battletd/model/Enemies";
 
 /**
  * The rules of the game: phases, gold, the shop and the bench. Every change to gold goes through here, so nothing can
@@ -20,14 +22,13 @@ export class BattleTDGameSimulator {
 
     public static readonly BENCH_SIZE: number = 8;
     public static readonly BASE_REFRESH_COST: number = 1;
+    public static readonly MAX_INTEREST: number = 10;
     public static readonly XP_COST: number = 4;
     public static readonly XP_PER_PURCHASE: number = 4;
 
     private static readonly XP_PER_WAVE: number = 4;
     private static readonly BASE_INCOME: number = 5;
     private static readonly WAVES_PER_INCOME_RAISE: number = 2;
-    private static readonly GOLD_PER_INTEREST: number = 10;
-    private static readonly ENEMY_HP_GROWTH: number = 1.18;
 
     // individual enemies are frail, the threat is in their numbers
     private static readonly ENEMY_HP_SCALE: number = 0.43;
@@ -44,12 +45,17 @@ export class BattleTDGameSimulator {
     private static readonly ARMOR: number = 8;
     private static readonly ARMOR_GROWTH: number = 1.1;
 
-    private random: MersenneTwister;
+    private readonly random: Random;
+    /** Separate, so that a daily challenge has the same waves for everyone, whatever they buy. */
+    private readonly waveRandom: Random;
+    /** What the Trade towers have earned towards their next piece of gold, as a fraction. */
+    private tradeProgress: number = 0;
     private nextTowerId: number = 1;
     public gameState: GameState;
 
     constructor(gameState: GameState) {
-        this.random = new MersenneTwister(gameState.seed);
+        this.random = new Random(gameState.seed);
+        this.waveRandom = new Random(gameState.rules.daily?.seed ?? gameState.seed + 1);
         this.gameState = gameState;
     }
 
@@ -62,25 +68,26 @@ export class BattleTDGameSimulator {
     }
 
     /** Each refresh within a round costs one more than the last. */
-    public static refreshCost({ shopState, playerState }: GameState): number {
+    public static refreshCost({ shopState, playerState, rules }: GameState): number {
         const discount = playerState.relics.includes(RelicId.MerchantsSeal) ? SEAL_FREE_REFRESHES : 0;
-        return Math.max(0, BattleTDGameSimulator.BASE_REFRESH_COST + shopState.refreshes - discount);
+        return Math.max(0, BattleTDGameSimulator.BASE_REFRESH_COST + shopState.refreshes * rules.modifiers.refreshRaise - discount);
     }
 
     public get atTowerLimit(): boolean {
-        return Object.keys(this.gameState.mapState.towers).length >= towerLimit(this.gameState.playerState);
+        return Object.keys(this.gameState.mapState.towers).length >= towerLimit(this.gameState);
     }
 
     /** Enemies get tougher every wave, otherwise a growing set of towers would never be threatened. */
     public get enemyHpMultiplier(): number {
-        const { waveNumber } = this.gameState.waveState;
-        return this.hpGrowth * Math.max(1, this.uncappedWaveSize(waveNumber) / BattleTDGameSimulator.MAX_WAVE_SIZE);
+        const { waveState: { waveNumber }, rules: { modifiers } } = this.gameState;
+        const oversize = this.uncappedWaveSize(waveNumber) / BattleTDGameSimulator.MAX_WAVE_SIZE;
+        return this.hpGrowth * modifiers.enemyHp * Math.max(1, oversize);
     }
 
     /** A boss stands in for a good part of its wave. When there are two, each has a bit less health. */
     public get bossHpMultiplier(): number {
         const { waveNumber } = this.gameState.waveState;
-        return this.hpGrowth * this.uncappedWaveSize(waveNumber) / Math.sqrt(bossesForWave(waveNumber).length);
+        return this.hpGrowth * this.uncappedWaveSize(waveNumber) / Math.sqrt(this.bossesInWave(waveNumber).length);
     }
 
     /** Taken off every hit on an armored enemy. */
@@ -96,7 +103,7 @@ export class BattleTDGameSimulator {
 
     private get hpGrowth(): number {
         return BattleTDGameSimulator.ENEMY_HP_SCALE
-            * Math.pow(BattleTDGameSimulator.ENEMY_HP_GROWTH, this.gameState.waveState.waveNumber - 1);
+            * Math.pow(this.gameState.rules.modifiers.enemyHpGrowth, this.gameState.waveState.waveNumber - 1);
     }
 
     /** Later waves arrive in a thicker stream. */
@@ -105,12 +112,16 @@ export class BattleTDGameSimulator {
     }
 
     /** Gold that a player would earn at the end of a round for having this much banked. */
-    public static interestOn(gold: number): number {
-        return Math.floor(gold / BattleTDGameSimulator.GOLD_PER_INTEREST);
+    public static interestOn(gold: number, { goldPerInterest }: Modifiers): number {
+        return Math.min(BattleTDGameSimulator.MAX_INTEREST, Math.floor(gold / goldPerInterest));
+    }
+
+    private bossesInWave(waveNumber: number): EnemyType[] {
+        return bossesInWave(this.gameState.rules, waveNumber);
     }
 
     public update(time: number, delta: number) {
-        if (this.isGameOver || this.gameState.playerState.relicOffer) {
+        if (!this.gameState.started || this.isGameOver || this.gameState.playerState.relicOffer) {
             return;
         }
         const waveState = this.gameState.waveState;
@@ -118,7 +129,9 @@ export class BattleTDGameSimulator {
             // battles have no time limit, they end when every enemy is dealt with
             if (waveState.enemiesRemaining <= 0) {
                 this.payWaveIncome();
-                this.offerRelics();
+                if (this.earnsRelic) {
+                    this.offerRelics();
+                }
                 this.startBuyPhase();
             }
             return;
@@ -161,9 +174,21 @@ export class BattleTDGameSimulator {
         }
     }
 
+    /** For an enemy killed by a Trade tower. Returns the gold that this pays right now, which most of the time is none. */
+    public payForKill(fraction: number): number {
+        this.tradeProgress += fraction;
+        // a bit less than 1, because a third three times doesn't quite add up to it
+        if (this.tradeProgress < 0.98) {
+            return 0;
+        }
+        this.tradeProgress = 0;
+        this.gameState.playerState.gold++;
+        return 1;
+    }
+
     /** The fraction of an enemy's health that the spell takes. */
     private get spellPower(): number {
-        return synergyBonuses(this.gameState.mapState)[SynergyId.Magic];
+        return synergyBonuses(this.gameState)[SynergyId.Magic];
     }
 
     public get canCastSpell(): boolean {
@@ -195,12 +220,17 @@ export class BattleTDGameSimulator {
         return rank => power * (rank == EnemyRank.Boss ? BattleTDGameSimulator.SPELL_BOSS_FACTOR : 1);
     }
 
-    /** After a boss wave, the player gets to pick a relic. */
+    /** After a boss wave, the player gets to pick a relic. On some days there is one to start with. */
+    private get earnsRelic(): boolean {
+        const { waveState: { waveNumber }, rules: { modifiers } } = this.gameState;
+        return waveNumber == 0 ? modifiers.startsWithRelic : this.bossesInWave(waveNumber).length > 0;
+    }
+
     private offerRelics() {
-        const { playerState, waveState } = this.gameState;
+        const { playerState } = this.gameState;
         const available = Object.values(RelicId).filter(relic => !playerState.relics.includes(relic));
-        if (bossesForWave(waveState.waveNumber).length > 0 && available.length > 0) {
-            playerState.relicOffer = this.shuffle(available).slice(0, RELIC_CHOICES);
+        if (available.length > 0) {
+            playerState.relicOffer = this.random.shuffle(available).slice(0, RELIC_CHOICES);
         }
     }
 
@@ -226,14 +256,14 @@ export class BattleTDGameSimulator {
     }
 
     public buyCard(shopIndex: number): boolean {
-        const { playerState, shopState } = this.gameState;
+        const { shopState } = this.gameState;
         const towerId = shopState.offerings[shopIndex];
-        const card = towerId && getTowerCard(towerId);
-        if (!card || !hasBenchRoom(this.gameState, card.towerId, BattleTDGameSimulator.BENCH_SIZE) || !this.spend(card.cost)) {
+        if (!towerId || !hasBenchRoom(this.gameState, towerId, BattleTDGameSimulator.BENCH_SIZE)
+            || !this.spend(towerCost(towerId, this.gameState.rules))) {
             return false;
         }
         shopState.offerings[shopIndex] = null;
-        this.addToBench(card.towerId);
+        this.addToBench(towerId);
         return true;
     }
 
@@ -281,7 +311,7 @@ export class BattleTDGameSimulator {
     public sellSelected() {
         const tower = this.isGameOver ? undefined : this.takeSelected();
         if (tower) {
-            this.gameState.playerState.gold += sellValue(tower);
+            this.gameState.playerState.gold += sellValue(tower, this.gameState.rules);
         }
     }
 
@@ -318,6 +348,17 @@ export class BattleTDGameSimulator {
         return mapState.towers[tile];
     }
 
+    /** Moves a tower to another tile. The caller checks that the tile is buildable. */
+    public moveTower(from: string, to: string): boolean {
+        const { mapState: { towers } } = this.gameState;
+        if (this.isGameOver || !towers[from] || towers[to]) {
+            return false;
+        }
+        towers[to] = towers[from];
+        delete towers[from];
+        return true;
+    }
+
     private spend(cost: number): boolean {
         if (this.isGameOver || this.gameState.playerState.gold < cost) {
             return false;
@@ -336,7 +377,7 @@ export class BattleTDGameSimulator {
     }
 
     private payWaveIncome() {
-        const { mapState, playerState, waveState } = this.gameState;
+        const { mapState, playerState, waveState, rules: { modifiers } } = this.gameState;
         if (waveState.waveNumber == 0) {
             return; // nothing has been fought yet, this is the start of the game
         }
@@ -345,14 +386,20 @@ export class BattleTDGameSimulator {
             playerState.score.flawless += FLAWLESS_POINTS_PER_WAVE * waveState.waveNumber;
         }
         waveState.lastIncome = (BattleTDGameSimulator.BASE_INCOME
-            + Math.floor(waveState.waveNumber / BattleTDGameSimulator.WAVES_PER_INCOME_RAISE))
-            * (playerState.relics.includes(RelicId.GoldenGoose) ? 2 : 1);
+            + Math.floor(waveState.waveNumber / BattleTDGameSimulator.WAVES_PER_INCOME_RAISE) + modifiers.income)
+            * (playerState.relics.includes(RelicId.GoldenGoose) ? 2 : 1)
+            + Object.values(mapState.towers).reduce((total, tower) => total + incomeOf(tower), 0);
         if (playerState.relics.includes(RelicId.PhoenixFeather)) {
             const { castle } = playerState;
             castle.hp = Math.min(castle.maxHp, castle.hp + FEATHER_HEAL);
         }
-        Object.values(mapState.towers).forEach(tower => tower.roundsSurvived++);
-        waveState.lastInterest = BattleTDGameSimulator.interestOn(playerState.gold);
+        Object.values(mapState.towers).forEach(tower => {
+            tower.roundsSurvived++;
+            if (isSupport(towerDefinitions[tower.towerId])) {
+                tower.xp += SUPPORT_XP_PER_ROUND * modifiers.towerXp * (playerState.relics.includes(RelicId.ApprenticeBook) ? 2 : 1);
+            }
+        });
+        waveState.lastInterest = BattleTDGameSimulator.interestOn(playerState.gold, modifiers);
         this.gainXp(BattleTDGameSimulator.XP_PER_WAVE);
         playerState.gold += waveState.lastIncome + waveState.lastInterest;
     }
@@ -390,12 +437,11 @@ export class BattleTDGameSimulator {
 
     private rollTower(): TowerId {
         const rarity = this.rollRarity();
-        const cards = towerCards.filter(card => card.rarity == rarity);
-        return cards[this.nextInt(cards.length)].towerId;
+        return this.random.pick(availableCards(this.gameState.rules, rarity)).towerId;
     }
 
     private rollRarity(): RarityType {
-        let roll = this.nextInt(100);
+        let roll = this.random.nextInt(100);
         const { odds } = this.playerLevel;
         return Object.values(RarityType).find(rarity => (roll -= odds[rarity]) < 0) ?? RarityType.Common;
     }
@@ -407,31 +453,20 @@ export class BattleTDGameSimulator {
 
     /** A few squads of different enemies, shuffled together. There is always one squad of weaker ones to swarm the path. */
     private rollWave(waveNumber: number): EnemyType[] {
-        const unlocked = this.shuffle(Object.values(EnemyType).filter(type => enemyUnlockWaves[type] <= waveNumber));
+        const { modifiers, roster: { unlockWaves } } = this.gameState.rules;
+        const unlocked = this.waveRandom.shuffle(Object.values(EnemyType).filter(type => (unlockWaves[type] ?? Infinity) <= waveNumber));
         const fodder = unlocked.find(type => enemyDefinitions[type].rank <= EnemyRank.Commander)!;
         const squadCount = Math.min(BattleTDGameSimulator.MAX_SQUADS, unlocked.length, 1 + Math.floor(waveNumber / 2));
         const squads = [fodder, ...unlocked.filter(type => type != fodder)].slice(0, squadCount);
-        const bosses = bossesForWave(waveNumber);
+        const bosses = this.bossesInWave(waveNumber);
         const waveSize = Math.min(BattleTDGameSimulator.MAX_WAVE_SIZE, this.uncappedWaveSize(waveNumber))
-            * (bosses.length > 0 ? BattleTDGameSimulator.ESCORT_SIZE : 1);
+            * (bosses.length > 0 ? BattleTDGameSimulator.ESCORT_SIZE : 1) * modifiers.waveSize;
         const squadSize = waveSize / squadCount;
-        const troops = this.shuffle(squads.flatMap(type => {
+        const troops = this.waveRandom.shuffle(squads.flatMap(type => {
             const count = Math.ceil(squadSize * squadSizeByRank[enemyDefinitions[type].rank]);
             return new Array<EnemyType>(count).fill(type);
         }));
         return [...bosses, ...troops];
-    }
-
-    private shuffle<T>(items: T[]): T[] {
-        for (let i = items.length - 1; i > 0; i--) {
-            const j = this.nextInt(i + 1);
-            [items[i], items[j]] = [items[j], items[i]];
-        }
-        return items;
-    }
-
-    private nextInt(maxExclusive: number) {
-        return Math.floor(this.random.random() * maxExclusive);
     }
 }
 

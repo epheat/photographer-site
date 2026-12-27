@@ -1,4 +1,4 @@
-import { PlayerState } from "@/phaser/battletd/model/GameState";
+import { GameState } from "@/phaser/battletd/model/GameState";
 import { playerProgress } from "@/phaser/battletd/model/PlayerLevel";
 
 /** Permanent bonuses. The player picks one after every boss. relics.png has their icons in this order. */
@@ -61,6 +61,6 @@ export const relicDescriptions: { [key in RelicId]: string } = {
 }
 
 /** How many towers can stand on the map at once. */
-export function towerLimit({ xp, relics }: PlayerState): number {
-    return playerProgress(xp).towerLimit + (relics.includes(RelicId.WarBanner) ? BANNER_TOWERS : 0);
+export function towerLimit({ playerState: { xp, relics }, rules }: GameState): number {
+    return playerProgress(xp).towerLimit + rules.modifiers.towerSlots + (relics.includes(RelicId.WarBanner) ? BANNER_TOWERS : 0);
 }

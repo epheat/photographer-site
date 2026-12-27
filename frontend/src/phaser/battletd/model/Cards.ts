@@ -1,4 +1,5 @@
-import {TowerId} from "@/phaser/battletd/model/Towers";
+import { GameRules } from "@/phaser/battletd/model/GameRules";
+import { SynergyId, towerDefinitions, TowerId } from "@/phaser/battletd/model/Towers";
 
 export enum RarityType {
     Common = "common",
@@ -32,6 +33,8 @@ const towersByRarity: { [key in RarityType]: TowerId[] } = {
         TowerId.WaterUrn,
         TowerId.EmberCandles,
         TowerId.ArcaneCandles,
+        TowerId.MarketStall,
+        TowerId.Beacon,
     ],
     [RarityType.Uncommon]: [
         TowerId.CompoundBow,
@@ -40,6 +43,8 @@ const towersByRarity: { [key in RarityType]: TowerId[] } = {
         TowerId.IceCrystal,
         TowerId.SparkTotem,
         TowerId.LavaPot,
+        TowerId.MoneyChanger,
+        TowerId.WarBell,
     ],
     [RarityType.Rare]: [
         TowerId.TeslaCoil,
@@ -47,16 +52,21 @@ const towersByRarity: { [key in RarityType]: TowerId[] } = {
         TowerId.Ballista,
         TowerId.FrostBow,
         TowerId.SporePot,
+        TowerId.Goldsmith,
+        TowerId.Watchtower,
     ],
     [RarityType.Epic]: [
         TowerId.ReactorCore,
         TowerId.StormBow,
         TowerId.TidePalm,
         TowerId.SunShrine,
+        TowerId.GoldenIdol,
     ],
     [RarityType.Legendary]: [
         TowerId.ElderTree,
         TowerId.AuroraDome,
+        TowerId.GoldenPyramid,
+        TowerId.Sanctum,
     ],
 }
 
@@ -65,4 +75,22 @@ export const towerCards: TowerCard[] = Object.values(RarityType).flatMap(rarity 
 
 export function getTowerCard(towerId: TowerId): TowerCard | undefined {
     return towerCards.find(card => card.towerId == towerId);
+}
+
+/** The synergies of a tower that are in this game. */
+export function towerSynergies(towerId: TowerId, { synergies }: GameRules): SynergyId[] {
+    return towerDefinitions[towerId].synergies.filter(synergy => synergies.includes(synergy));
+}
+
+/** The towers that the shop can offer. */
+export function availableCards(rules: GameRules, rarity: RarityType): TowerCard[] {
+    return towerCards.filter(({ towerId, rarity: cardRarity }) => {
+        const inGame = towerSynergies(towerId, rules).length;
+        const needed = rules.allowsPartialTowers ? 1 : towerDefinitions[towerId].synergies.length;
+        return cardRarity == rarity && inGame >= needed;
+    });
+}
+
+export function towerCost(towerId: TowerId, { modifiers }: GameRules): number {
+    return Math.max(1, (getTowerCard(towerId)?.cost ?? 0) - modifiers.discount);
 }

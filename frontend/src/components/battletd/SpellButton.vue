@@ -7,6 +7,7 @@
       :disabled="charge < 1"
       :aria-label="`Spell, ${playerState.mana} of ${cost} charged`"
       @click="toggle"
+      @pointerdown="startDrag"
   >
     <SynergyIcon :synergy="synergy" />
   </button>
@@ -14,6 +15,7 @@
 <script lang="ts">
 import { defineComponent, PropType } from "vue";
 import SynergyIcon from "@/components/battletd/SynergyIcon.vue";
+import { dragToMap } from "@/components/battletd/dragToMap";
 import { eventBus, events } from "@/phaser/battletd/events/EventBus";
 import { BattleTDGameSimulator } from "@/phaser/battletd/model/GameSimulator";
 import { PlayerState } from "@/phaser/battletd/model/GameState";
@@ -42,6 +44,16 @@ export default defineComponent({
     toggle() {
       eventBus.emit(events.toggleSpell);
     },
+    startDrag(event: PointerEvent) {
+      dragToMap(event, {
+        onStart: () => {
+          if (!this.playerState.aimingSpell) {
+            this.toggle();
+          }
+          return true;
+        },
+      });
+    },
   },
 })
 </script>
@@ -62,6 +74,7 @@ export default defineComponent({
   // a ring that fills up
   background: conic-gradient(#d08bff var(--charge), rgba(27, 29, 42, 0.85) 0);
   cursor: pointer;
+  touch-action: none; // it can be dragged
 
   &:disabled {
     cursor: default;

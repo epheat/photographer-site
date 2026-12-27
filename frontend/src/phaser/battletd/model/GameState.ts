@@ -1,26 +1,33 @@
 import { TowerId } from "@/phaser/battletd/model/Towers";
 import { RelicId } from "@/phaser/battletd/model/Relics";
 import { Score } from "@/phaser/battletd/model/Score";
+import { GameRules } from "@/phaser/battletd/model/GameRules";
 import { EnemyType } from "@/phaser/battletd/model/Enemies";
 
 export class BattleTDGameState implements GameState {
 
     version: string;
     seed: number;
+    rules: GameRules;
+    started: boolean;
+    battleSpeed: number = 1;
     playerState: PlayerState;
     mapState: MapState;
     shopState: ShopState;
     waveState: WaveState;
 
-    constructor() {
+    constructor(rules: GameRules, started: boolean = false) {
         this.version = "1.0";
         this.seed = Date.now();
+        this.rules = rules;
+        this.started = started;
         this.playerState = {
             gold: 10,
             xp: 0,
             bench: [],
             selectedCard: undefined,
             selectedTile: undefined,
+            movingTile: undefined,
             relics: [],
             relicOffer: undefined,
             mana: 0,
@@ -32,7 +39,8 @@ export class BattleTDGameState implements GameState {
             },
         }
         this.mapState = {
-            towers: {}
+            towers: {},
+            plots: [],
         };
         this.shopState = {
             offerings: [],
@@ -60,15 +68,17 @@ export class BattleTDGameState implements GameState {
 
 export interface GameState {
     version: string,
+    /** Decides what the shop offers, which is different every time. */
     seed: number,
+    rules: GameRules,
+    /** Nothing happens until the player starts the game. */
+    started: boolean,
+    /** Compared to normal, while the player fast-forwards. */
+    battleSpeed: number,
     playerState: PlayerState,
     mapState: MapState,
     shopState: ShopState,
     waveState: WaveState,
-}
-
-export function tileKey(col: number, row: number): string {
-    return `${col},${row}`;
 }
 
 /** A tower that the player owns. It keeps its stars and experience as it moves between the bench and the map. */
@@ -93,6 +103,8 @@ export interface PlayerState {
     /** The selected tower: an index on the bench, or a tile on the map. At most one of them is set. */
     selectedCard: number | undefined,
     selectedTile: string | undefined,
+    /** Where the tower stands that is being dragged to another place on the map. */
+    movingTile: string | undefined,
     relics: RelicId[],
     /** The relics to pick one from. The game waits for that. */
     relicOffer: RelicId[] | undefined,
@@ -107,7 +119,9 @@ export interface MapState {
     towers: {
         /** Keyed by map tile, see tileKey(). */
         [tile: string]: TowerInstance,
-    }
+    },
+    /** The marked tiles, see TowerPlot. */
+    plots: string[],
 }
 
 export interface ShopState {

@@ -19,6 +19,29 @@ export enum EnemyType {
     Skeleton = "Skeleton",
     Woolly = "Woolly",
     Yeti = "Yeti",
+    Boar = "Boar",
+    GreenSlimelet = "GreenSlimelet",
+    GreenSlime = "GreenSlime",
+    GreenSlimeKing = "GreenSlimeKing",
+    BlueSlimelet = "BlueSlimelet",
+    BlueSlime = "BlueSlime",
+    BlueSlimeKing = "BlueSlimeKing",
+    Viking = "Viking",
+    Nomad = "Nomad",
+    SkeletonGuard = "SkeletonGuard",
+    Mercenary = "Mercenary",
+    Necromancer = "Necromancer",
+    Fish = "Fish",
+    Pirate = "Pirate",
+    Turtle = "Turtle",
+    PirateGunner = "PirateGunner",
+    Crab = "Crab",
+    PirateCaptain = "PirateCaptain",
+    Ninja = "Ninja",
+    Ronin = "Ronin",
+    GoblinBlade = "GoblinBlade",
+    Samurai = "Samurai",
+    GoblinChief = "GoblinChief",
 
     // bosses
     GreenDragon = "GreenDragon",
@@ -26,6 +49,10 @@ export enum EnemyType {
     RedDragon = "RedDragon",
     PurpleDragon = "PurpleDragon",
     BlackDragon = "BlackDragon",
+    TanDragon = "TanDragon",
+    BronzeDragon = "BronzeDragon",
+    WhiteDragon = "WhiteDragon",
+    KingCrab = "KingCrab",
 }
 
 export enum EnemyRank {
@@ -59,25 +86,36 @@ export interface EnemyDefinition {
     readonly trait?: EnemyTrait,
 }
 
-/** The first wave that each enemy can appear in. Bosses have rounds of their own, see bossesForWave(). */
-export const enemyUnlockWaves: { [key in EnemyType]: number } = {
-    [EnemyType.Skeleton]: 1,
-    [EnemyType.Orc1]: 1,
-    [EnemyType.Orc2]: 2,
-    [EnemyType.Demon1]: 3,
-    [EnemyType.Orc3]: 4,
-    [EnemyType.Demon2]: 5,
-    [EnemyType.Woolly]: 6,
-    [EnemyType.Demon3]: 7,
-    [EnemyType.Orc4]: 8,
-    [EnemyType.Elk]: 9,
-    [EnemyType.Yeti]: 10,
-    [EnemyType.Minotaur]: 12,
-    [EnemyType.GreenDragon]: Infinity,
-    [EnemyType.BlueDragon]: Infinity,
-    [EnemyType.RedDragon]: Infinity,
-    [EnemyType.PurpleDragon]: Infinity,
-    [EnemyType.BlackDragon]: Infinity,
+/** The enemies that can show up in a game. */
+export interface Roster {
+    /** The first wave that each enemy can appear in. */
+    readonly unlockWaves: { readonly [key in EnemyType]?: number },
+    /** In the order that they appear in. They have rounds of their own, see bossesForWave(). */
+    readonly bosses: EnemyType[],
+}
+
+export const classicRoster: Roster = {
+    unlockWaves: {
+        [EnemyType.Skeleton]: 1,
+        [EnemyType.Orc1]: 1,
+        [EnemyType.Orc2]: 2,
+        [EnemyType.Demon1]: 3,
+        [EnemyType.Orc3]: 4,
+        [EnemyType.Demon2]: 5,
+        [EnemyType.Woolly]: 6,
+        [EnemyType.Demon3]: 7,
+        [EnemyType.Orc4]: 8,
+        [EnemyType.Elk]: 9,
+        [EnemyType.Yeti]: 10,
+        [EnemyType.Minotaur]: 12,
+    },
+    bosses: [
+        EnemyType.GreenDragon,
+        EnemyType.BlueDragon,
+        EnemyType.RedDragon,
+        EnemyType.PurpleDragon,
+        EnemyType.BlackDragon,
+    ],
 }
 
 /** How the walking frames are laid out in an enemy's spritesheet. */
@@ -87,29 +125,63 @@ export interface EnemySheet {
     readonly columns: number,
     /** Column where the walk cycle starts. */
     readonly walkStart: number,
+    /** Length of the walk cycle. */
+    readonly walkFrames: number,
     /** The direction that each row faces, from top to bottom. */
     readonly rows: Direction[],
 }
 
 const standardRows = [Direction.DOWN, Direction.UP, Direction.RIGHT, Direction.LEFT];
-const standardSheet: EnemySheet = { frameSize: 16, columns: 5, walkStart: 1, rows: standardRows };
+const standardSheet: EnemySheet = { frameSize: 16, columns: 5, walkStart: 1, walkFrames: 4, rows: standardRows };
+
+/** A sheet with nothing but the walk cycle in it. */
+function walkOnly(walkFrames: number): EnemySheet {
+    return { frameSize: 16, columns: walkFrames, walkStart: 0, walkFrames, rows: standardRows };
+}
 
 export function getEnemySheet(enemyType: EnemyType): EnemySheet {
     switch (enemyType) {
         case EnemyType.Elk:
-            return { frameSize: 16, columns: 4, walkStart: 0, rows: standardRows };
+            return { frameSize: 16, columns: 4, walkStart: 0, walkFrames: 4, rows: standardRows };
         case EnemyType.Minotaur: // has no row facing left, so the right one is mirrored
-            return { frameSize: 16, columns: 4, walkStart: 0, rows: [Direction.DOWN, Direction.UP, Direction.RIGHT] };
+            return { frameSize: 16, columns: 4, walkStart: 0, walkFrames: 4, rows: [Direction.DOWN, Direction.UP, Direction.RIGHT] };
         case EnemyType.Woolly:
-            return { frameSize: 16, columns: 4, walkStart: 0, rows: [Direction.RIGHT, Direction.LEFT, Direction.DOWN, Direction.UP] };
+            return { frameSize: 16, columns: 4, walkStart: 0, walkFrames: 4, rows: [Direction.RIGHT, Direction.LEFT, Direction.DOWN, Direction.UP] };
         case EnemyType.GreenDragon:
         case EnemyType.BlueDragon:
         case EnemyType.RedDragon:
         case EnemyType.PurpleDragon:
         case EnemyType.BlackDragon:
-            return { frameSize: 32, columns: 4, walkStart: 0, rows: [Direction.DOWN, Direction.UP, Direction.LEFT, Direction.RIGHT] };
-        default:
+        case EnemyType.TanDragon:
+        case EnemyType.BronzeDragon:
+        case EnemyType.WhiteDragon:
+            return { frameSize: 32, columns: 4, walkStart: 0, walkFrames: 4, rows: [Direction.DOWN, Direction.UP, Direction.LEFT, Direction.RIGHT] };
+        case EnemyType.GreenSlimelet:
+        case EnemyType.GreenSlime:
+        case EnemyType.GreenSlimeKing:
+        case EnemyType.BlueSlimelet:
+        case EnemyType.BlueSlime:
+        case EnemyType.BlueSlimeKing:
+            return walkOnly(6);
+        case EnemyType.Crab:
+        case EnemyType.KingCrab:
+            return walkOnly(3);
+        case EnemyType.Turtle:
+            return walkOnly(2);
+        case EnemyType.Fish:
+            return walkOnly(1);
+        case EnemyType.Orc1:
+        case EnemyType.Orc2:
+        case EnemyType.Orc3:
+        case EnemyType.Orc4:
+        case EnemyType.Demon1:
+        case EnemyType.Demon2:
+        case EnemyType.Demon3:
+        case EnemyType.Skeleton:
+        case EnemyType.Yeti:
             return standardSheet;
+        default:
+            return walkOnly(4);
     }
 }
 
@@ -278,13 +350,268 @@ export const enemyDefinitions: { [key in EnemyType]: EnemyDefinition } = {
         rank: EnemyRank.Boss,
         castleDamage: 8,
     },
+    [EnemyType.Boar]: {
+        enemyType: EnemyType.Boar,
+        baseHp: 130,
+        baseSpeed: 95,
+        baseResistances: [ ],
+        baseWeaknesses: [ ],
+        rank: EnemyRank.Soldier,
+        castleDamage: 1,
+        trait: EnemyTrait.Swift,
+    },
+    [EnemyType.GreenSlimelet]: {
+        enemyType: EnemyType.GreenSlimelet,
+        baseHp: 110,
+        baseSpeed: 75,
+        baseResistances: [ ],
+        baseWeaknesses: [ ],
+        rank: EnemyRank.Soldier,
+        castleDamage: 1,
+    },
+    [EnemyType.GreenSlime]: {
+        enemyType: EnemyType.GreenSlime,
+        baseHp: 280,
+        baseSpeed: 50,
+        baseResistances: [ ],
+        baseWeaknesses: [ ],
+        rank: EnemyRank.Commander,
+        castleDamage: 1,
+    },
+    [EnemyType.GreenSlimeKing]: {
+        enemyType: EnemyType.GreenSlimeKing,
+        baseHp: 800,
+        baseSpeed: 32,
+        baseResistances: [ ],
+        baseWeaknesses: [ ],
+        rank: EnemyRank.Elite,
+        castleDamage: 2,
+    },
+    [EnemyType.BlueSlimelet]: {
+        enemyType: EnemyType.BlueSlimelet,
+        baseHp: 120,
+        baseSpeed: 70,
+        baseResistances: [ ],
+        baseWeaknesses: [ ],
+        rank: EnemyRank.Soldier,
+        castleDamage: 1,
+    },
+    [EnemyType.BlueSlime]: {
+        enemyType: EnemyType.BlueSlime,
+        baseHp: 290,
+        baseSpeed: 48,
+        baseResistances: [ ],
+        baseWeaknesses: [ ],
+        rank: EnemyRank.Commander,
+        castleDamage: 1,
+    },
+    [EnemyType.BlueSlimeKing]: {
+        enemyType: EnemyType.BlueSlimeKing,
+        baseHp: 800,
+        baseSpeed: 32,
+        baseResistances: [ ],
+        baseWeaknesses: [ ],
+        rank: EnemyRank.Elite,
+        castleDamage: 2,
+    },
+    [EnemyType.Viking]: {
+        enemyType: EnemyType.Viking,
+        baseHp: 240,
+        baseSpeed: 58,
+        baseResistances: [ ],
+        baseWeaknesses: [ ],
+        rank: EnemyRank.Commander,
+        castleDamage: 1,
+        trait: EnemyTrait.Armored,
+    },
+    [EnemyType.Nomad]: {
+        enemyType: EnemyType.Nomad,
+        baseHp: 190,
+        baseSpeed: 52,
+        baseResistances: [ ],
+        baseWeaknesses: [ ],
+        rank: EnemyRank.Soldier,
+        castleDamage: 1,
+    },
+    [EnemyType.SkeletonGuard]: {
+        enemyType: EnemyType.SkeletonGuard,
+        baseHp: 230,
+        baseSpeed: 60,
+        baseResistances: [ ],
+        baseWeaknesses: [ ],
+        rank: EnemyRank.Commander,
+        castleDamage: 1,
+        trait: EnemyTrait.Shielded,
+    },
+    [EnemyType.Mercenary]: {
+        enemyType: EnemyType.Mercenary,
+        baseHp: 380,
+        baseSpeed: 65,
+        baseResistances: [ ],
+        baseWeaknesses: [ ],
+        rank: EnemyRank.Leader,
+        castleDamage: 1,
+        trait: EnemyTrait.Armored,
+    },
+    [EnemyType.Necromancer]: {
+        enemyType: EnemyType.Necromancer,
+        baseHp: 550,
+        baseSpeed: 42,
+        baseResistances: [ ],
+        baseWeaknesses: [ ],
+        rank: EnemyRank.Elite,
+        castleDamage: 2,
+        trait: EnemyTrait.Shielded,
+    },
+    [EnemyType.Fish]: {
+        enemyType: EnemyType.Fish,
+        baseHp: 90,
+        baseSpeed: 100,
+        baseResistances: [ ],
+        baseWeaknesses: [ ],
+        rank: EnemyRank.Soldier,
+        castleDamage: 1,
+        trait: EnemyTrait.Swift,
+    },
+    [EnemyType.Pirate]: {
+        enemyType: EnemyType.Pirate,
+        baseHp: 200,
+        baseSpeed: 52,
+        baseResistances: [ ],
+        baseWeaknesses: [ ],
+        rank: EnemyRank.Soldier,
+        castleDamage: 1,
+    },
+    [EnemyType.Turtle]: {
+        enemyType: EnemyType.Turtle,
+        baseHp: 260,
+        baseSpeed: 38,
+        baseResistances: [ ],
+        baseWeaknesses: [ ],
+        rank: EnemyRank.Commander,
+        castleDamage: 1,
+        trait: EnemyTrait.Armored,
+    },
+    [EnemyType.PirateGunner]: {
+        enemyType: EnemyType.PirateGunner,
+        baseHp: 330,
+        baseSpeed: 62,
+        baseResistances: [ ],
+        baseWeaknesses: [ ],
+        rank: EnemyRank.Leader,
+        castleDamage: 1,
+        trait: EnemyTrait.Shielded,
+    },
+    [EnemyType.Crab]: {
+        enemyType: EnemyType.Crab,
+        baseHp: 420,
+        baseSpeed: 48,
+        baseResistances: [ ],
+        baseWeaknesses: [ ],
+        rank: EnemyRank.Leader,
+        castleDamage: 1,
+        trait: EnemyTrait.Armored,
+    },
+    [EnemyType.PirateCaptain]: {
+        enemyType: EnemyType.PirateCaptain,
+        baseHp: 650,
+        baseSpeed: 42,
+        baseResistances: [ ],
+        baseWeaknesses: [ ],
+        rank: EnemyRank.Elite,
+        castleDamage: 2,
+    },
+    [EnemyType.Ninja]: {
+        enemyType: EnemyType.Ninja,
+        baseHp: 110,
+        baseSpeed: 95,
+        baseResistances: [ ],
+        baseWeaknesses: [ ],
+        rank: EnemyRank.Soldier,
+        castleDamage: 1,
+        trait: EnemyTrait.Swift,
+    },
+    [EnemyType.Ronin]: {
+        enemyType: EnemyType.Ronin,
+        baseHp: 230,
+        baseSpeed: 55,
+        baseResistances: [ ],
+        baseWeaknesses: [ ],
+        rank: EnemyRank.Commander,
+        castleDamage: 1,
+    },
+    [EnemyType.GoblinBlade]: {
+        enemyType: EnemyType.GoblinBlade,
+        baseHp: 320,
+        baseSpeed: 65,
+        baseResistances: [ ],
+        baseWeaknesses: [ ],
+        rank: EnemyRank.Leader,
+        castleDamage: 1,
+        trait: EnemyTrait.Shielded,
+    },
+    [EnemyType.Samurai]: {
+        enemyType: EnemyType.Samurai,
+        baseHp: 380,
+        baseSpeed: 55,
+        baseResistances: [ ],
+        baseWeaknesses: [ ],
+        rank: EnemyRank.Leader,
+        castleDamage: 1,
+        trait: EnemyTrait.Armored,
+    },
+    [EnemyType.GoblinChief]: {
+        enemyType: EnemyType.GoblinChief,
+        baseHp: 620,
+        baseSpeed: 42,
+        baseResistances: [ ],
+        baseWeaknesses: [ ],
+        rank: EnemyRank.Elite,
+        castleDamage: 2,
+    },
+    [EnemyType.TanDragon]: {
+        enemyType: EnemyType.TanDragon,
+        baseHp: BOSS_BASE_HP,
+        baseSpeed: 28,
+        baseResistances: [ ],
+        baseWeaknesses: [ ],
+        rank: EnemyRank.Boss,
+        castleDamage: 8,
+    },
+    [EnemyType.BronzeDragon]: {
+        enemyType: EnemyType.BronzeDragon,
+        baseHp: 0.8 * BOSS_BASE_HP,
+        baseSpeed: 28,
+        baseResistances: [ ],
+        baseWeaknesses: [ ],
+        rank: EnemyRank.Boss,
+        castleDamage: 8,
+        trait: EnemyTrait.Armored,
+    },
+    [EnemyType.WhiteDragon]: {
+        enemyType: EnemyType.WhiteDragon,
+        baseHp: BOSS_BASE_HP,
+        baseSpeed: 28,
+        baseResistances: [ ],
+        baseWeaknesses: [ ],
+        rank: EnemyRank.Boss,
+        castleDamage: 8,
+    },
+    [EnemyType.KingCrab]: {
+        enemyType: EnemyType.KingCrab,
+        baseHp: 0.9 * BOSS_BASE_HP,
+        baseSpeed: 28,
+        baseResistances: [ ],
+        baseWeaknesses: [ ],
+        rank: EnemyRank.Boss,
+        castleDamage: 8,
+        trait: EnemyTrait.Shielded,
+    },
 }
 
 /**
  * --- BOSSES ---
  */
-
-const WAVES_PER_BOSS = 5;
 
 export interface BossDefinition {
     readonly name: string,
@@ -297,6 +624,12 @@ export interface BossDefinition {
     readonly enrages?: boolean,
     /** Calls in some of these every now and then. */
     readonly summons?: EnemyType,
+    /** Speeds up the enemies around it every now and then. */
+    readonly hastens?: boolean,
+    /** Gives the enemies around it a shield every now and then. */
+    readonly shieldsOthers?: boolean,
+    /** Its shield grows back every now and then, and blocks this many hits. */
+    readonly shell?: number,
 }
 
 export const bossDefinitions: { [key in EnemyType]?: BossDefinition } = {
@@ -310,15 +643,18 @@ export const bossDefinitions: { [key in EnemyType]?: BossDefinition } = {
         freezesTowers: true,
         summons: EnemyType.Demon1,
     },
+    [EnemyType.TanDragon]: { name: "Dune Dragon", description: "Speeds up nearby enemies", hastens: true },
+    [EnemyType.BronzeDragon]: { name: "Stone Dragon", description: "Armored" },
+    [EnemyType.WhiteDragon]: { name: "Blizzard Dragon", description: "Shields nearby enemies", shieldsOthers: true },
+    [EnemyType.KingCrab]: { name: "King Crab", description: "Its shield keeps growing back", shell: 12 },
 }
 
-/** Every fifth wave has a boss. Once all of them have been met, they start coming in pairs. */
-export function bossesForWave(waveNumber: number): EnemyType[] {
-    if (waveNumber == 0 || waveNumber % WAVES_PER_BOSS != 0) {
+/** Every so many waves there is a boss. Once all of them have been met, they start coming in pairs. */
+export function bossesForWave(waveNumber: number, bosses: EnemyType[], wavesPerBoss: number): EnemyType[] {
+    if (waveNumber == 0 || waveNumber % wavesPerBoss != 0) {
         return [];
     }
-    const bosses = Object.keys(bossDefinitions) as EnemyType[];
-    const index = waveNumber / WAVES_PER_BOSS - 1;
+    const index = waveNumber / wavesPerBoss - 1;
     const boss = bosses[index % bosses.length];
     return index < bosses.length ? [boss] : [boss, bosses[(index + 1) % bosses.length]];
 }

@@ -4,8 +4,10 @@
     <div class="choices">
       <button v-for="relic in relics" :key="relic" type="button" @click="pick(relic)">
         <RelicIcon :relic="relic" :scale="4" />
-        <strong>{{ relic }}</strong>
-        <span>{{ relicDescriptions[relic] }}</span>
+        <div>
+          <strong>{{ relic }}</strong>
+          <span>{{ relicDescriptions[relic] }}</span>
+        </div>
       </button>
     </div>
   </div>
@@ -76,15 +78,44 @@ export default defineComponent({
     cursor: pointer;
     transition: transform 0.15s, border-color 0.15s;
 
-    &:hover, &:focus-visible {
+    &:focus-visible {
       border-color: var(--td-accent);
       outline: none;
-      transform: translateY(-4px);
     }
+    @media (hover: hover) {
+      &:hover {
+        border-color: var(--td-accent);
+        transform: translateY(-4px);
+      }
+    }
+  }
+  div {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
   }
   strong {
     color: var(--td-text);
     font-size: 16px;
+  }
+}
+
+@container battletd (max-width: 560px) {
+  .choices {
+    flex-direction: column;
+    width: calc(100% - 32px);
+
+    button {
+      flex-direction: row;
+      gap: 14px;
+      width: 100%;
+      min-height: 0;
+      padding: 12px 14px;
+      text-align: left;
+    }
+    div {
+      gap: 2px;
+    }
   }
 }
 </style>

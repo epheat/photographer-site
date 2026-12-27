@@ -10,8 +10,9 @@
           <span>{{ score[part].toLocaleString() }}</span>
         </div>
         <GameButton variant="primary" @click="$emit('restart')">Play again</GameButton>
+        <GameButton @click="$emit('leave')">Other maps</GameButton>
       </div>
-      <Leaderboard />
+      <Leaderboard :day="gameState.rules.daily?.day" />
     </div>
   </div>
 </template>
@@ -25,7 +26,7 @@ import { Score, scoreLabels, totalScore } from "@/phaser/battletd/model/Score";
 
 export default defineComponent({
   components: {GameButton, Leaderboard},
-  emits: ['restart'],
+  emits: ['restart', 'leave'],
   props: {
     gameState: {
       type: Object as PropType<GameState>,
@@ -47,7 +48,7 @@ export default defineComponent({
   },
   // before the leaderboard inside loads, because that is what saves it
   created() {
-    keepRun({ score: this.total, wave: this.gameState.waveState.waveNumber });
+    keepRun({ score: this.total, wave: this.gameState.waveState.waveNumber }, this.gameState.rules.daily?.day);
   },
 })
 </script>
@@ -96,6 +97,31 @@ export default defineComponent({
   }
   .battletd-button {
     margin-top: 16px;
+
+    & + .battletd-button {
+      margin-top: 8px;
+    }
+  }
+}
+
+@container battletd (max-width: 560px) {
+  .battletd-game-over {
+    justify-content: flex-start;
+    gap: 12px;
+    padding: 20px 0;
+    overflow-y: auto;
+
+    h2 {
+      font-size: 22px;
+    }
+  }
+  .columns {
+    flex-direction: column;
+    align-items: center;
+    gap: 20px;
+  }
+  .score {
+    width: 260px;
   }
 }
 </style>

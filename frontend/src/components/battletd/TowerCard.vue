@@ -4,12 +4,12 @@
       class="battletd-tower-card"
       :class="[`rarity-${card.rarity}`, { selected, compact, combined: stars > 1, 'max-stars': stars == 3, frozen, 'has-copies': owned > 0 && !purchaseResult }]"
       :disabled="disabled"
-      :title="title"
+      :aria-label="tower && label"
       @click="$emit('clickTowerCard', card.towerId)"
   >
     <div v-if="purchaseResult" class="trail" :class="purchaseResult" />
     <div class="tower-image">
-      <TowerSprite :towerId="card.towerId" :scale="compact ? 3 : 4" />
+      <TowerSprite :towerId="card.towerId" :scale="compact ? 2.5 : 4" />
       <Confetti v-if="compact && stars > 1" :count="stars == 2 ? 18 : 42" :reach="stars == 2 ? 80 : 150" />
       <div class="stars" v-if="stars > 1">{{ "★".repeat(stars) }}</div>
       <div class="level" v-if="level > 1">{{ level }}</div>
@@ -17,27 +17,26 @@
     <template v-if="!compact">
       <div class="name">{{ card.towerId }}</div>
       <div class="synergies">
-        <SynergyIcon v-for="synergy in definition.synergies" :key="synergy" :synergy="synergy" />
+        <SynergyIcon v-for="synergy in synergies" :key="synergy" :synergy="synergy" />
       </div>
       <div class="description">{{ definition.description }}</div>
       <div class="owned">{{ owned > 0 ? `${owned} owned` : "" }}</div>
       <dl class="stats">
-        <div><dt>Damage</dt><dd>{{ damage }}</dd></div>
-        <div><dt>Shots/s</dt><dd>{{ shotsPerSecond }}</dd></div>
-        <div><dt>Range</dt><dd>{{ definition.minRange ? `${definition.minRange}-` : "" }}{{ definition.range }}</dd></div>
+        <div v-for="(value, name) in stats" :key="name"><dt>{{ name }}</dt><dd>{{ value }}</dd></div>
       </dl>
       <div class="cost">
         <div class="coin" />
-        {{ card.cost }}
+        {{ towerCost(card.towerId, rules) }}
       </div>
     </template>
   </button>
 </template>
 <script lang="ts">
-import { TowerCard } from "@/phaser/battletd/model/Cards";
-import { TowerDefinition, towerDefinitions } from "@/phaser/battletd/model/Towers";
+import { TowerCard, towerCost, towerSynergies } from "@/phaser/battletd/model/Cards";
+import { GameRules } from "@/phaser/battletd/model/GameRules";
+import { AURA_REACH, isSupport, SynergyId, TowerDefinition, towerDefinitions } from "@/phaser/battletd/model/Towers";
 import { TowerInstance } from "@/phaser/battletd/model/GameState";
-import { levelForXp, PurchaseResult, towerStats } from "@/phaser/battletd/model/Upgrades";
+import { levelForXp, PurchaseResult } from "@/phaser/battletd/model/Upgrades";
 import Confetti from "@/components/battletd/Confetti.vue";
 import SynergyIcon from "@/components/battletd/SynergyIcon.vue";
 import TowerSprite from "@/components/battletd/TowerSprite.vue";
@@ -51,6 +50,10 @@ export default defineComponent({
       type: Object as PropType<TowerCard>,
       required: true,
     },
+    rules: {
+      type: Object as PropType<GameRules>,
+      required: true,
+    },
     selected: Boolean,
     disabled: Boolean,
     frozen: Boolean, // held in the shop for the next round
@@ -62,6 +65,9 @@ export default defineComponent({
     },
     purchaseResult: String as PropType<PurchaseResult>, // for an offer in the shop
   },
+  methods: {
+    towerCost,
+  },
   computed: {
     definition(): TowerDefinition {
       return towerDefinitions[this.card.towerId];
@@ -72,21 +78,30 @@ export default defineComponent({
     level(): number {
       return levelForXp(this.tower?.xp ?? 0);
     },
-    title(): string {
-      if (!this.tower) {
-        return `${this.card.towerId}: ${this.definition.description}`;
+    label(): string {
+      return `${this.card.towerId}, ${this.stars} star, level ${this.level}`;
+    },
+    synergies(): SynergyId[] {
+      return towerSynergies(this.card.towerId, this.rules);
+    },
+    stats(): { [name: string]: string } {
+      if (isSupport(this.definition)) {
+        const { damage, fireRate, range } = this.definition.aura;
+        const percent = (fraction: number) => `+${Math.round(100 * fraction)}%`;
+        return {
+          ...(damage && { Damage: percent(damage) }),
+          ...(fireRate && { Speed: percent(fireRate) }),
+          ...(range && { Range: percent(range) }),
+          Reach: `${AURA_REACH} tiles`,
+        };
       }
-      const { damage, reloadTime, range } = towerStats(this.tower);
-      return `${this.card.towerId} ${"★".repeat(this.stars)}, level ${this.level}\n${this.definition.synergies.join(", ")}\n`
-        + `${Math.round(damage)} damage, ${(1000 / reloadTime).toFixed(1)} shots/s, ${Math.round(range)} range`;
+      const { projectile: { impactDamage, volley }, reloadTime, range } = this.definition;
+      return {
+        Damage: volley ? `${volley.count}x${impactDamage}` : `${impactDamage}`,
+        "Shots/s": (1000 / reloadTime).toFixed(1),
+        Range: `${range}`, // the details of a tower on the bench have its minimum range too
+      };
     },
-    damage(): string {
-      const { impactDamage, volley } = this.definition.projectile;
-      return volley ? `${volley.count} x ${impactDamage}` : `${impactDamage}`;
-    },
-    shotsPerSecond(): string {
-      return (1000 / this.definition.reloadTime).toFixed(1);
-    }
   }
 })
 </script>
@@ -107,7 +122,8 @@ export default defineComponent({
   flex-direction: column;
   box-sizing: border-box;
   position: relative;
-  width: 134px;
+  width: 100%;
+  min-width: 0;
   padding: 6px;
   border: 1px solid var(--td-border);
   border-radius: 12px;
@@ -118,9 +134,15 @@ export default defineComponent({
   cursor: pointer;
   transition: transform 0.15s, border-color 0.15s;
 
-  &:hover:not(:disabled), &:focus-visible {
+  &:focus-visible {
     border-color: var(--rarity);
-    transform: translateY(-3px);
+  }
+  // a touch screen would leave the last card that was tapped like this
+  @media (hover: hover) {
+    &:hover:not(:disabled) {
+      border-color: var(--rarity);
+      transform: translateY(-3px);
+    }
   }
   &:focus-visible {
     outline: 2px solid var(--td-accent);
@@ -132,8 +154,6 @@ export default defineComponent({
   }
 
   &.compact {
-    flex: none;
-    width: 56px;
     padding: 3px;
     border-radius: 10px;
   }
@@ -299,6 +319,7 @@ export default defineComponent({
 .stats {
   margin: 4px 4px 8px;
   font-size: 12px;
+  white-space: nowrap;
 
   div {
     display: flex;
@@ -310,6 +331,38 @@ export default defineComponent({
   dd {
     margin: 0;
     font-weight: 600;
+  }
+}
+
+// up to four of them have to fit side by side
+@container battletd (max-width: 560px) {
+  .battletd-tower-card:not(.compact) {
+    padding: 4px;
+
+    .tower-image {
+      padding: 4px 0;
+    }
+    .name {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 30px;
+      margin-top: 4px;
+      font-size: 13px;
+      line-height: 1.1;
+    }
+    .synergies {
+      margin: 4px 0;
+    }
+    .description, .stats {
+      font-size: 11px;
+    }
+    .description {
+      min-height: 39px;
+    }
+    .stats {
+      margin: 2px 0 6px;
+    }
   }
 }
 

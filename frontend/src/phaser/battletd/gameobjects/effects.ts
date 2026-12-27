@@ -62,6 +62,16 @@ export function createEffectTextures(scene: Phaser.Scene) {
   graphics.fillStyle(0xb4e35a).fillCircle(4, 4, 2).fillCircle(7, 6, 1.5);
   graphics.generateTexture('spore', 10, 10).clear();
 
+  graphics.fillStyle(0x7a4a00).fillEllipse(5, 5, 10, 10);
+  graphics.fillStyle(0xffc93a).fillEllipse(5, 5, 8, 8);
+  graphics.fillStyle(0xfff0a8).fillRect(4, 3, 2, 4);
+  graphics.generateTexture('coin', 10, 10).clear();
+
+  graphics.fillStyle(0xc9761a).fillCircle(6, 6, 6);
+  graphics.fillStyle(0xffd23a).fillCircle(5, 5, 4);
+  graphics.fillStyle(0xfff6c0).fillRect(3, 3, 2, 2);
+  graphics.generateTexture('molten-gold', 12, 12).clear();
+
   // enemy traits
   graphics.fillStyle(0x2b2f3f).fillRect(0, 0, 9, 6).fillTriangle(0, 6, 9, 6, 4.5, 11);
   graphics.fillStyle(0xd5dbe6).fillRect(1, 1, 7, 5).fillTriangle(1, 6, 8, 6, 4.5, 9.5);
@@ -147,6 +157,8 @@ export interface BlastColors {
 }
 export const fireColors: BlastColors = { ring: 0xffa630, particles: [0xfff0b0, 0xffa630, 0xe0482a, 0x5a4a44] };
 export const sporeColors: BlastColors = { ring: 0xa8d84a, particles: [0xe6ffb0, 0xa8d84a, 0x7a4a9c] };
+
+export const goldColors: BlastColors = { ring: 0xffd23a, particles: [0xfff6c0, 0xffd23a, 0xc9761a] };
 
 /** A blast whose ring grows to exactly the splash radius, so what you see is what gets hit. */
 export function explosion(scene: Phaser.Scene, at: Point, radius: number, colors: BlastColors = fireColors) {
@@ -308,6 +320,18 @@ export function levelUp(scene: Phaser.Scene, at: Point) {
   scene.tweens.add({ targets: label, y: at.y - 28, alpha: 0, delay: 200, duration: 700, onComplete: () => label.destroy() });
 }
 
+/** A coin that pops up where an enemy was, and fades. */
+export function coinPop(scene: Phaser.Scene, at: Point) {
+  const coin = scene.add.image(at.x, at.y, 'coin').setDepth(Depth.Effect);
+  scene.tweens.add({ targets: coin, y: at.y - 22, alpha: 0, duration: 650, ease: 'Cubic.easeOut', onComplete: () => coin.destroy() });
+}
+
+/** A ring around a boss that is helping the enemies near it. */
+export function rallyPulse(scene: Phaser.Scene, at: Point, radius: number, color: number) {
+  const ring = scene.add.circle(at.x, at.y, radius, color, 0.25).setStrokeStyle(2, color).setDepth(Depth.Effect).setScale(0.1);
+  scene.tweens.add({ targets: ring, scale: 1, alpha: 0, duration: 600, ease: 'Cubic.easeOut', onComplete: () => ring.destroy() });
+}
+
 /** Gold coins flying out of a tower that was just sold. */
 export function soldBurst(scene: Phaser.Scene, at: Point) {
   burst(scene, 'sold', at, 12, {
@@ -323,8 +347,8 @@ export function flyToBench(scene: Phaser.Scene, tower: Phaser.GameObjects.Compon
   const sprite = scene.add.sprite(tower.x, tower.y, texture, frame).setDepth(Depth.Overlay);
   scene.tweens.add({
     targets: sprite,
-    x: scene.scale.width / 2,
-    y: scene.scale.height + 20,
+    x: scene.cameras.main.worldView.centerX,
+    y: scene.cameras.main.worldView.bottom + 20,
     scale: 2,
     duration: 450,
     ease: 'Cubic.easeIn',

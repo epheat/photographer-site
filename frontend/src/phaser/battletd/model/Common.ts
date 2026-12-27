@@ -12,3 +12,11 @@ export enum Direction {
     LEFT = "L",
     RIGHT = "R",
 }
+
+/** Width and height of a map tile in pixels. */
+export const TILE_SIZE = 16;
+
+/** Identifies a tile of the map. */
+export function tileKey(col: number, row: number): string {
+    return `${col},${row}`;
+}

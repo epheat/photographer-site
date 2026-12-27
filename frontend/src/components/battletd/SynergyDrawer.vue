@@ -37,9 +37,10 @@
 <script lang="ts">
 import { defineComponent, PropType } from "vue";
 import SynergyIcon from "@/components/battletd/SynergyIcon.vue";
+import { towerSynergies } from "@/phaser/battletd/model/Cards";
 import { GameState } from "@/phaser/battletd/model/GameState";
 import { synergyDefinitions, SynergyProgress, synergyProgress, SynergyTier } from "@/phaser/battletd/model/Synergies";
-import { SynergyId, towerDefinitions } from "@/phaser/battletd/model/Towers";
+import { SynergyId } from "@/phaser/battletd/model/Towers";
 
 interface OwnedSynergy extends SynergyProgress {
   id: SynergyId,
@@ -63,13 +64,13 @@ export default defineComponent({
   computed: {
     // only the ones that the player has a tower for, the furthest along first
     synergies(): OwnedSynergy[] {
-      const { playerState, mapState } = this.gameState;
+      const { playerState, mapState, rules } = this.gameState;
       const owned = new Set([...playerState.bench, ...Object.values(mapState.towers)]
-        .flatMap(tower => towerDefinitions[tower.towerId].synergies));
+        .flatMap(tower => towerSynergies(tower.towerId, rules)));
       return Object.values(SynergyId)
         .filter(id => owned.has(id))
         .map(id => {
-          const progress = synergyProgress(mapState, id);
+          const progress = synergyProgress(this.gameState, id);
           return { id, ...progress, goal: (progress.next ?? progress.active)!.count };
         })
         .sort((a, b) => b.count - a.count);

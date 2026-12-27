@@ -1,16 +1,22 @@
 <template>
-  <div class="battletd-wave-preview">
-    <strong>Next</strong>
-    <div v-for="squad in squads" :key="squad.type" class="squad" :title="squad.trait && traitDescriptions[squad.trait]">
-      <div class="sprite" :style="squad.sprite" />
-      <div>
-        <div class="count">{{ squad.name ?? `x${squad.count}` }}</div>
-        <div v-if="squad.trait" class="trait" :class="squad.trait.toLowerCase()">
-          <GameIcon :path="traitIcons[squad.trait]" /> {{ squad.trait }}
+  <button type="button" class="battletd-wave-preview" @click="showTraits = !showTraits">
+    <div class="squads">
+      <div v-for="squad in squads" :key="squad.type" class="squad">
+        <div class="sprite" :style="squad.sprite" />
+        <div>
+          <div class="count">{{ squad.name ?? `x${squad.count}` }}</div>
+          <div v-if="squad.trait" class="trait" :class="squad.trait.toLowerCase()">
+            <GameIcon :path="traitIcons[squad.trait]" /> {{ squad.trait }}
+          </div>
         </div>
       </div>
     </div>
-  </div>
+    <template v-if="showTraits">
+      <div v-for="trait in traits" :key="trait" class="trait" :class="trait.toLowerCase()">
+        <GameIcon :path="traitIcons[trait]" /> {{ traitDescriptions[trait] }}
+      </div>
+    </template>
+  </button>
 </template>
 <script lang="ts">
 import { defineComponent, PropType, StyleValue } from "vue";
@@ -18,8 +24,9 @@ import GameIcon from "@/components/battletd/GameIcon.vue";
 import { traitIcons } from "@/components/battletd/icons";
 import { enemyImages } from "@/phaser/battletd/model/EnemyImages";
 import {
-  bossDefinitions, enemyDefinitions, EnemyTrait, EnemyType, getEnemySheet, traitDescriptions
+  bossDefinitions, EnemyTrait, EnemyType, getEnemySheet, traitDescriptions
 } from "@/phaser/battletd/model/Enemies";
+import { enemyTrait, Modifiers } from "@/phaser/battletd/model/DailyRules";
 import { Direction } from "@/phaser/battletd/model/Common";
 
 interface Squad {
@@ -38,20 +45,28 @@ export default defineComponent({
       type: Array as PropType<EnemyType[]>,
       required: true,
     },
+    modifiers: {
+      type: Object as PropType<Modifiers>,
+      required: true,
+    },
   },
   data() {
     return {
+      showTraits: false,
       traitDescriptions,
       traitIcons,
     }
   },
   computed: {
+    traits(): EnemyTrait[] {
+      return Object.values(EnemyTrait).filter(trait => this.squads.some(squad => squad.trait == trait));
+    },
     squads(): Squad[] {
       return [...new Set(this.enemies)].map(type => ({
         type,
         name: bossDefinitions[type]?.name,
         count: this.enemies.filter(enemy => enemy == type).length,
-        trait: enemyDefinitions[type].trait,
+        trait: enemyTrait(type, this.modifiers),
         sprite: this.spriteStyle(type),
       }));
     },
@@ -75,13 +90,27 @@ export default defineComponent({
   position: absolute;
   bottom: 6px;
   left: 8px;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 5px 12px;
+  max-width: calc(100% - 60px); // leaves the synergies in view
+  padding: 5px 10px;
+  border: none;
   border-radius: 10px;
   background-color: rgba(27, 29, 42, 0.85);
+  color: var(--td-text);
+  font: inherit;
   font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+
+  > .trait {
+    margin: 4px 0;
+  }
+}
+
+.squads {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
 }
 
 .squad {

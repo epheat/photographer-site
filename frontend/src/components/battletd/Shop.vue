@@ -7,8 +7,8 @@
         <span class="notice" v-if="benchFull">Bench full</span>
       </div>
       <GameButton
+          class="refresh"
           :disabled="gold < refreshCost"
-          title="Each refresh costs 1 more, until the next round"
           @click="refresh"
       >
         Refresh <span class="coin" /> {{ refreshCost }}
@@ -17,7 +17,6 @@
         <GameButton
             :variant="locked ? 'primary' : 'default'"
             :aria-pressed="locked"
-            title="Keep these towers for the next round"
             @click="toggleLock"
         >
           {{ locked ? "Locked" : "Lock" }}
@@ -29,34 +28,35 @@
         <strong>Level {{ level.level }}</strong>
         <div class="xp-bar"><div :style="{ width: `${xpPercent}%` }"/><span>{{ xpText }}</span></div>
       </div>
-      <GameButton :disabled="!level.xpToNext || gold < xpCost" @click="buyXp">
+      <GameButton class="buy-xp" :disabled="!level.xpToNext || gold < xpCost" @click="buyXp">
         +{{ xpPerPurchase }} XP <span class="coin" /> {{ xpCost }}
       </GameButton>
-      <div class="odds" title="Chance of each rarity at your level">
-        <span v-for="(chance, rarity) in level.odds" :key="rarity" :class="`rarity-${rarity}`" :title="rarity">{{ chance }}%</span>
+      <div class="odds">
+        <span v-for="(chance, rarity) in level.odds" :key="rarity" :class="`rarity-${rarity}`">{{ chance }}%</span>
       </div>
     </div>
-    <div class="cards-container">
+    <div class="cards-container" :style="{ '--narrow-columns': narrowColumns }">
       <template v-for="(card, index) in cards" :key="index">
         <TowerCard
             v-if="card"
             :card="card"
+            :rules="gameState.rules"
             :frozen="locked"
             :owned="countOwned(gameState, card.towerId)"
             :purchaseResult="purchaseResult(gameState, card.towerId)"
-            :disabled="!hasRoom(card) || card.cost > gold"
+            :disabled="!hasRoom(card) || towerCost(card.towerId, gameState.rules) > gold"
             @clickTowerCard="buyCard(index)"
         />
         <div v-else class="sold">Sold</div>
       </template>
-      <div v-for="level in lockedSlotLevels" :key="`level-${level}`" class="sold">Unlocks at level {{ level }}</div>
+      <div v-for="level in lockedSlotLevels" :key="`level-${level}`" class="sold locked">Level {{ level }}</div>
     </div>
   </div>
 </template>
 <script lang="ts">
 import { defineComponent, PropType } from "vue";
 import GameButton from "@/components/battletd/GameButton.vue";
-import {getTowerCard, TowerCard as TowerCardDef} from "@/phaser/battletd/model/Cards";
+import {getTowerCard, TowerCard as TowerCardDef, towerCost} from "@/phaser/battletd/model/Cards";
 import TowerCard from "@/components/battletd/TowerCard.vue";
 import {eventBus, events} from "@/phaser/battletd/events/EventBus";
 import {GameState} from "@/phaser/battletd/model/GameState";
@@ -91,6 +91,10 @@ export default defineComponent({
       const { length } = this.cards;
       return Array.from({ length: MAX_SHOP_SIZE - length }, (_, i) => levelForShopSize(length + i + 1));
     },
+    /** On a small screen, a slot that is still locked doesn't get as much room. */
+    narrowColumns(): string {
+      return [...this.cards.map(() => "minmax(0, 1fr)"), ...this.lockedSlotLevels.map(() => "minmax(0, 0.4fr)")].join(" ");
+    },
     gold(): number {
       return this.gameState.playerState.gold;
     },
@@ -116,6 +120,7 @@ export default defineComponent({
   methods: {
     countOwned,
     purchaseResult,
+    towerCost,
     hasRoom(card: TowerCardDef): boolean {
       return hasBenchRoom(this.gameState, card.towerId, BattleTDGameSimulator.BENCH_SIZE);
     },
@@ -150,6 +155,25 @@ export default defineComponent({
   align-items: center;
   gap: 8px;
   margin-bottom: 12px;
+}
+
+@container battletd (max-width: 560px) {
+  .battletd-shop {
+    padding: 8px;
+  }
+  .controls {
+    grid-template-columns: 1fr auto;
+    gap: 6px;
+    margin-bottom: 8px;
+
+    // the controls of the shop itself first, and then everything about levels
+    .title { order: 1; }
+    .pair { order: 2; }
+    .player-level { order: 3; }
+    .buy-xp { order: 4; }
+    .odds { order: 5; }
+    .refresh { order: 6; }
+  }
 }
 
 .title, .player-level {
@@ -228,8 +252,14 @@ export default defineComponent({
 }
 
 .cards-container {
-  display: flex;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+
+  @container battletd (max-width: 560px) {
+    grid-template-columns: var(--narrow-columns);
+    gap: 5px;
+  }
 }
 
 .sold {
@@ -237,13 +267,16 @@ export default defineComponent({
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  width: 134px;
   min-height: 262px;
-  padding: 12px;
+  padding: 4px 2px;
   border: 1px dashed var(--td-border);
   border-radius: 12px;
   color: var(--td-muted);
   font-size: 14px;
   text-align: center;
+
+  @container battletd (max-width: 560px) {
+    font-size: 12px;
+  }
 }
 </style>
