@@ -19,11 +19,12 @@
     </div>
     <div class="map-area">
       <slot />
+      <BossBars :bosses="gameState.waveState.bosses" />
       <SynergyDrawer :gameState="gameState" />
       <Transition name="slide">
         <Shop v-if="showShop && !gameOver" class="shop" :gameState="gameState" @closeShop="showShop = false" />
       </Transition>
-      <LevelUpBanner :xp="gameState.playerState.xp" />
+      <Announcement :gameState="gameState" />
       <div class="game-over" v-if="gameOver">
         <h2>Your castle has fallen</h2>
         <p>You made it to wave {{ gameState.waveState.waveNumber }}.</p>
@@ -47,7 +48,8 @@ import Shop from "@/components/battletd/Shop.vue";
 import GameButton from "@/components/battletd/GameButton.vue";
 import SelectedTower from "@/components/battletd/SelectedTower.vue";
 import SynergyDrawer from "@/components/battletd/SynergyDrawer.vue";
-import LevelUpBanner from "@/components/battletd/LevelUpBanner.vue";
+import Announcement from "@/components/battletd/Announcement.vue";
+import BossBars from "@/components/battletd/BossBars.vue";
 import Bench from "@/components/battletd/Bench.vue";
 import WaveInfo from "@/components/battletd/WaveInfo.vue";
 import { BattleTDGameState, PlayerState, WavePhase } from "@/phaser/battletd/model/GameState";
@@ -55,7 +57,7 @@ import { PlayerProgress, playerProgress } from "@/phaser/battletd/model/PlayerLe
 import { BattleTDGameSimulator } from "@/phaser/battletd/model/GameSimulator";
 
 export default defineComponent({
-  components: {Bench, GameButton, LevelUpBanner, SelectedTower, Shop, SynergyDrawer, WaveInfo},
+  components: {Announcement, Bench, BossBars, GameButton, SelectedTower, Shop, SynergyDrawer, WaveInfo},
   emits: ['restart'],
   props: {
     gameState: {

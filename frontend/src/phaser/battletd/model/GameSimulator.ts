@@ -4,7 +4,7 @@ import {TowerId} from "@/phaser/battletd/model/Towers";
 import {playerProgress, PlayerProgress} from "@/phaser/battletd/model/PlayerLevel";
 import {COPIES_TO_COMBINE, hasBenchRoom, MAX_STARS, sellValue} from "@/phaser/battletd/model/Upgrades";
 import {getTowerCard, RarityType, towerCards} from "@/phaser/battletd/model/Cards";
-import { enemyDefinitions, EnemyRank, EnemyType, enemyUnlockWaves } from "@/phaser/battletd/model/Enemies";
+import { bossesForWave, enemyDefinitions, EnemyRank, EnemyType, enemyUnlockWaves } from "@/phaser/battletd/model/Enemies";
 
 /**
  * The rules of the game: phases, gold, the shop and the bench. Every change to gold goes through here, so nothing can
@@ -24,13 +24,16 @@ export class BattleTDGameSimulator {
     private static readonly BASE_INCOME: number = 5;
     private static readonly WAVES_PER_INCOME_RAISE: number = 2;
     private static readonly GOLD_PER_INTEREST: number = 10;
-    private static readonly ENEMY_HP_GROWTH: number = 1.22;
+    private static readonly ENEMY_HP_GROWTH: number = 1.18;
 
     // individual enemies are frail, the threat is in their numbers
     private static readonly ENEMY_HP_SCALE: number = 0.43;
     // beyond this size, waves get tougher enemies instead of more of them, to keep the game running smoothly
     private static readonly MAX_WAVE_SIZE: number = 70;
     private static readonly MAX_SQUADS: number = 3;
+    /** Size of a wave that comes with a boss, compared to a normal one. */
+    private static readonly ESCORT_SIZE: number = 0.5;
+    private static readonly BOSS_BOUNTY: number = 5;
 
     private random: MersenneTwister;
     private nextTowerId: number = 1;
@@ -61,9 +64,18 @@ export class BattleTDGameSimulator {
     /** Enemies get tougher every wave, otherwise a growing set of towers would never be threatened. */
     public get enemyHpMultiplier(): number {
         const { waveNumber } = this.gameState.waveState;
+        return this.hpGrowth * Math.max(1, this.uncappedWaveSize(waveNumber) / BattleTDGameSimulator.MAX_WAVE_SIZE);
+    }
+
+    /** A boss stands in for a good part of its wave. When there are two, each has a bit less health. */
+    public get bossHpMultiplier(): number {
+        const { waveNumber } = this.gameState.waveState;
+        return this.hpGrowth * this.uncappedWaveSize(waveNumber) / Math.sqrt(bossesForWave(waveNumber).length);
+    }
+
+    private get hpGrowth(): number {
         return BattleTDGameSimulator.ENEMY_HP_SCALE
-            * Math.pow(BattleTDGameSimulator.ENEMY_HP_GROWTH, waveNumber - 1)
-            * Math.max(1, this.uncappedWaveSize(waveNumber) / BattleTDGameSimulator.MAX_WAVE_SIZE);
+            * Math.pow(BattleTDGameSimulator.ENEMY_HP_GROWTH, this.gameState.waveState.waveNumber - 1);
     }
 
     /** Later waves arrive in a thicker stream. */
@@ -111,8 +123,17 @@ export class BattleTDGameSimulator {
         waveState.phase = WavePhase.BattlePhase;
     }
 
-    public enemyKilled() {
+    public enemyKilled(enemyType: EnemyType) {
         this.gameState.waveState.enemiesRemaining--;
+        if (enemyDefinitions[enemyType].rank == EnemyRank.Boss) {
+            this.gameState.playerState.gold += BattleTDGameSimulator.BOSS_BOUNTY;
+        }
+    }
+
+    /** Enemies that a boss called in, on top of the ones that the wave started with. */
+    public enemiesSummoned(count: number) {
+        this.gameState.waveState.enemiesRemaining += count;
+        this.gameState.waveState.enemyCount += count;
     }
 
     public enemyReachedCastle(damage: number) {
@@ -279,7 +300,8 @@ export class BattleTDGameSimulator {
     }
 
     private uncappedWaveSize(waveNumber: number): number {
-        return 8 + 3.5 * waveNumber;
+        const warmUp = Math.min(1, 0.3 + 0.12 * waveNumber); // the first five waves are smaller
+        return (8 + 3.5 * waveNumber) * warmUp;
     }
 
     /** A few squads of different enemies, shuffled together. There is always one squad of weaker ones to swarm the path. */
@@ -288,11 +310,15 @@ export class BattleTDGameSimulator {
         const fodder = unlocked.find(type => enemyDefinitions[type].rank <= EnemyRank.Commander)!;
         const squadCount = Math.min(BattleTDGameSimulator.MAX_SQUADS, unlocked.length, 1 + Math.floor(waveNumber / 2));
         const squads = [fodder, ...unlocked.filter(type => type != fodder)].slice(0, squadCount);
-        const squadSize = Math.min(BattleTDGameSimulator.MAX_WAVE_SIZE, this.uncappedWaveSize(waveNumber)) / squadCount;
-        return this.shuffle(squads.flatMap(type => {
-            const troops = Math.ceil(squadSize * squadSizeByRank[enemyDefinitions[type].rank]);
-            return new Array<EnemyType>(troops).fill(type);
+        const bosses = bossesForWave(waveNumber);
+        const waveSize = Math.min(BattleTDGameSimulator.MAX_WAVE_SIZE, this.uncappedWaveSize(waveNumber))
+            * (bosses.length > 0 ? BattleTDGameSimulator.ESCORT_SIZE : 1);
+        const squadSize = waveSize / squadCount;
+        const troops = this.shuffle(squads.flatMap(type => {
+            const count = Math.ceil(squadSize * squadSizeByRank[enemyDefinitions[type].rank]);
+            return new Array<EnemyType>(count).fill(type);
         }));
+        return [...bosses, ...troops];
     }
 
     private shuffle<T>(items: T[]): T[] {

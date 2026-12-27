@@ -3,6 +3,8 @@ import Phaser from 'phaser';
 export const events: any = {
   monsterReachedPathEnd: "monster-reached-path-end",
   monsterKilled: "monster-killed",
+  bossFreezesTowers: "boss-freezes-towers",
+  bossSummons: "boss-summons",
 
   selectCard: "select-card",
   buyCard: "buy-card",

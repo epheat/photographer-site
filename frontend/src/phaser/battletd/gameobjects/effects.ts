@@ -7,6 +7,7 @@ export enum Depth {
   Plot = 1,
   Tower,
   Monster,
+  Boss,
   Projectile,
   Effect,
   Overlay,
@@ -198,6 +199,27 @@ export function plasmaTrail(scene: Phaser.Scene, projectile: Phaser.GameObjects.
       trail.once(Phaser.GameObjects.Particles.Events.COMPLETE, () => trail.destroy());
     }
   });
+}
+
+/** An icy ring that spreads over everything a boss is about to freeze. */
+export function frostPulse(scene: Phaser.Scene, at: Point, radius: number) {
+  const ring = scene.add.circle(at.x, at.y, radius, 0x9fe4ff, 0.35)
+    .setStrokeStyle(3, 0xe6f8ff)
+    .setDepth(Depth.Effect)
+    .setScale(0.1);
+  scene.tweens.add({ targets: ring, scale: 1, alpha: 0, duration: 600, ease: 'Cubic.easeOut', onComplete: () => ring.destroy() });
+}
+
+/** A boss going down in a big blast. */
+export function bossDeath(scene: Phaser.Scene, at: Point) {
+  explosion(scene, at, 70);
+  burst(scene, 'boss-death', at, 40, {
+    speed: { min: 40, max: 260 },
+    lifespan: { min: 400, max: 1000 },
+    scale: { start: 1.4, end: 0 },
+    tint: [0xffe14a, 0xfff6c0, 0xffa630],
+  });
+  scene.cameras.main.shake(300, 0.008);
 }
 
 /** A golden sparkle and a floating label over a tower that gained a level. */

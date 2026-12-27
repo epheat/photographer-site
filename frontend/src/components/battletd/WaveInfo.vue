@@ -5,13 +5,14 @@
         <strong>Wave {{ waveState.waveNumber }}</strong>
         <button v-if="canSkip" type="button" class="skip" @click="skip">Skip &gt;</button>
       </div>
-      <span>{{ description }}</span>
+      <span :class="{ 'boss-next': bossNext }">{{ description }}</span>
     </div>
     <div class="bar" :class="{ battle: inBattle }"><div :style="{ width: `${progress * 100}%` }"/></div>
   </div>
 </template>
 <script lang="ts">
 import { WavePhase, WaveState } from '@/phaser/battletd/model/GameState';
+import { bossesForWave } from '@/phaser/battletd/model/Enemies';
 import { eventBus, events } from '@/phaser/battletd/events/EventBus';
 import { defineComponent, PropType } from 'vue';
 
@@ -34,6 +35,10 @@ export default defineComponent({
     inBattle(): boolean {
       return this.waveState.phase == WavePhase.BattlePhase;
     },
+    bossNext(): boolean {
+      const { phase, waveNumber } = this.waveState;
+      return phase == WavePhase.BuyPhase && bossesForWave(waveNumber + 1).length > 0;
+    },
     // time left in the current phase, or enemies left during a battle
     progress(): number {
       const { enemiesRemaining, enemyCount, phaseTimeRemainingMillis, phaseTime } = this.waveState;
@@ -43,7 +48,9 @@ export default defineComponent({
     description(): string {
       const { phase, waveNumber, lastIncome, lastInterest, enemiesRemaining, enemyCount, phaseTimeRemainingMillis } = this.waveState;
       const seconds = Math.ceil(phaseTimeRemainingMillis / 1000);
-      if (phase == WavePhase.BuyPhase) {
+      if (this.bossNext) {
+        return `Boss in ${seconds}s`;
+      } else if (phase == WavePhase.BuyPhase) {
         return waveNumber == 0
           ? `Starts in ${seconds}s`
           : `+${lastIncome + lastInterest} gold, next in ${seconds}s`;
@@ -81,6 +88,11 @@ export default defineComponent({
     &:hover {
       text-decoration: underline;
     }
+  }
+
+  .boss-next {
+    color: #ff8a7e;
+    font-weight: 700;
   }
 
   .bar {

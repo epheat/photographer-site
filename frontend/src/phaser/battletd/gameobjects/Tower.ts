@@ -33,6 +33,7 @@ export class Tower extends Phaser.GameObjects.Container {
   private readonly projectiles: Phaser.Physics.Arcade.Group;
   private readonly collider: Phaser.Physics.Arcade.Collider;
   private reloading: boolean = false;
+  private frozenRemaining: number = 0;
 
   constructor(scene: Phaser.Scene, x: number, y: number, props: TowerProps) {
     super(scene, x, y);
@@ -53,6 +54,12 @@ export class Tower extends Phaser.GameObjects.Container {
   /** To be called whenever something changes that the stats depend on, like the active synergies. */
   public refreshStats() {
     this.stats = towerStats(this.instance, this.boosted, (this.scene as GameScene).synergies);
+  }
+
+  /** Keeps the tower from attacking for a while. */
+  public freeze(duration: number) {
+    this.frozenRemaining = duration;
+    this.towerSprite.setTint(0x7fd0ff);
   }
 
   public get range(): number {
@@ -121,8 +128,15 @@ export class Tower extends Phaser.GameObjects.Container {
 
   // should be called every frame. To do this, add towers to a group with runChildUpdate=true
   // https://newdocs.phaser.io/docs/3.60.0/Phaser.GameObjects.Group#runChildUpdate
-  update() {
+  update(time: number, delta: number) {
     this.removeStrayProjectiles();
+    if (this.frozenRemaining > 0) {
+      this.frozenRemaining -= delta;
+      if (this.frozenRemaining > 0) {
+        return;
+      }
+      this.towerSprite.clearTint();
+    }
     if (this.reloading) {
       return;
     }

@@ -16,6 +16,11 @@ import elk from "@/phaser/battletd/assets/tiles/miniworld/enemies/elk.png";
 import minotaur from "@/phaser/battletd/assets/tiles/miniworld/enemies/minotaur.png";
 import skeleton from "@/phaser/battletd/assets/tiles/miniworld/enemies/skeleton.png";
 import woolly from "@/phaser/battletd/assets/tiles/miniworld/enemies/woolly.png";
+import dragonBlack from "@/phaser/battletd/assets/tiles/miniworld/enemies/dragon_black.png";
+import dragonBlue from "@/phaser/battletd/assets/tiles/miniworld/enemies/dragon_blue.png";
+import dragonGreen from "@/phaser/battletd/assets/tiles/miniworld/enemies/dragon_green.png";
+import dragonPurple from "@/phaser/battletd/assets/tiles/miniworld/enemies/dragon_purple.png";
+import dragonRed from "@/phaser/battletd/assets/tiles/miniworld/enemies/dragon_red.png";
 import yeti from "@/phaser/battletd/assets/tiles/miniworld/enemies/yeti.png";
 import bomb from "@/phaser/battletd/assets/bomb.png";
 import pellet from "@/phaser/battletd/assets/tiles/miniworld/projectiles/pellet.png";
@@ -39,13 +44,17 @@ import { towerDefinitions, towerSpriteInfos } from "@/phaser/battletd/model/Towe
 import { levelForXp, MAX_LEVEL, towerStats, xpForLevel } from "@/phaser/battletd/model/Upgrades";
 import { SynergyBonuses, synergyBonuses } from "@/phaser/battletd/model/Synergies";
 import { Tower } from "@/phaser/battletd/gameobjects/Tower";
-import { createEffectTextures, Depth, flyToBench, soldBurst } from "@/phaser/battletd/gameobjects/effects";
-import { EnemyType, getEnemySheet } from "@/phaser/battletd/model/Enemies";
+import { bossDeath, createEffectTextures, Depth, flyToBench, frostPulse, soldBurst } from "@/phaser/battletd/gameobjects/effects";
+import { enemyDefinitions, EnemyRank, EnemyType, getEnemySheet } from "@/phaser/battletd/model/Enemies";
 import {BattleTDGameSimulator} from "@/phaser/battletd/model/GameSimulator";
 
 const TILE_SIZE = 16;
 // how far monsters can stray from the center of the path, which is three tiles wide
 const LANE_WIDTH = 11;
+const FREEZE_RADIUS = 110;
+const FREEZE_MILLIS = 2000;
+const SUMMON_COUNT = 3;
+const BOSS_HEAD_START_MILLIS = 2500;
 // tile ids in map3: water shows wherever the base is water and isn't fully covered by grass
 const WATER_TILE = 226;
 const FULL_GRASS_TILE = 52;
@@ -63,6 +72,11 @@ const enemyImages: { [key in EnemyType]: string } = {
     [EnemyType.Skeleton]: skeleton,
     [EnemyType.Woolly]: woolly,
     [EnemyType.Yeti]: yeti,
+    [EnemyType.GreenDragon]: dragonGreen,
+    [EnemyType.BlueDragon]: dragonBlue,
+    [EnemyType.RedDragon]: dragonRed,
+    [EnemyType.PurpleDragon]: dragonPurple,
+    [EnemyType.BlackDragon]: dragonBlack,
 }
 
 export default class GameScene extends Phaser.Scene {
@@ -107,7 +121,8 @@ export default class GameScene extends Phaser.Scene {
         this.load.image('plot', plot);
         this.load.image('tower', tower);
         Object.entries(enemyImages).forEach(([enemyType, image]) => {
-            this.load.spritesheet(enemyType, image, { frameWidth: 16, frameHeight: 16 });
+            const { frameSize } = getEnemySheet(enemyType as EnemyType);
+            this.load.spritesheet(enemyType, image, { frameWidth: frameSize, frameHeight: frameSize });
         });
         this.load.image('terrain', miniTerrainTileset);
         this.load.image('nature', miniNatureTileset);
@@ -141,6 +156,8 @@ export default class GameScene extends Phaser.Scene {
 
         eventBus.on(events.monsterReachedPathEnd, this.takeCastleDamage, this);
         eventBus.on(events.monsterKilled, this.monsterKilled, this);
+        eventBus.on(events.bossFreezesTowers, this.freezeTowers, this);
+        eventBus.on(events.bossSummons, this.summonMonsters, this);
         eventBus.on(events.selectCard, this.selectCard, this);
         eventBus.on(events.buyCard, this.buyCard, this);
         eventBus.on(events.refreshShop, this.refreshShop, this);
@@ -159,6 +176,8 @@ export default class GameScene extends Phaser.Scene {
     private removeEventListeners() {
         eventBus.off(events.monsterReachedPathEnd, this.takeCastleDamage, this);
         eventBus.off(events.monsterKilled, this.monsterKilled, this);
+        eventBus.off(events.bossFreezesTowers, this.freezeTowers, this);
+        eventBus.off(events.bossSummons, this.summonMonsters, this);
         eventBus.off(events.selectCard, this.selectCard, this);
         eventBus.off(events.buyCard, this.buyCard, this);
         eventBus.off(events.refreshShop, this.refreshShop, this);
@@ -206,7 +225,52 @@ export default class GameScene extends Phaser.Scene {
             return;
         }
         this.spawnMonsters(delta);
+        this.updateBosses();
         this.updateTowerLabel();
+    }
+
+    private spawnMonster(enemyType: EnemyType, pathProgress?: number) {
+        const isBoss = enemyDefinitions[enemyType].rank == EnemyRank.Boss;
+        const laneWidth = isBoss ? 0 : LANE_WIDTH;
+        const monster = new Monster(this, this.monsterPath, this.monsterPathStart.x!, this.monsterPathStart.y!, {
+            enemyType,
+            hpMultiplier: isBoss ? this.gameSimulator.bossHpMultiplier : this.gameSimulator.enemyHpMultiplier,
+            laneOffset: {
+                x: Phaser.Math.Between(-laneWidth, laneWidth),
+                y: Phaser.Math.Between(-laneWidth, laneWidth),
+            },
+            pathProgress,
+        });
+        this.monsters.add(monster.setDepth(isBoss ? Depth.Boss : Depth.Monster));
+    }
+
+    /** Lets the UI know about the bosses, but only when there is something new to show. */
+    private updateBosses() {
+        const { waveState } = this.gameSimulator.gameState;
+        const bosses = (this.monsters.getChildren() as Monster[])
+            .filter(monster => monster.rank == EnemyRank.Boss)
+            .map(({ enemyType, hpFraction }) => ({ enemyType, hpPercent: Math.ceil(100 * hpFraction) }));
+        const changed = bosses.length != waveState.bosses.length
+            || bosses.some(({ hpPercent }, i) => hpPercent != waveState.bosses[i].hpPercent);
+        if (changed) {
+            waveState.bosses = bosses;
+        }
+    }
+
+    private freezeTowers(boss: Monster) {
+        frostPulse(this, boss, FREEZE_RADIUS);
+        this.towersByTile.forEach(tower => {
+            if (Phaser.Math.Distance.BetweenPoints(tower, boss) <= FREEZE_RADIUS) {
+                tower.freeze(FREEZE_MILLIS);
+            }
+        });
+    }
+
+    private summonMonsters(boss: Monster, enemyType: EnemyType) {
+        for (let i = 0; i < SUMMON_COUNT; i++) {
+            this.spawnMonster(enemyType, boss.pathProgress);
+        }
+        this.gameSimulator.enemiesSummoned(SUMMON_COUNT);
     }
 
     /** Sends out the current wave one monster at a time. */
@@ -218,16 +282,10 @@ export default class GameScene extends Phaser.Scene {
         }
         this.spawnTimer -= delta;
         if (this.spawnTimer <= 0 && spawnQueue.length > 0) {
-            const monster = new Monster(this, this.monsterPath, this.monsterPathStart.x!, this.monsterPathStart.y!, {
-                enemyType: spawnQueue.shift()!,
-                hpMultiplier: this.gameSimulator.enemyHpMultiplier,
-                laneOffset: {
-                    x: Phaser.Math.Between(-LANE_WIDTH, LANE_WIDTH),
-                    y: Phaser.Math.Between(-LANE_WIDTH, LANE_WIDTH),
-                },
-            });
-            this.monsters.add(monster.setDepth(Depth.Monster));
-            this.spawnTimer += this.gameSimulator.spawnIntervalMillis;
+            const enemyType = spawnQueue.shift()!;
+            this.spawnMonster(enemyType);
+            const isBoss = enemyDefinitions[enemyType].rank == EnemyRank.Boss;
+            this.spawnTimer += isBoss ? BOSS_HEAD_START_MILLIS : this.gameSimulator.spawnIntervalMillis;
         }
     }
 
@@ -370,12 +428,18 @@ export default class GameScene extends Phaser.Scene {
         this.showTowerRange();
     }
 
-    private monsterKilled(): void {
-        this.gameSimulator.enemyKilled();
+    private monsterKilled(monster: Monster): void {
+        this.gameSimulator.enemyKilled(monster.enemyType);
+        if (monster.rank == EnemyRank.Boss) {
+            bossDeath(this, monster);
+        }
     }
 
     private takeCastleDamage(monster: Monster): void {
         this.gameSimulator.enemyReachedCastle(monster.castleDmg);
+        if (monster.rank == EnemyRank.Boss) {
+            this.cameras.main.shake(400, 0.015);
+        }
     }
 
     private selectCard(selectedIndex: number | undefined): void {

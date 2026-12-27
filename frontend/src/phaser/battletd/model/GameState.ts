@@ -41,6 +41,7 @@ export class BattleTDGameState implements GameState {
             lastIncome: 0,
             lastInterest: 0,
             spawnQueue: [],
+            bosses: [],
             enemyCount: 0,
         }
     }
@@ -111,6 +112,8 @@ export interface WaveState {
 
     /** Enemies of the current wave that are yet to appear, in order. */
     spawnQueue: EnemyType[],
+    /** The bosses that are on the map right now. */
+    bosses: { enemyType: EnemyType, hpPercent: number }[],
     enemyCount: number,
 }
 

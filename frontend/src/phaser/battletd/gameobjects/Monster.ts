@@ -1,5 +1,5 @@
 import {eventBus, events} from "@/phaser/battletd/events/EventBus";
-import {EnemyDefinition, enemyDefinitions, EnemyRank, EnemyType, getEnemySheet} from "@/phaser/battletd/model/Enemies";
+import {BossDefinition, bossDefinitions, EnemyDefinition, enemyDefinitions, EnemyRank, EnemyType, getEnemySheet} from "@/phaser/battletd/model/Enemies";
 import {Direction} from "@/phaser/battletd/model/Common";
 import Vector2 = Phaser.Math.Vector2;
 import FilterMode = Phaser.Textures.FilterMode;
@@ -9,19 +9,24 @@ export interface MonsterProps {
   hpMultiplier?: number;
   /** Shifts the monster off the center of the path, so that a crowd fills its whole width. */
   laneOffset?: Phaser.Types.Math.Vector2Like;
+  /** How far along the path it appears, normalized between 0 and 1. */
+  pathProgress?: number;
 }
 
 const ROOT_MILLIS = 900;
 const ROOT_IMMUNITY_MILLIS = 2500;
 const BURN_TICK_MILLIS = 400;
 const BURN_PER_TICK = 0.3;
+const BOSS_ABILITY_MILLIS = 5000;
+const BOSS_SLOW_RESISTANCE = 0.5;
+const ENRAGED_SPEED = 2;
 
 const rankScale: { [key in EnemyRank]: number } = {
   [EnemyRank.Soldier]: 1,
   [EnemyRank.Commander]: 1.1,
   [EnemyRank.Leader]: 1.3,
   [EnemyRank.Elite]: 1.6,
-  [EnemyRank.Boss]: 2.2,
+  [EnemyRank.Boss]: 2,
 }
 
 export class Monster extends Phaser.GameObjects.Container {
@@ -42,6 +47,8 @@ export class Monster extends Phaser.GameObjects.Container {
   private rootRemaining: number = 0;
   private rootImmunity: number = 0;
   private burn = { pool: 0, untilTick: 0 };
+  private readonly boss?: BossDefinition;
+  private untilAbility: number = BOSS_ABILITY_MILLIS;
   private dealBurn?: (monster: Monster, damage: number) => void;
 
   constructor(scene: Phaser.Scene, path: Phaser.Curves.Path, x: number, y: number, props: MonsterProps) {
@@ -49,6 +56,7 @@ export class Monster extends Phaser.GameObjects.Container {
     this.enemyType = props.enemyType;
     const enemyDefinition: EnemyDefinition = enemyDefinitions[this.enemyType];
     this.rank = enemyDefinition.rank;
+    this.boss = bossDefinitions[this.enemyType];
     this.laneOffset = props.laneOffset ?? { x: 0, y: 0 };
     this.path = path;
     this.monster = this.scene.add.sprite(0, 0, this.enemyType).setScale(rankScale[this.rank]);
@@ -57,34 +65,50 @@ export class Monster extends Phaser.GameObjects.Container {
     // only shown once damaged, to keep big waves readable
     this.hpBar = this.scene.add.rectangle(0, this.monster.displayHeight / 2 + 2, this.monster.displayWidth, 2, 0xff3333)
       .setVisible(false);
+    if (this.boss) {
+      // it flies, so it has a shadow
+      this.add(this.scene.add.ellipse(0, this.monster.displayHeight * 0.45, this.monster.displayWidth * 0.6, 12, 0x000000, 0.3));
+    }
     this.add([this.monster, this.hpBar]);
     this.scene.add.existing(this);
     this.scene.physics.add.existing(this);
-    (this.body as Phaser.Physics.Arcade.Body).setCircle(this.monster.displayWidth / 2);
-
+    // a dragon's sprite is mostly wings and tail
+    const radius = this.monster.displayWidth * (this.boss ? 0.35 : 0.5);
+    const offset = this.monster.displayWidth / 2 - radius;
+    (this.body as Phaser.Physics.Arcade.Body).setCircle(radius, offset, offset);
 
     this.maxHp = enemyDefinition.baseHp * (props.hpMultiplier ?? 1);
     this.hp = this.maxHp;
     this.castleDmg = enemyDefinition.castleDamage;
 
     this.pathProgressSpeed = enemyDefinition.baseSpeed / this.path.getLength();
-    this.pathProgress = 0.0;
+    this.pathProgress = props.pathProgress ?? 0;
   }
 
   /** Path progress per second, after slows and roots. */
   private get currentSpeed(): number {
-    return this.rootRemaining > 0 ? 0 : this.pathProgressSpeed * (1 - this.slow.factor);
+    return this.rootRemaining > 0 ? 0
+      : this.pathProgressSpeed * (1 - this.slow.factor) * (this.isEnraged ? ENRAGED_SPEED : 1);
+  }
+
+  private get isEnraged(): boolean {
+    return this.boss?.enrages == true && this.hp < this.maxHp / 2;
+  }
+
+  public get hpFraction(): number {
+    return Math.max(0, this.hp / this.maxHp);
   }
 
   /** The strongest slow wins, they don't add up. */
   public applySlow(factor: number, duration: number) {
+    factor *= this.boss ? 1 - BOSS_SLOW_RESISTANCE : 1;
     if (factor >= this.slow.factor) {
       this.slow = { factor, remaining: duration };
     }
   }
 
   public applyRoot() {
-    if (this.rootImmunity <= 0) {
+    if (this.rootImmunity <= 0 && !this.boss) {
       this.rootRemaining = ROOT_MILLIS;
       this.rootImmunity = ROOT_MILLIS + ROOT_IMMUNITY_MILLIS;
     }
@@ -105,7 +129,7 @@ export class Monster extends Phaser.GameObjects.Container {
     this.rootImmunity -= delta;
     this.monster.setTint(this.rootRemaining > 0 ? 0x8fdc5a
       : this.slow.factor > 0 ? 0x8fc7ff
-      : this.burn.pool >= 1 ? 0xffa060
+      : this.burn.pool >= 1 || this.isEnraged ? 0xffa060
       : 0xffffff);
 
     this.burn.untilTick -= delta;
@@ -122,6 +146,7 @@ export class Monster extends Phaser.GameObjects.Container {
     if (!this.active) {
       return; // burned to death
     }
+    this.updateBoss(delta);
     this.pathProgress += this.currentSpeed * delta / 1000;
     if (this.pathProgress >= 1) {
       eventBus.emit(events.monsterReachedPathEnd, this);
@@ -135,6 +160,25 @@ export class Monster extends Phaser.GameObjects.Container {
     this.velocity = nextPosition.subtract(currentPosition).scale(1 / delta * 1000);
     if (this.velocity.lengthSq() > 0) {
       this.playWalk(this.getDirection(this.velocity));
+    }
+  }
+
+  private updateBoss(delta: number) {
+    if (!this.boss) {
+      return;
+    }
+    const { regeneration = 0, freezesTowers, summons } = this.boss;
+    this.hp = Math.min(this.maxHp, this.hp + this.maxHp * regeneration * delta / 1000);
+    this.untilAbility -= delta;
+    if (this.untilAbility > 0) {
+      return;
+    }
+    this.untilAbility = BOSS_ABILITY_MILLIS;
+    if (freezesTowers) {
+      eventBus.emit(events.bossFreezesTowers, this);
+    }
+    if (summons) {
+      eventBus.emit(events.bossSummons, this, summons);
     }
   }
 
@@ -158,7 +202,7 @@ export class Monster extends Phaser.GameObjects.Container {
       return false; // already dead, e.g. two projectiles landed on the same frame
     }
     this.hp -= dmg;
-    this.hpBar.setVisible(true).setScale(Math.max(0, this.hp / this.maxHp), 1);
+    this.hpBar.setVisible(true).setScale(this.hpFraction, 1);
     if (this.hp <= 0) {
       eventBus.emit(events.monsterKilled, this);
       this.destroy();
