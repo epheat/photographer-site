@@ -11,15 +11,15 @@
   </div>
 </template>
 <script lang="ts">
-import { WavePhase, WaveState } from '@/phaser/battletd/model/GameState';
-import { bossesForWave } from '@/phaser/battletd/model/Enemies';
+import { GameState, WavePhase, WaveState } from '@/phaser/battletd/model/GameState';
+import { bossesInWave } from '@/phaser/battletd/model/GameRules';
 import { eventBus, events } from '@/phaser/battletd/events/EventBus';
 import { defineComponent, PropType } from 'vue';
 
 export default defineComponent({
   props: {
-    waveState: {
-      type: Object as PropType<WaveState>,
+    gameState: {
+      type: Object as PropType<GameState>,
       required: true,
     }
   },
@@ -29,15 +29,18 @@ export default defineComponent({
     }
   },
   computed: {
+    waveState(): WaveState {
+      return this.gameState.waveState;
+    },
     canSkip(): boolean {
-      return !this.inBattle;
+      return this.gameState.started && !this.inBattle;
     },
     inBattle(): boolean {
       return this.waveState.phase == WavePhase.BattlePhase;
     },
     bossNext(): boolean {
       const { phase, waveNumber } = this.waveState;
-      return phase == WavePhase.BuyPhase && bossesForWave(waveNumber + 1).length > 0;
+      return phase == WavePhase.BuyPhase && bossesInWave(this.gameState.rules, waveNumber + 1).length > 0;
     },
     // time left in the current phase, or enemies left during a battle
     progress(): number {
@@ -50,12 +53,12 @@ export default defineComponent({
       const seconds = Math.ceil(phaseTimeRemainingMillis / 1000);
       if (this.bossNext) {
         return `Boss in ${seconds}s`;
+      } else if (!this.gameState.started) {
+        return "";
       } else if (phase == WavePhase.BuyPhase) {
-        return waveNumber == 0
-          ? `Starts in ${seconds}s`
-          : `+${lastIncome + lastInterest} gold, next in ${seconds}s`;
+        return waveNumber == 0 ? `Starts in ${seconds}s` : `+${lastIncome + lastInterest} gold, ${seconds}s`;
       } else if (phase == WavePhase.PreBattlePhase) {
-        return `${enemyCount} ${enemyCount == 1 ? "enemy" : "enemies"} incoming...`;
+        return `${enemyCount} incoming`;
       }
       return `${enemiesRemaining} of ${enemyCount} left`;
     }
@@ -76,8 +79,8 @@ export default defineComponent({
   }
 
   .skip {
-    margin-left: 8px;
-    padding: 0;
+    margin: -10px 0;
+    padding: 10px 8px; // more to aim at than just the text
     border: none;
     background: none;
     color: var(--td-accent);
@@ -108,6 +111,19 @@ export default defineComponent({
     }
     &.battle div {
       background-color: #ff9d4d;
+    }
+  }
+
+  @container battletd (max-width: 560px) {
+    font-size: 12px;
+
+    .row {
+      flex-direction: column;
+      line-height: 1.3;
+    }
+    .bar {
+      height: 4px;
+      margin-top: 2px;
     }
   }
 }

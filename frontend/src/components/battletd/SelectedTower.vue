@@ -1,17 +1,19 @@
 <template>
-  <div class="battletd-selected-tower">
-    <template v-if="tower">
+  <div v-if="tower" class="battletd-selected-tower">
+    <div class="about">
       <strong>{{ tower.towerId }} {{ "★".repeat(tower.stars) }}</strong>
       <div class="synergies">
         <span v-for="synergy in synergies" :key="synergy"><SynergyIcon :synergy="synergy" /> {{ synergy }}</span>
       </div>
-      <span>Level {{ level }}, {{ Math.round(stats.damage) }} damage</span>
-      <span>{{ (1000 / stats.reloadTime).toFixed(1) }} shots/s, {{ range }} range</span>
-      <div class="actions">
-        <GameButton variant="danger" @click="sell">Sell <span class="coin" /> {{ sellValue(tower) }}</GameButton>
-        <span v-if="!placed && atTowerLimit" class="warning">Map full</span>
-      </div>
-    </template>
+      <span>Level {{ level }} ({{ progress }})</span>
+      <span v-if="support">Nearby: {{ describeAura(auraOf(tower, gameState.playerState.selectedTile, gameState)) }}</span>
+      <span v-else>{{ Math.round(stats.damage) }} damage, {{ (1000 / stats.reloadTime).toFixed(1) }} shots/s, {{ range }} range</span>
+      <span v-if="boost" class="boost">{{ boost }} from support</span>
+    </div>
+    <div class="actions">
+      <GameButton variant="danger" @click="sell">Sell <span class="coin" /> {{ sellValue(tower, gameState.rules) }}</GameButton>
+      <span v-if="!placed && atTowerLimit" class="warning">Map full</span>
+    </div>
   </div>
 </template>
 <script lang="ts">
@@ -21,8 +23,11 @@ import SynergyIcon from "@/components/battletd/SynergyIcon.vue";
 import { eventBus, events } from "@/phaser/battletd/events/EventBus";
 import { GameState, TowerInstance } from "@/phaser/battletd/model/GameState";
 import { towerLimit } from "@/phaser/battletd/model/Relics";
-import { SynergyId, towerDefinitions } from "@/phaser/battletd/model/Towers";
-import { levelForXp, sellValue, towerContext, TowerStats, towerStats } from "@/phaser/battletd/model/Upgrades";
+import { towerSynergies } from "@/phaser/battletd/model/Cards";
+import { Aura, isSupport, SynergyId, towerDefinitions } from "@/phaser/battletd/model/Towers";
+import {
+  auraOf, levelForXp, MAX_LEVEL, sellValue, TowerContext, towerContext, TowerStats, towerStats, xpForLevel
+} from "@/phaser/battletd/model/Upgrades";
 
 export default defineComponent({
   components: {GameButton, SynergyIcon},
@@ -45,10 +50,23 @@ export default defineComponent({
     },
     // leaves out the plot bonus, since that belongs to the spot and not to the tower
     stats(): TowerStats {
-      return towerStats(this.tower!, towerContext(this.gameState, this.gameState.playerState.selectedTile));
+      return towerStats(this.tower!, this.context);
+    },
+    context(): TowerContext {
+      return towerContext(this.gameState, this.gameState.playerState.selectedTile);
+    },
+    support(): boolean {
+      return isSupport(towerDefinitions[this.tower!.towerId]);
+    },
+    /** What it gets from the support towers around it. */
+    boost(): string {
+      return this.support ? "" : this.describeAura(this.context.aura);
+    },
+    progress(): string {
+      return this.level == MAX_LEVEL ? "max" : `${Math.round(this.tower!.xp)} / ${xpForLevel(this.level + 1)} XP`;
     },
     synergies(): SynergyId[] {
-      return towerDefinitions[this.tower!.towerId].synergies;
+      return towerSynergies(this.tower!.towerId, this.gameState.rules);
     },
     range(): string {
       const { minRange, range } = this.stats;
@@ -59,11 +77,18 @@ export default defineComponent({
     },
     atTowerLimit(): boolean {
       return Object.keys(this.gameState.mapState.towers).length
-        >= towerLimit(this.gameState.playerState);
+        >= towerLimit(this.gameState);
     },
   },
   methods: {
+    auraOf,
     sellValue,
+    describeAura({ damage, fireRate, range }: Required<Aura>): string {
+      return Object.entries({ damage, speed: fireRate, range })
+        .filter(([, bonus]) => bonus > 0)
+        .map(([name, bonus]) => `+${Math.round(100 * bonus)}% ${name}`)
+        .join(", ");
+    },
     sell() {
       eventBus.emit(events.sellSelected);
     },
@@ -74,10 +99,20 @@ export default defineComponent({
 <style lang="scss" scoped>
 .battletd-selected-tower {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
   color: var(--td-muted);
   font-size: 12px;
+
+  .about {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .boost {
+    color: #7ddc9a;
+  }
 
   strong {
     color: var(--td-text);
@@ -105,13 +140,13 @@ export default defineComponent({
 
 .actions {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 8px;
-  margin-top: 4px;
+  gap: 4px;
+  pointer-events: auto; // even when the rest of it lets taps through to the map
 
   .battletd-button {
-    min-height: 26px;
-    padding: 0 10px;
+    min-height: 38px;
   }
 }
 

@@ -5,6 +5,8 @@ export const events: any = {
   monsterKilled: "monster-killed",
   bossFreezesTowers: "boss-freezes-towers",
   bossSummons: "boss-summons",
+  bossHastens: "boss-hastens",
+  bossShields: "boss-shields",
 
   selectCard: "select-card",
   buyCard: "buy-card",
@@ -15,5 +17,10 @@ export const events: any = {
   toggleSpell: "toggle-spell",
   pickRelic: "pick-relic",
   toggleShopLock: "toggle-shop-lock",
+
+  // dragging something from the UI onto the map, with a point in the browser window
+  dragOverMap: "drag-over-map",
+  dropOnMap: "drop-on-map",
+  cancelDrag: "cancel-drag",
 }
 export const eventBus: Phaser.Events.EventEmitter = new Phaser.Events.EventEmitter();

@@ -9,6 +9,7 @@ import FilterMode = Phaser.Textures.FilterMode;
 export interface MonsterProps {
   enemyType: EnemyType;
   hpMultiplier?: number;
+  trait?: EnemyTrait;
   /** Taken off every hit, if this enemy is armored. */
   armor?: number;
   /** Hits that are blocked, if this enemy is shielded. */
@@ -26,9 +27,14 @@ const BURN_PER_TICK = 0.3;
 const BOSS_ABILITY_MILLIS = 5000;
 const BOSS_SLOW_RESISTANCE = 0.5;
 const ENRAGED_SPEED = 2;
+const HASTE = { factor: 1.7, millis: 3000 };
 const SOAK_MILLIS = 3000;
 // even the smallest hit gets this much of its damage through armor
 const MIN_ARMORED_DAMAGE = 0.25;
+
+// some bosses are drawn as small as the other enemies
+const BOSS_FRAME_SIZE = 32;
+const SMALL_BOSS_SCALE = 1.7;
 
 const rankScale: { [key in EnemyRank]: number } = {
   [EnemyRank.Soldier]: 1,
@@ -53,12 +59,13 @@ export class Monster extends Phaser.GameObjects.Container {
   public pathProgress: number; // progress on the path normalized between 0 and 1
 
   private readonly trait?: EnemyTrait;
-  private readonly traitIcon?: Phaser.GameObjects.Image;
+  private shieldIcon?: Phaser.GameObjects.Image;
   private readonly armor: number;
   private shieldHits: number;
   /** Hits taken from archery towers so far. */
   private focus: number = 0;
 
+  private hasteRemaining: number = 0;
   private slow = { factor: 0, remaining: 0 };
   private soak = { bonus: 0, remaining: 0 };
   private rootRemaining: number = 0;
@@ -77,6 +84,9 @@ export class Monster extends Phaser.GameObjects.Container {
     this.laneOffset = props.laneOffset ?? { x: 0, y: 0 };
     this.path = path;
     this.monster = this.scene.add.sprite(0, 0, this.enemyType).setScale(rankScale[this.rank]);
+    if (this.boss && getEnemySheet(this.enemyType).frameSize < BOSS_FRAME_SIZE) {
+      this.monster.setScale(rankScale[this.rank] * SMALL_BOSS_SCALE);
+    }
     this.monster.texture.setFilter(FilterMode.NEAREST);
     this.setSize(this.monster.displayWidth, this.monster.displayHeight);
     // only shown once damaged, to keep big waves readable
@@ -87,14 +97,14 @@ export class Monster extends Phaser.GameObjects.Container {
       this.add(this.scene.add.ellipse(0, this.monster.displayHeight * 0.45, this.monster.displayWidth * 0.6, 12, 0x000000, 0.3));
     }
     this.add([this.monster, this.hpBar]);
-    this.trait = enemyDefinition.trait;
+    this.trait = props.trait;
     this.armor = this.trait == EnemyTrait.Armored ? props.armor ?? 0 : 0;
-    this.shieldHits = this.trait == EnemyTrait.Shielded ? props.shieldHits ?? 0 : 0;
-    if (this.trait) {
-      this.traitIcon = this.trait == EnemyTrait.Shielded
-        ? this.scene.add.image(0, 0, this.trait).setScale((this.monster.displayWidth + 8) / 32)
-        : this.scene.add.image(0, -this.monster.displayHeight / 2 - 5, this.trait).setScale(0.8);
-      this.add(this.traitIcon);
+    this.shieldHits = this.trait == EnemyTrait.Shielded ? this.boss?.shell ?? props.shieldHits ?? 0 : 0;
+    if (this.shieldHits > 0) {
+      this.shieldIcon = this.createShieldIcon();
+      this.add(this.shieldIcon);
+    } else if (this.trait) {
+      this.add(this.scene.add.image(0, -this.monster.displayHeight / 2 - 5, this.trait).setScale(0.8));
     }
     this.scene.add.existing(this);
     this.scene.physics.add.existing(this);
@@ -111,10 +121,33 @@ export class Monster extends Phaser.GameObjects.Container {
     this.pathProgress = props.pathProgress ?? 0;
   }
 
+  private createShieldIcon(): Phaser.GameObjects.Image {
+    return this.scene.add.image(0, 0, EnemyTrait.Shielded).setScale((this.monster.displayWidth + 8) / 32);
+  }
+
+  /** Gives it a shield, or tops up the one it has. */
+  public shield(hits: number) {
+    if (this.shieldHits >= hits) {
+      return;
+    }
+    this.shieldHits = hits;
+    if (this.shieldIcon) {
+      this.shieldIcon.setVisible(true);
+    } else {
+      this.shieldIcon = this.createShieldIcon();
+      this.add(this.shieldIcon);
+    }
+  }
+
+  public hasten() {
+    this.hasteRemaining = HASTE.millis;
+  }
+
   /** Path progress per second, after slows and roots. */
   private get currentSpeed(): number {
     return this.rootRemaining > 0 ? 0
-      : this.pathProgressSpeed * (1 - this.slow.factor) * (this.isEnraged ? ENRAGED_SPEED : 1);
+      : this.pathProgressSpeed * (1 - this.slow.factor) * (this.isEnraged ? ENRAGED_SPEED : 1)
+        * (this.hasteRemaining > 0 ? HASTE.factor : 1);
   }
 
   /** Loses a fraction of its full health. */
@@ -142,7 +175,7 @@ export class Monster extends Phaser.GameObjects.Container {
     if (this.shieldHits > 0) {
       this.shieldHits--;
       if (this.shieldHits == 0) {
-        this.traitIcon?.setVisible(false);
+        this.shieldIcon?.setVisible(false);
         shieldBreak(this.scene, this);
       }
       return 0;
@@ -206,6 +239,7 @@ export class Monster extends Phaser.GameObjects.Container {
     if (this.soak.remaining <= 0) {
       this.soak.bonus = 0;
     }
+    this.hasteRemaining -= delta;
     this.rootRemaining -= delta;
     this.rootImmunity -= delta;
     this.monster.setTint(this.rootRemaining > 0 ? 0x8fdc5a
@@ -248,7 +282,7 @@ export class Monster extends Phaser.GameObjects.Container {
     if (!this.boss) {
       return;
     }
-    const { regeneration = 0, freezesTowers, summons } = this.boss;
+    const { regeneration = 0, freezesTowers, summons, hastens, shieldsOthers, shell } = this.boss;
     this.hp = Math.min(this.maxHp, this.hp + this.maxHp * regeneration * delta / 1000);
     this.untilAbility -= delta;
     if (this.untilAbility > 0) {
@@ -260,6 +294,15 @@ export class Monster extends Phaser.GameObjects.Container {
     }
     if (summons) {
       eventBus.emit(events.bossSummons, this, summons);
+    }
+    if (hastens) {
+      eventBus.emit(events.bossHastens, this);
+    }
+    if (shieldsOthers) {
+      eventBus.emit(events.bossShields, this);
+    }
+    if (shell) {
+      this.shield(shell);
     }
   }
 

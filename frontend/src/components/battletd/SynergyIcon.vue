@@ -30,6 +30,11 @@ const icons: { [key in SynergyId]: IconPaths } = {
   [SynergyId.Fire]: {
     solid: "M12 3q1 4 4 6.5t3 5.5a1 1 0 0 1-14 0 5 5 0 0 1 1-3 1 1 0 0 0 5 0c0-2-1.5-3-1.5-5q0-2 2.5-4",
   },
+  // sun
+  [SynergyId.Light]: {
+    solid: "M8 12a4 4 0 1 0 8 0a4 4 0 1 0-8 0",
+    lines: "M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41",
+  },
   // magic wand
   [SynergyId.Magic]: {
     lines: "m21.64 3.64-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72M14 7l3 3M5 6v4M19 14v4M10 2v2M7 8H3M21 16h-4M11 3H9",
@@ -39,6 +44,12 @@ const icons: { [key in SynergyId]: IconPaths } = {
     solid: "M11 20a10 10 0 0 0 10-10 25.9 25.9 0 0 0-1.04-7.281 1 1 0 0 0-1.755-.325C15.833 5.5 13 5.5 9.8 6.1A7 7 0 0 0 11 20",
     lines: "M2 21a5 5 0 0 1 2.911-4.544",
     detail: "M7.5 16C10 13.5 13 11.5 16.5 9.5",
+  },
+  // two coins
+  [SynergyId.Trade]: {
+    solid: "M10 8a6 6 0 1 0 12 0a6 6 0 1 0-12 0",
+    lines: "M13.744 17.736a6 6 0 1 1-7.48-7.48",
+    detail: "M15 6h1v4",
   },
   // drop
   [SynergyId.Water]: {
@@ -97,11 +108,17 @@ export default defineComponent({
   &.fire {
     background-color: #cf4a22;
   }
+  &.light {
+    background-color: #d4a017;
+  }
   &.magic {
     background-color: #8d45d6;
   }
   &.nature {
     background-color: #36893d;
+  }
+  &.trade {
+    background-color: #1b8a80;
   }
   &.water {
     background-color: #2a6fc0;

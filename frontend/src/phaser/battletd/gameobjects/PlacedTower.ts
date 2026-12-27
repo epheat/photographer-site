@@ -1,0 +1,87 @@
+import Phaser from "phaser";
+import GameScene from "@/phaser/battletd/scenes/GameScene";
+import { Depth } from "@/phaser/battletd/gameobjects/effects";
+import { SpriteInfo } from "@/phaser/battletd/model/Common";
+import { TowerInstance } from "@/phaser/battletd/model/GameState";
+import { towerSpriteInfos } from "@/phaser/battletd/model/Towers";
+import { towerContext, TowerStats, towerStats } from "@/phaser/battletd/model/Upgrades";
+
+export interface TowerProps {
+  readonly instance: TowerInstance,
+  /** Whether the tower stands on a marked plot. */
+  readonly boosted: boolean,
+  /** The map tile it stands on, see tileKey(). */
+  readonly tile: string,
+}
+
+/** What all towers on the map have in common, whether they attack or not. */
+export abstract class PlacedTower extends Phaser.GameObjects.Container {
+  protected readonly towerSprite: Phaser.GameObjects.Sprite;
+  public readonly instance: TowerInstance;
+  protected stats: TowerStats;
+  private readonly boosted: boolean;
+  private readonly tile: string;
+  private frozenRemaining: number = 0;
+
+  protected constructor(scene: Phaser.Scene, x: number, y: number, props: TowerProps) {
+    super(scene, x, y);
+    this.instance = props.instance;
+    this.boosted = props.boosted;
+    this.tile = props.tile;
+    this.stats = towerStats(this.instance, undefined, this.boosted);
+    this.towerSprite = this.createTowerSprite();
+    this.add([this.towerSprite, ...this.createStars()]);
+    this.setDepth(Depth.Tower);
+    this.scene.add.existing(this);
+  }
+
+  /** To be called whenever something changes that the stats depend on, like the active synergies or the towers around it. */
+  public refreshStats() {
+    const { gameState } = (this.scene as GameScene).gameSimulator;
+    this.stats = towerStats(this.instance, towerContext(gameState, this.tile), this.boosted);
+  }
+
+  /** Keeps the tower from attacking for a while. */
+  public freeze(duration: number) {
+    this.frozenRemaining = duration;
+    this.towerSprite.setTint(0x7fd0ff);
+  }
+
+  public get range(): number {
+    return this.stats.range;
+  }
+
+  public get minRange(): number {
+    return this.stats.minRange;
+  }
+
+  /** Counts down until the tower thaws. Returns whether it is still frozen. */
+  protected updateFrozen(delta: number): boolean {
+    if (this.frozenRemaining <= 0) {
+      return false;
+    }
+    this.frozenRemaining -= delta;
+    if (this.frozenRemaining <= 0) {
+      this.towerSprite.clearTint();
+    }
+    return this.frozenRemaining > 0;
+  }
+
+  private createStars(): Phaser.GameObjects.Star[] {
+    const { stars } = this.instance;
+    if (stars == 1) {
+      return [];
+    }
+    const y = -this.towerSprite.displayHeight / 2 - 2;
+    return Array.from({ length: stars }, (_, i) =>
+      this.scene.add.star((i - (stars - 1) / 2) * 7, y, 5, 1.8, 4, 0xffe14a).setStrokeStyle(1, 0x5a3a00));
+  }
+
+  private createTowerSprite(): Phaser.GameObjects.Sprite {
+    const spriteInfo: SpriteInfo = towerSpriteInfos[this.instance.towerId];
+    const sprite = this.scene.add.sprite(0, 0, spriteInfo.texture, spriteInfo.frame)
+      .setScale(1 + 0.15 * (this.instance.stars - 1));
+    sprite.texture.setFilter(Phaser.Textures.FilterMode.NEAREST);
+    return sprite;
+  }
+}

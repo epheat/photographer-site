@@ -28,6 +28,7 @@
     "node_modules",
     "cdk.out",
     "frontend",
-    "dev"
+    "dev",
+    "test/battletd-daily.test.ts"
   ]
 }

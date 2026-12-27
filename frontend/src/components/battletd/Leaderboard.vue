@@ -1,6 +1,6 @@
 <template>
   <div class="battletd-leaderboard">
-    <h3>High scores</h3>
+    <h3>{{ day ? "Today's high scores" : "High scores" }}</h3>
     <p v-if="failed">Couldn't reach the leaderboard. <button type="button" @click="load">Try again</button></p>
     <p v-else-if="scores?.length == 0">No scores yet</p>
     <ol v-else-if="scores">
@@ -11,7 +11,7 @@
         <strong>{{ entry.score.toLocaleString() }}</strong>
       </li>
     </ol>
-    <router-link v-if="signInNeeded" to="/auth/login?redirect=/games/BattleTD">Sign in to save your score</router-link>
+    <router-link v-if="signInNeeded" :to="{ path: '/auth/login', query: { redirect } }">Sign in to save your score</router-link>
   </div>
 </template>
 <script lang="ts">
@@ -21,6 +21,10 @@ import { HighScore, saveRun, unsavedRun } from "@/components/battletd/highScores
 
 // Saves the last run too, if that hasn't happened yet.
 export default defineComponent({
+  props: {
+    /** The day of a daily challenge, or nothing for the classic map. */
+    day: String,
+  },
   data() {
     return {
       scores: undefined as HighScore[] | undefined,
@@ -30,6 +34,9 @@ export default defineComponent({
     }
   },
   computed: {
+    redirect(): string {
+      return this.day ? "/games/BattleTD" : "/games/BattleTD?mode=classic";
+    },
     // the same short version of it that the leaderboard shows
     username(): string | undefined {
       return this.auth.user?.username.split("@")[0];
@@ -38,16 +45,26 @@ export default defineComponent({
   mounted() {
     this.load();
   },
+  watch: {
+    day() {
+      this.scores = undefined;
+      this.load();
+    },
+  },
   methods: {
     async load() {
+      const { day } = this;
       this.failed = false;
       try {
-        this.scores = await saveRun();
+        const scores = await saveRun(day);
+        if (day == this.day) {
+          this.scores = scores;
+        }
       } catch (err) {
         console.error(err);
         this.failed = true;
       }
-      this.signInNeeded = !this.auth.loggedIn && unsavedRun() != undefined;
+      this.signInNeeded = !this.auth.loggedIn && unsavedRun(this.day) != undefined;
     },
   },
 })

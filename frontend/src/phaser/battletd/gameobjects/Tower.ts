@@ -1,17 +1,15 @@
 import Phaser from "phaser";
 import { Monster } from "@/phaser/battletd/gameobjects/Monster";
 import GameScene from "@/phaser/battletd/scenes/GameScene";
-import { Depth, explosion, fireColors, levelUp, lightning, lobShell, plasmaTrail, sporeColors } from "@/phaser/battletd/gameobjects/effects";
+import { BlastColors, Depth, explosion, fireColors, goldColors, levelUp, lightning, lobShell, plasmaTrail, sporeColors } from "@/phaser/battletd/gameobjects/effects";
 import {
+  AttackTowerDefinition,
   projectileSpriteInfos,
-  ProjectileType,
-  TowerDefinition,
-  towerDefinitions,
-  towerSpriteInfos
+  ProjectileType
 } from "@/phaser/battletd/model/Towers";
-import { TowerInstance } from "@/phaser/battletd/model/GameState";
+import { PlacedTower, TowerProps } from "@/phaser/battletd/gameobjects/PlacedTower";
 import { EnemyRank } from "@/phaser/battletd/model/Enemies";
-import { killXp, levelForXp, towerContext, TowerStats, towerStats } from "@/phaser/battletd/model/Upgrades";
+import { killXp, levelForXp } from "@/phaser/battletd/model/Upgrades";
 import { SpriteInfo } from "@/phaser/battletd/model/Common";
 import FilterMode = Phaser.Textures.FilterMode;
 import ArcadePhysicsCallback = Phaser.Types.Physics.Arcade.ArcadePhysicsCallback;
@@ -22,63 +20,26 @@ const EDGE_DAMAGE = 0.3;
 /** Damage of burning ground every time it hurts, compared to the blast that caused it. */
 const GROUND_FIRE_DAMAGE = 0.08;
 const LIGHTNING_SOAK_FACTOR = 2;
+const blastColors: { [key in ProjectileType]?: BlastColors } = {
+  [ProjectileType.Spore]: sporeColors,
+  [ProjectileType.MoltenGold]: goldColors,
+};
 
-export interface TowerProps {
-  readonly instance: TowerInstance,
-  /** Whether the tower stands on a marked plot. */
-  readonly boosted: boolean,
-  /** The map tile it stands on, see tileKey(). */
-  readonly tile: string,
-}
-
-export class Tower extends Phaser.GameObjects.Container {
-  private readonly towerSprite: Phaser.GameObjects.Sprite;
+/** A tower that attacks. */
+export class Tower extends PlacedTower {
   private readonly reloadIndicator: Phaser.GameObjects.Rectangle;
-  public readonly instance: TowerInstance;
-  private readonly boosted: boolean;
-  private readonly tile: string;
-  private stats: TowerStats;
-  private readonly towerDefinition: TowerDefinition;
+  private readonly towerDefinition: AttackTowerDefinition;
   private readonly projectiles: Phaser.Physics.Arcade.Group;
   private readonly collider: Phaser.Physics.Arcade.Collider;
   private reloading: boolean = false;
-  private frozenRemaining: number = 0;
 
-  constructor(scene: Phaser.Scene, x: number, y: number, props: TowerProps) {
-    super(scene, x, y);
-    this.instance = props.instance;
-    this.boosted = props.boosted;
-    this.tile = props.tile;
-    this.towerDefinition = towerDefinitions[this.instance.towerId];
-    this.stats = towerStats(this.instance, undefined, this.boosted);
-    this.towerSprite = this.createTowerSprite();
+  constructor(scene: Phaser.Scene, x: number, y: number, props: TowerProps, definition: AttackTowerDefinition) {
+    super(scene, x, y, props);
+    this.towerDefinition = definition;
     this.reloadIndicator = this.createReloadIndicator();
-    this.add([this.towerSprite, this.reloadIndicator, ...this.createStars()]);
-
-    this.setDepth(Depth.Tower);
-    this.scene.add.existing(this);
+    this.add(this.reloadIndicator);
     this.projectiles = this.scene.physics.add.group();
     this.collider = this.scene.physics.add.overlap(this.projectiles, (this.scene as GameScene).monsters, this.hitMonster.bind(this));
-  }
-
-  /** To be called whenever something changes that the stats depend on, like the active synergies or the towers around it. */
-  public refreshStats() {
-    const { gameState } = (this.scene as GameScene).gameSimulator;
-    this.stats = towerStats(this.instance, towerContext(gameState, this.tile), this.boosted);
-  }
-
-  /** Keeps the tower from attacking for a while. */
-  public freeze(duration: number) {
-    this.frozenRemaining = duration;
-    this.towerSprite.setTint(0x7fd0ff);
-  }
-
-  public get range(): number {
-    return this.stats.range;
-  }
-
-  public get minRange(): number {
-    return this.stats.minRange;
   }
 
   /** Pick the tower up from the map, along with any shots still in the air. */
@@ -129,30 +90,13 @@ export class Tower extends Phaser.GameObjects.Container {
     if (!monster.takeDamage(damage) || !this.active) {
       return;
     }
+    (this.scene as GameScene).payForKill(monster, this.stats.goldPerKill);
     const levelBefore = levelForXp(this.instance.xp);
     this.instance.xp += killXp[monster.rank] * this.stats.xpMultiplier;
     if (levelForXp(this.instance.xp) > levelBefore) {
       this.refreshStats();
       levelUp(this.scene, this);
     }
-  }
-
-  protected createStars(): Phaser.GameObjects.Star[] {
-    const { stars } = this.instance;
-    if (stars == 1) {
-      return [];
-    }
-    const y = -this.towerSprite.displayHeight / 2 - 2;
-    return Array.from({ length: stars }, (_, i) =>
-      this.scene.add.star((i - (stars - 1) / 2) * 7, y, 5, 1.8, 4, 0xffe14a).setStrokeStyle(1, 0x5a3a00));
-  }
-
-  protected createTowerSprite(): Phaser.GameObjects.Sprite {
-    const spriteInfo: SpriteInfo = towerSpriteInfos[this.instance.towerId];
-    const sprite = this.scene.add.sprite(0, 0, spriteInfo.texture, spriteInfo.frame)
-      .setScale(1 + 0.15 * (this.instance.stars - 1));
-    sprite.texture.setFilter(FilterMode.NEAREST);
-    return sprite;
   }
 
   protected createReloadIndicator(): Phaser.GameObjects.Rectangle {
@@ -164,14 +108,7 @@ export class Tower extends Phaser.GameObjects.Container {
   // https://newdocs.phaser.io/docs/3.60.0/Phaser.GameObjects.Group#runChildUpdate
   update(time: number, delta: number) {
     this.removeStrayProjectiles();
-    if (this.frozenRemaining > 0) {
-      this.frozenRemaining -= delta;
-      if (this.frozenRemaining > 0) {
-        return;
-      }
-      this.towerSprite.clearTint();
-    }
-    if (this.reloading) {
+    if (this.updateFrozen(delta) || this.reloading) {
       return;
     }
     const monsterToAttack = this.getFurthestInPath((this.scene as GameScene).monsters);
@@ -247,6 +184,7 @@ export class Tower extends Phaser.GameObjects.Container {
         break;
       case ProjectileType.Shell:
       case ProjectileType.Spore:
+      case ProjectileType.MoltenGold:
         this.fireShell(monster);
         break;
       default:
@@ -327,7 +265,7 @@ export class Tower extends Phaser.GameObjects.Container {
     const scene = this.scene as GameScene;
     const damage = this.stats.damage;
     lobShell(scene, projectileSpriteInfos[type].texture, { x: this.x, y: this.y }, landing, flightTime * 1000, () => {
-      explosion(scene, landing, splashRadius, type == ProjectileType.Spore ? sporeColors : fireColors);
+      explosion(scene, landing, splashRadius, blastColors[type] ?? fireColors);
       if (this.stats.leavesFire && this.active) {
         scene.burnGround(landing, splashRadius, damage * GROUND_FIRE_DAMAGE, this.dealDamage);
       }

@@ -1,34 +1,34 @@
 <template>
-  <div class="battletd-relic-details">
-    <strong>{{ relic }}</strong>
-    <span>{{ relicDescriptions[relic] }}</span>
+  <div class="battletd-bonus-details">
+    <strong>{{ bonus }}</strong>
+    <span>{{ description }}</span>
   </div>
 </template>
 <script lang="ts">
 import { defineComponent, PropType } from "vue";
+import { DailyRuleId, dailyRules } from "@/phaser/battletd/model/DailyRules";
 import { relicDescriptions, RelicId } from "@/phaser/battletd/model/Relics";
 
 export default defineComponent({
   props: {
-    relic: {
-      type: String as PropType<RelicId>,
+    bonus: {
+      type: String as PropType<DailyRuleId | RelicId>,
       required: true,
     },
   },
-  data() {
-    return {
-      relicDescriptions,
-    }
+  computed: {
+    description(): string {
+      return dailyRules[this.bonus as DailyRuleId]?.description ?? relicDescriptions[this.bonus as RelicId];
+    },
   },
 })
 </script>
 
 <style lang="scss" scoped>
-.battletd-relic-details {
+.battletd-bonus-details {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding-right: 10px;
   color: var(--td-muted);
   font-size: 13px;
 

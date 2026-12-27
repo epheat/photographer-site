@@ -11,7 +11,8 @@
 <script lang="ts">
 import { defineComponent, PropType } from "vue";
 import Confetti from "@/components/battletd/Confetti.vue";
-import { bossDefinitions, bossesForWave } from "@/phaser/battletd/model/Enemies";
+import { bossDefinitions } from "@/phaser/battletd/model/Enemies";
+import { bossesInWave } from "@/phaser/battletd/model/GameRules";
 import { GameState } from "@/phaser/battletd/model/GameState";
 import { towerLimit } from "@/phaser/battletd/model/Relics";
 import { playerLevels, playerProgress } from "@/phaser/battletd/model/PlayerLevel";
@@ -45,14 +46,14 @@ export default defineComponent({
         this.message = {
           id: `level-${level}`,
           title: `Level ${level}`,
-          text: `${towerLimit(this.gameState.playerState)} towers allowed${newSlot ? ", new shop slot" : ""}`,
+          text: `${towerLimit(this.gameState)} towers allowed${newSlot ? ", new shop slot" : ""}`,
         };
       } else if (level < levelBefore) {
         this.message = undefined; // a new game
       }
     },
     'gameState.waveState.waveNumber'(waveNumber: number) {
-      const bosses = bossesForWave(waveNumber).map(boss => bossDefinitions[boss]!);
+      const bosses = bossesInWave(this.gameState.rules, waveNumber).map(boss => bossDefinitions[boss]!);
       if (bosses.length > 0) {
         this.message = {
           id: `boss-${waveNumber}`,
@@ -95,6 +96,15 @@ export default defineComponent({
     color: var(--td-accent);
     font-size: 34px;
     line-height: 1.1;
+  }
+
+  @container battletd (max-width: 560px) {
+    margin: 0 12px;
+    padding: 14px 24px;
+
+    strong {
+      font-size: 26px;
+    }
   }
 
   &.danger {

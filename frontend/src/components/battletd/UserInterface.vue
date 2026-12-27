@@ -1,52 +1,61 @@
 <template>
-  <div class="battletd-ui">
+  <div class="battletd-ui" :class="{ portrait: gameState.rules.daily }">
     <div class="top-bar">
-      <GameButton variant="primary" @click="showShop = !showShop">Shop</GameButton>
-      <div class="stat" title="Gold">
+      <GameButton variant="primary" :disabled="!gameState.started" @click="showShop = !showShop">Shop</GameButton>
+      <div class="stat" role="img" :aria-label="`${gameState.playerState.gold} gold, and ${interest} more at the end of the round`">
         <div class="coin" />
         <strong>{{ gameState.playerState.gold }}</strong>
-        <span class="interest" title="Interest at the end of the round: 1 for every 10 gold you keep">+{{ interest }}</span>
+        <span class="interest">+{{ interest }}</span>
       </div>
-      <div class="stat" title="Towers on the map, out of how many your level allows">
-        <span>Towers</span>
+      <div class="stat" role="img" :aria-label="`${towerCount} of ${towerLimit} towers`">
+        <GameIcon :path="towerIcon" />
         <strong :class="{ full: towerCount >= towerLimit }">{{ towerCount }}/{{ towerLimit }}</strong>
       </div>
-      <WaveInfo :waveState="gameState.waveState"/>
-      <div class="castle-hp" title="Castle health">
-        <span>Castle {{ castle.hp }} / {{ castle.maxHp }}</span>
+      <WaveInfo :gameState="gameState" />
+      <div class="stat castle" role="img" :aria-label="`Castle health ${castle.hp} of ${castle.maxHp}`">
+        <GameIcon :path="heartIcon" />
+        <strong>{{ castle.hp }}</strong>
         <div class="hp-bar"><div :style="{ width: `${100 * castle.hp / castle.maxHp}%` }"/></div>
       </div>
     </div>
-    <div class="map-area">
+    <div class="map-area" :style="{ aspectRatio: mapAspectRatio }">
       <slot />
       <div class="score" title="Score">{{ score.toLocaleString() }}</div>
       <BossBars :bosses="gameState.waveState.bosses" />
+      <BonusBar
+          :class="{ 'let-through': placing }"
+          :rules="gameState.rules.daily?.rules ?? []"
+          :relics="gameState.playerState.relics"
+          :selected="selectedBonus"
+          @select="toggleBonus"
+      />
       <SynergyDrawer :gameState="gameState" />
+      <div v-if="hasDetails" class="details" :class="{ 'at-top': detailsAtTop, 'let-through': placing }">
+        <BonusDetails v-if="selectedBonus" :bonus="selectedBonus" />
+        <SelectedTower v-else :gameState="gameState" />
+      </div>
       <WavePreview
-          v-if="buyPhase && !gameOver"
-          :class="{ 'let-through': gameState.playerState.selectedCard != undefined }"
+          v-if="buyPhase && !gameOver && !(hasDetails && !detailsAtTop)"
+          :class="{ 'let-through': placing }"
           :enemies="gameState.waveState.nextWave"
+          :modifiers="gameState.rules.modifiers"
       />
       <SpellButton v-if="hasSpell && inBattle" :playerState="gameState.playerState" />
       <Transition name="slide">
-        <Shop v-if="showShop && !gameOver" class="shop" :gameState="gameState" @closeShop="showShop = false" />
+        <Shop v-if="showShop && gameState.started && !gameOver" class="shop" :gameState="gameState" @closeShop="showShop = false" />
       </Transition>
       <Announcement :gameState="gameState" />
       <RelicPicker v-if="gameState.playerState.relicOffer" :relics="gameState.playerState.relicOffer" />
-      <GameOver v-if="gameOver" :gameState="gameState" @restart="$emit('restart')" />
+      <StartScreen v-if="!gameState.started" :rules="gameState.rules" @start="$emit('start')" @switchMode="$emit('switchMode')" />
+      <GameOver v-if="gameOver" :gameState="gameState" @restart="$emit('restart')" @leave="$emit('leave')" />
     </div>
-    <div class="bottom">
-      <div>
-        <RelicBar :relics="gameState.playerState.relics" :selected="selectedRelic" @select="toggleRelic" />
-        <Bench
-          :towers="gameState.playerState.bench"
-          :selectedCard="gameState.playerState.selectedCard"
-          @toggleSelected="toggleSelected"
-        />
-      </div>
-      <RelicDetails v-if="selectedRelic" :relic="selectedRelic" />
-      <SelectedTower v-else :gameState="gameState" />
-    </div>
+    <Bench
+        :towers="gameState.playerState.bench"
+        :rules="gameState.rules"
+        :selectedCard="gameState.playerState.selectedCard"
+        @toggleSelected="toggleSelected"
+        @pressed="startDrag"
+    />
   </div>
 </template>
 <script lang="ts">
@@ -60,8 +69,15 @@ import SynergyDrawer from "@/components/battletd/SynergyDrawer.vue";
 import Announcement from "@/components/battletd/Announcement.vue";
 import BossBars from "@/components/battletd/BossBars.vue";
 import Bench from "@/components/battletd/Bench.vue";
-import RelicBar from "@/components/battletd/RelicBar.vue";
-import RelicDetails from "@/components/battletd/RelicDetails.vue";
+import BonusBar from "@/components/battletd/BonusBar.vue";
+import BonusDetails from "@/components/battletd/BonusDetails.vue";
+import GameIcon from "@/components/battletd/GameIcon.vue";
+import StartScreen from "@/components/battletd/StartScreen.vue";
+import { dragToMap } from "@/components/battletd/dragToMap";
+import { heartIcon, towerIcon } from "@/components/battletd/icons";
+import { mapSize } from "@/phaser/battletd/BattleTD";
+import { DailyRuleId } from "@/phaser/battletd/model/DailyRules";
+import { TILE_SIZE } from "@/phaser/battletd/model/Common";
 import RelicPicker from "@/components/battletd/RelicPicker.vue";
 import SpellButton from "@/components/battletd/SpellButton.vue";
 import WavePreview from "@/components/battletd/WavePreview.vue";
@@ -74,8 +90,11 @@ import { SynergyId } from "@/phaser/battletd/model/Towers";
 import { BattleTDGameSimulator } from "@/phaser/battletd/model/GameSimulator";
 
 export default defineComponent({
-  components: {Announcement, Bench, BossBars, GameButton, GameOver, RelicBar, RelicDetails, RelicPicker, SelectedTower, Shop, SpellButton, SynergyDrawer, WaveInfo, WavePreview},
-  emits: ['restart'],
+  components: {
+    Announcement, Bench, BonusBar, BonusDetails, BossBars, GameButton, GameIcon, GameOver, RelicPicker, SelectedTower, Shop,
+    SpellButton, StartScreen, SynergyDrawer, WaveInfo, WavePreview
+  },
+  emits: ['start', 'restart', 'leave', 'switchMode'],
   props: {
     gameState: {
       type: Object as PropType<BattleTDGameState>,
@@ -85,7 +104,10 @@ export default defineComponent({
   data() {
     return {
       showShop: true,
-      selectedRelic: undefined as RelicId | undefined,
+      selectedBonus: undefined as DailyRuleId | RelicId | undefined,
+      dragging: false,
+      heartIcon,
+      towerIcon,
     }
   },
   computed: {
@@ -93,7 +115,7 @@ export default defineComponent({
       return this.gameState.playerState.castle;
     },
     interest(): number {
-      return BattleTDGameSimulator.interestOn(this.gameState.playerState.gold);
+      return BattleTDGameSimulator.interestOn(this.gameState.playerState.gold, this.gameState.rules.modifiers);
     },
     score(): number {
       return totalScore(this.gameState.playerState.score);
@@ -102,8 +124,25 @@ export default defineComponent({
       const { selectedCard, selectedTile } = this.gameState.playerState;
       return selectedCard != undefined || selectedTile != undefined;
     },
+    /** A tower from the bench is about to go on the map. */
+    placing(): boolean {
+      return this.gameState.playerState.selectedCard != undefined;
+    },
+    hasDetails(): boolean {
+      return !this.dragging && !this.gameOver && (this.selectedBonus != undefined || this.hasSelectedTower);
+    },
+    /** Out of the way of the tower that they are about. */
+    detailsAtTop(): boolean {
+      const { selectedTile } = this.gameState.playerState;
+      const middle = mapSize(this.gameState.rules).height / TILE_SIZE / 2;
+      return selectedTile != undefined && Number(selectedTile.split(",")[1]) >= middle;
+    },
+    mapAspectRatio(): string {
+      const { width, height } = mapSize(this.gameState.rules);
+      return `${width} / ${height}`;
+    },
     towerLimit(): number {
-      return towerLimit(this.gameState.playerState);
+      return towerLimit(this.gameState);
     },
     buyPhase(): boolean {
       return this.gameState.waveState.phase == WavePhase.BuyPhase;
@@ -112,7 +151,7 @@ export default defineComponent({
       return this.gameState.waveState.phase == WavePhase.BattlePhase;
     },
     hasSpell(): boolean {
-      return synergyProgress(this.gameState.mapState, SynergyId.Magic).active != undefined;
+      return synergyProgress(this.gameState, SynergyId.Magic).active != undefined;
     },
     towerCount(): number {
       return Object.keys(this.gameState.mapState.towers).length;
@@ -122,14 +161,15 @@ export default defineComponent({
     },
   },
   watch: {
-    // a tower and a relic show their details in the same place
+    // a tower and a bonus show their details in the same place
     hasSelectedTower(selected: boolean) {
       if (selected) {
-        this.selectedRelic = undefined;
+        this.selectedBonus = undefined;
       }
     },
     gameState() {
-      this.selectedRelic = undefined;
+      this.selectedBonus = undefined;
+      this.showShop = true;
     },
     // bring up the new stock each round, and get out of the way for the battle
     'gameState.waveState.phase'(phase: WavePhase) {
@@ -141,9 +181,17 @@ export default defineComponent({
     }
   },
   methods: {
-    toggleRelic(relic: RelicId) {
+    toggleBonus(bonus: DailyRuleId | RelicId) {
       eventBus.emit(events.selectCard, undefined);
-      this.selectedRelic = this.selectedRelic == relic ? undefined : relic;
+      this.selectedBonus = this.selectedBonus == bonus ? undefined : bonus;
+    },
+    /** A tower on the bench was pressed, which may turn out to be a tap. */
+    startDrag(index: number, event: PointerEvent) {
+      dragToMap(event, () => {
+        this.dragging = true;
+        this.showShop = false;
+        eventBus.emit(events.selectCard, index);
+      }, () => this.dragging = false);
     },
     toggleSelected(index: number) {
       this.showShop = false;
@@ -170,12 +218,24 @@ export default defineComponent({
 
   box-sizing: border-box;
   width: 640px;
+  max-width: 100%;
   margin: 0 auto;
   border-radius: 14px;
   background-color: var(--td-surface);
   box-shadow: 0 6px 24px rgba(27, 29, 42, 0.35);
   color: var(--td-text);
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  // small enough to have the map, the bar above it and the bench below it on the screen together
+  &.portrait {
+    --chrome: 150px;
+    width: max(340px, min(480px, (100vh - var(--chrome)) * 22 / 30));
+    width: max(340px, min(480px, (100dvh - var(--chrome)) * 22 / 30));
+  }
+
+  button {
+    touch-action: manipulation; // no zooming in on a double tap
+  }
 
   .coin {
     flex: none;
@@ -189,23 +249,38 @@ export default defineComponent({
 }
 </style>
 <style lang="scss" scoped>
+.battletd-ui {
+  // components inside adapt to this, and not to the size of the screen
+  container: battletd / inline-size;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
 .top-bar {
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 10px 12px;
+  height: 52px;
+  padding: 0 12px;
+
+  @container battletd (max-width: 560px) {
+    gap: 9px;
+    padding: 0 8px;
+  }
 }
 
 .stat {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   color: var(--td-muted);
   font-size: 13px;
+  font-variant-numeric: tabular-nums;
 
   strong {
     color: var(--td-text);
-    font-size: 18px;
+    font-size: 17px;
 
     &.full {
       color: #ff8a8a;
@@ -214,15 +289,29 @@ export default defineComponent({
   .interest {
     color: #7ddc9a;
   }
+
+  @container battletd (max-width: 560px) {
+    gap: 3px;
+    font-size: 12px;
+
+    strong {
+      font-size: 15px;
+    }
+  }
 }
 
-.castle-hp {
-  width: 96px;
-  font-size: 13px;
+.castle {
+  color: #ee5a5a;
 
+  .battletd-game-icon {
+    fill: currentColor;
+  }
+  strong {
+    min-width: 20px;
+  }
   .hp-bar {
+    width: 64px;
     height: 8px;
-    margin-top: 4px;
     border-radius: 4px;
     overflow: hidden;
     background-color: var(--td-raised);
@@ -231,6 +320,10 @@ export default defineComponent({
       height: 100%;
       background-color: #ee5a5a;
       transition: width 0.2s;
+    }
+
+    @container battletd (max-width: 560px) {
+      display: none;
     }
   }
 }
@@ -253,6 +346,23 @@ export default defineComponent({
   pointer-events: none;
 }
 
+.details {
+  position: absolute;
+  bottom: 6px;
+  left: 8px;
+  right: 52px; // leaves the synergies in view
+  z-index: 1;
+  padding: 10px 12px;
+  border: 1px solid var(--td-border);
+  border-radius: 12px;
+  background-color: rgba(27, 29, 42, 0.92);
+
+  &.at-top {
+    top: 6px;
+    bottom: auto;
+  }
+}
+
 // towers can be built underneath
 .let-through {
   pointer-events: none;
@@ -262,8 +372,14 @@ export default defineComponent({
   position: absolute;
   z-index: 2;
   top: 12px;
-  left: 8px; // leaves the synergies on the right in view
-  width: 556px;
+  left: 8px;
+  right: 52px; // leaves the synergies in view
+  max-width: 556px;
+
+  @container battletd (max-width: 560px) {
+    top: 6px;
+    left: 6px;
+  }
 }
 
 .slide-enter-active, .slide-leave-active {
@@ -276,10 +392,4 @@ export default defineComponent({
   transform: translateX(-660px);
 }
 
-.bottom {
-  display: grid;
-  grid-template-columns: 492px 1fr;
-  align-items: center;
-  height: 126px; // fits the details of a tower, so that nothing moves when they appear
-}
 </style>

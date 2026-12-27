@@ -30,6 +30,15 @@ export enum TowerId {
     ArcaneCandles = "Arcane Candles",
     LavaPot = "Lava Pot",
     SunShrine = "Sun Shrine",
+    MarketStall = "Market Stall",
+    MoneyChanger = "Money Changer",
+    Goldsmith = "Goldsmith",
+    GoldenIdol = "Golden Idol",
+    GoldenPyramid = "Golden Pyramid",
+    Beacon = "Beacon",
+    WarBell = "War Bell",
+    Watchtower = "Watchtower",
+    Sanctum = "Sanctum",
 }
 
 /** Towers that share a synergy strengthen each other, see Synergies.ts. */
@@ -37,8 +46,10 @@ export enum SynergyId {
     Archery = "Archery",
     Artillery = "Artillery",
     Fire = "Fire",
+    Light = "Light",
     Magic = "Magic",
     Nature = "Nature",
+    Trade = "Trade",
     Water = "Water",
 }
 
@@ -58,6 +69,8 @@ export enum ProjectileType {
     Wave = "wave",
     Spore = "spore",
     Arcane = "arcane",
+    Coin = "coin",
+    MoltenGold = "molten-gold",
 }
 
 /**
@@ -114,25 +127,50 @@ export const projectileSpriteInfos: { [key in ProjectileType]: SpriteInfo } = {
     [ProjectileType.Wave]: { texture: 'wave', orientation: 'forward' },
     [ProjectileType.Spore]: { texture: 'spore' },
     [ProjectileType.Arcane]: { texture: 'arcane' },
+    [ProjectileType.Coin]: { texture: 'coin', orientation: 'spin' },
+    [ProjectileType.MoltenGold]: { texture: 'molten-gold' },
 }
 
 /**
  * --- TOWERS ---
  */
 
-/** Multiplier on range and damage for towers built on one of the map's marked plots. */
-export const PLOT_BONUS = 1.15;
+/** How a support tower strengthens the towers around it, as fractions of their own stats. */
+export interface Aura {
+    readonly damage?: number,
+    readonly fireRate?: number,
+    readonly range?: number,
+}
 
-export interface TowerDefinition {
+/** Support towers reach this many tiles in every direction, including diagonally. */
+export const AURA_REACH = 2;
+
+export interface TowerDefinitionBase {
     readonly towerId: TowerId,
     readonly description: string,
     readonly synergies: SynergyId[],
+}
+
+/** A tower that attacks. */
+export interface AttackTowerDefinition extends TowerDefinitionBase {
     readonly reloadTime: number,
     readonly range: number,
     /** Enemies closer than this are out of reach. */
     readonly minRange?: number,
     readonly projectile: TowerProjectile,
-    // TODO: sprite, etc.
+}
+
+/** A tower that doesn't attack, but makes others better at it. */
+export interface SupportTowerDefinition extends TowerDefinitionBase {
+    readonly aura: Aura,
+    /** Gold that it pays after every round. */
+    readonly income?: number,
+}
+
+export type TowerDefinition = AttackTowerDefinition | SupportTowerDefinition;
+
+export function isSupport(definition: TowerDefinition): definition is SupportTowerDefinition {
+    return "aura" in definition;
 }
 
 export interface TowerSpriteInfo extends SpriteInfo {
@@ -500,6 +538,93 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
             volley: { count: 3, spread: 30 },
         },
     },
+    [TowerId.MarketStall]: {
+        towerId: TowerId.MarketStall,
+        description: "Throws spare change",
+        synergies: [SynergyId.Trade],
+        reloadTime: 480,
+        range: 150,
+        projectile: {
+            type: ProjectileType.Coin,
+            size: 4,
+            speed: 280,
+            impactDamage: 13,
+        },
+    },
+    [TowerId.MoneyChanger]: {
+        towerId: TowerId.MoneyChanger,
+        description: "Three coins at a time",
+        synergies: [SynergyId.Trade],
+        reloadTime: 850,
+        range: 150,
+        projectile: {
+            type: ProjectileType.Coin,
+            size: 4,
+            speed: 300,
+            impactDamage: 17,
+            volley: { count: 3, spread: 24 },
+        },
+    },
+    [TowerId.Goldsmith]: {
+        towerId: TowerId.Goldsmith,
+        description: "Lobs molten gold",
+        synergies: [SynergyId.Trade, SynergyId.Fire],
+        reloadTime: 1500,
+        range: 220,
+        projectile: {
+            type: ProjectileType.MoltenGold,
+            size: 5,
+            speed: 170,
+            impactDamage: 60,
+            splashRadius: 36,
+        },
+    },
+    [TowerId.GoldenIdol]: {
+        towerId: TowerId.GoldenIdol,
+        description: "Pays 2 gold a round",
+        synergies: [SynergyId.Trade, SynergyId.Light],
+        aura: { damage: 0.25 },
+        income: 2,
+    },
+    [TowerId.GoldenPyramid]: {
+        towerId: TowerId.GoldenPyramid,
+        description: "Showers of piercing coins",
+        synergies: [SynergyId.Trade, SynergyId.Artillery],
+        reloadTime: 900,
+        range: 260,
+        projectile: {
+            type: ProjectileType.Coin,
+            size: 6,
+            speed: 280,
+            impactDamage: 36,
+            pierce: true,
+            volley: { count: 6, spread: 45 },
+        },
+    },
+    [TowerId.Beacon]: {
+        towerId: TowerId.Beacon,
+        description: "Strengthens towers nearby",
+        synergies: [SynergyId.Light],
+        aura: { damage: 0.2 },
+    },
+    [TowerId.WarBell]: {
+        towerId: TowerId.WarBell,
+        description: "Speeds up towers nearby",
+        synergies: [SynergyId.Light],
+        aura: { fireRate: 0.25 },
+    },
+    [TowerId.Watchtower]: {
+        towerId: TowerId.Watchtower,
+        description: "Guides the towers nearby",
+        synergies: [SynergyId.Light, SynergyId.Archery],
+        aura: { range: 0.2, damage: 0.2 },
+    },
+    [TowerId.Sanctum]: {
+        towerId: TowerId.Sanctum,
+        description: "Blesses towers nearby",
+        synergies: [SynergyId.Light, SynergyId.Magic],
+        aura: { damage: 0.35, fireRate: 0.35 },
+    },
 }
 
 export const towerSpriteInfos: { [key in TowerId]: SpriteInfo } = {
@@ -528,4 +653,13 @@ export const towerSpriteInfos: { [key in TowerId]: SpriteInfo } = {
     [TowerId.ArcaneCandles]: { texture: 'things_sprites', frame: 949 },
     [TowerId.LavaPot]: { texture: 'things_sprites', frame: 926 },
     [TowerId.SunShrine]: { texture: 'buildings_sprites', frame: 2443 },
+    [TowerId.MarketStall]: { texture: 'buildings_sprites', frame: 2388 },
+    [TowerId.MoneyChanger]: { texture: 'buildings_sprites', frame: 342 },
+    [TowerId.Goldsmith]: { texture: 'buildings_sprites', frame: 2390 },
+    [TowerId.GoldenIdol]: { texture: 'buildings_sprites', frame: 754 },
+    [TowerId.GoldenPyramid]: { texture: 'buildings_sprites', frame: 1921 },
+    [TowerId.Beacon]: { texture: 'buildings_sprites', frame: 813 },
+    [TowerId.WarBell]: { texture: 'buildings_sprites', frame: 749 },
+    [TowerId.Watchtower]: { texture: 'buildings_sprites', frame: 1549 },
+    [TowerId.Sanctum]: { texture: 'buildings_sprites', frame: 331 },
 }

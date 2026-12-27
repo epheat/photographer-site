@@ -39,6 +39,13 @@ export default defineComponent({
   pointer-events: none;
 }
 
+@container battletd (max-width: 560px) {
+  .battletd-boss-bars {
+    width: 170px;
+    margin-left: -85px;
+  }
+}
+
 .boss {
   padding: 5px 10px 8px;
   border-radius: 10px;

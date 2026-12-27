@@ -1,12 +1,15 @@
 import { GameState, TowerInstance } from "@/phaser/battletd/model/GameState";
+import { GameRules } from "@/phaser/battletd/model/GameRules";
 import { EnemyRank } from "@/phaser/battletd/model/Enemies";
 import { GROWTH_MAX_ROUNDS, SynergyBonuses, synergyBonuses } from "@/phaser/battletd/model/Synergies";
 import {
     AXE_THRESHOLD, BOOK_DAMAGE_PER_LEVEL, TRIDENT_DAMAGE, ECHO_CHANCE, HOURGLASS_FIRE_RATE, PHALANX_DAMAGE, PHALANX_MAX_NEIGHBORS, PRISM_DAMAGE,
     RelicId, SPYGLASS_DAMAGE, SPYGLASS_RANGE, STORM_JUMPS, WOLF_DAMAGE
 } from "@/phaser/battletd/model/Relics";
-import { getTowerCard } from "@/phaser/battletd/model/Cards";
-import { PLOT_BONUS, SlowEffect, SynergyId, towerDefinitions, TowerId } from "@/phaser/battletd/model/Towers";
+import { defaultModifiers, Modifiers } from "@/phaser/battletd/model/DailyRules";
+import { TILE_SIZE } from "@/phaser/battletd/model/Common";
+import { towerCost } from "@/phaser/battletd/model/Cards";
+import { Aura, AURA_REACH, isSupport, SlowEffect, SynergyId, towerDefinitions, TowerId } from "@/phaser/battletd/model/Towers";
 
 /**
  * --- STARS --- three of the same tower combine into one with an extra star
@@ -63,6 +66,65 @@ export function levelForXp(xp: number): number {
 }
 
 /**
+ * --- SUPPORT TOWERS ---
+ */
+
+const AURA_BY_STARS = [1, 1.7, 3];
+const INCOME_BY_STARS = [1, 3, 9];
+const AURA_PER_LEVEL = 0.04;
+/** They can't get any kills, so they earn experience by standing on the map. */
+export const SUPPORT_XP_PER_ROUND = 12;
+
+/** What a support tower does for each of the towers around it. */
+export function auraOf(tower: TowerInstance, tile: string | undefined, gameState: GameState): Required<Aura> {
+    const definition = towerDefinitions[tower.towerId];
+    const { damage = 0, fireRate = 0, range = 0 } = isSupport(definition) ? definition.aura : {};
+    const { modifiers } = gameState.rules;
+    const strength = AURA_BY_STARS[tower.stars - 1]
+        * (1 + AURA_PER_LEVEL * (levelForXp(tower.xp) - 1))
+        * (tile != undefined && gameState.mapState.plots.includes(tile) ? modifiers.plotBonus : 1)
+        * (1 + synergyBonuses(gameState)[SynergyId.Light]);
+    return { damage: damage * strength, fireRate: fireRate * strength, range: range * strength };
+}
+
+/** Everything that the support towers around a tile add up to. Of several copies of a tower, only the best one counts. */
+function aurasAround(gameState: GameState, tile: string): Required<Aura> {
+    const best = new Map<TowerId, Required<Aura>>();
+    Object.entries(gameState.mapState.towers).forEach(([other, tower]) => {
+        if (!isSupport(towerDefinitions[tower.towerId]) || other == tile || tileDistance(other, tile) > AURA_REACH) {
+            return;
+        }
+        const aura = auraOf(tower, other, gameState);
+        const current = best.get(tower.towerId) ?? noAura;
+        best.set(tower.towerId, {
+            damage: Math.max(aura.damage, current.damage),
+            fireRate: Math.max(aura.fireRate, current.fireRate),
+            range: Math.max(aura.range, current.range),
+        });
+    });
+    return [...best.values()].reduce((total, aura) => ({
+        damage: total.damage + aura.damage,
+        fireRate: total.fireRate + aura.fireRate,
+        range: total.range + aura.range,
+    }), noAura);
+}
+
+const noAura: Required<Aura> = { damage: 0, fireRate: 0, range: 0 };
+
+/** Gold that a tower pays after every round. */
+export function incomeOf({ towerId, stars }: TowerInstance): number {
+    const definition = towerDefinitions[towerId];
+    return isSupport(definition) ? (definition.income ?? 0) * INCOME_BY_STARS[stars - 1] : 0;
+}
+
+/** Counting diagonal steps as one. */
+function tileDistance(a: string, b: string): number {
+    const [colA, rowA] = a.split(",").map(Number);
+    const [colB, rowB] = b.split(",").map(Number);
+    return Math.max(Math.abs(colA - colB), Math.abs(rowA - rowB));
+}
+
+/**
  * --- COMBINED STATS ---
  */
 
@@ -94,6 +156,8 @@ export interface TowerStats {
     /** Whether armor and shields are no use against it. */
     readonly piercesDefense: boolean,
     readonly leavesFire: boolean,
+    /** Gold for each enemy it kills, as a fraction. */
+    readonly goldPerKill: number,
     readonly xpMultiplier: number,
 }
 
@@ -103,19 +167,24 @@ export interface TowerContext {
     readonly relics: RelicId[],
     /** Towers within two tiles. */
     readonly neighbors: number,
+    /** What the support towers around it add. */
+    readonly aura: Required<Aura>,
+    readonly modifiers: Modifiers,
 }
 
 const NEIGHBOR_DISTANCE = 2;
 
 /** Without a tile, for a tower that isn't on the map, it counts as having no neighbors but doesn't count as alone. */
-export function towerContext({ mapState, playerState }: GameState, tile?: string): TowerContext {
-    const [col, row] = tile?.split(",").map(Number) ?? [];
-    const neighbors = Object.keys(mapState.towers).filter(other => {
-        const [otherCol, otherRow] = other.split(",").map(Number);
-        return other != tile
-            && Math.max(Math.abs(otherCol - col), Math.abs(otherRow - row)) <= NEIGHBOR_DISTANCE;
-    }).length;
-    return { bonuses: synergyBonuses(mapState), relics: playerState.relics, neighbors: tile ? neighbors : -1 };
+export function towerContext(gameState: GameState, tile?: string): TowerContext {
+    const { mapState, playerState, rules } = gameState;
+    return {
+        bonuses: synergyBonuses(gameState),
+        relics: playerState.relics,
+        neighbors: tile == undefined ? -1 : Object.keys(mapState.towers)
+            .filter(other => other != tile && tileDistance(other, tile) <= NEIGHBOR_DISTANCE).length,
+        aura: tile == undefined ? noAura : aurasAround(gameState, tile),
+        modifiers: rules.modifiers,
+    };
 }
 
 function relicDamage({ relics, neighbors, bonuses }: TowerContext): number {
@@ -130,23 +199,29 @@ function relicDamage({ relics, neighbors, bonuses }: TowerContext): number {
 
 export function towerStats(tower: TowerInstance, context?: TowerContext, boosted: boolean = false): TowerStats {
     const definition = towerDefinitions[tower.towerId];
-    const { projectile } = definition;
+    const { aura = noAura, modifiers = defaultModifiers } = context ?? {};
+    // a support tower doesn't attack, so nothing but its reach matters
+    const { projectile, reloadTime, range, minRange } = isSupport(definition)
+        ? { projectile: undefined, reloadTime: Infinity, range: (AURA_REACH + 0.5) * TILE_SIZE, minRange: 0 }
+        : definition;
     const upgrade = starUpgrade(tower);
-    const plotBonus = boosted ? PLOT_BONUS : 1;
+    const plotBonus = boosted ? modifiers.plotBonus : 1;
     const synergy = (id: SynergyId) => definition.synergies.includes(id) ? context?.bonuses[id] ?? 0 : 0;
     const has = (relic: RelicId) => context?.relics.includes(relic) ?? false;
     const damagePerLevel = DAMAGE_PER_LEVEL + (has(RelicId.ApprenticeBook) ? BOOK_DAMAGE_PER_LEVEL : 0);
     const levelBonus = 1 + damagePerLevel * (levelForXp(tower.xp) - 1);
     const growth = 1 + synergy(SynergyId.Nature) * Math.min(GROWTH_MAX_ROUNDS, tower.roundsSurvived);
     return {
-        damage: projectile.impactDamage * upgrade.damage * levelBonus * plotBonus * growth
-            * (context ? relicDamage(context) : 1),
-        reloadTime: definition.reloadTime / (upgrade.fireRate ?? 1) / (has(RelicId.Hourglass) ? 1 + HOURGLASS_FIRE_RATE : 1),
-        range: definition.range * (upgrade.range ?? 1) * plotBonus * (has(RelicId.Spyglass) ? 1 + SPYGLASS_RANGE : 1),
-        minRange: definition.minRange ?? 0,
-        jumps: (projectile.chain?.jumps ?? 0) + (upgrade.extraJumps ?? 0)
-            + (projectile.chain && has(RelicId.BottledStorm) ? STORM_JUMPS : 0),
-        slow: projectile.slow,
+        damage: (projectile?.impactDamage ?? 0) * upgrade.damage * levelBonus * plotBonus * growth
+            * (1 + aura.damage) * modifiers.damage * (context ? relicDamage(context) : 1),
+        reloadTime: reloadTime / (upgrade.fireRate ?? 1) / (1 + aura.fireRate)
+            / (has(RelicId.Hourglass) ? 1 + HOURGLASS_FIRE_RATE : 1),
+        range: isSupport(definition) ? range : range * (upgrade.range ?? 1) * plotBonus
+            * (1 + aura.range) * modifiers.range * (has(RelicId.Spyglass) ? 1 + SPYGLASS_RANGE : 1),
+        minRange: minRange ?? 0,
+        jumps: (projectile?.chain?.jumps ?? 0) + (upgrade.extraJumps ?? 0)
+            + (projectile?.chain && has(RelicId.BottledStorm) ? STORM_JUMPS : 0),
+        slow: projectile?.slow,
         directBonus: synergy(SynergyId.Artillery),
         focusBonus: synergy(SynergyId.Archery),
         soak: synergy(SynergyId.Water),
@@ -158,7 +233,8 @@ export function towerStats(tower: TowerInstance, context?: TowerContext, boosted
         executeBelow: has(RelicId.HeadsmansAxe) ? AXE_THRESHOLD : 0,
         piercesDefense: has(RelicId.Warhammer),
         leavesFire: has(RelicId.CinderShells),
-        xpMultiplier: has(RelicId.ApprenticeBook) ? 2 : 1,
+        goldPerKill: synergy(SynergyId.Trade),
+        xpMultiplier: modifiers.towerXp * (has(RelicId.ApprenticeBook) ? 2 : 1),
     };
 }
 
@@ -169,8 +245,8 @@ export function towerStats(tower: TowerInstance, context?: TowerContext, boosted
 const SELL_FRACTION = 0.75;
 
 /** A bit less than what all of its copies cost, plus a bonus for the experience it has earned. */
-export function sellValue({ towerId, stars, xp }: TowerInstance): number {
-    const paid = (getTowerCard(towerId)?.cost ?? 0) * COPIES_TO_COMBINE ** (stars - 1);
+export function sellValue({ towerId, stars, xp }: TowerInstance, rules: GameRules): number {
+    const paid = towerCost(towerId, rules) * COPIES_TO_COMBINE ** (stars - 1);
     return Math.max(1, Math.floor(paid * SELL_FRACTION)) + Math.floor((levelForXp(xp) - 1) / 2);
 }
 
