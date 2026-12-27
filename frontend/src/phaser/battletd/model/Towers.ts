@@ -183,7 +183,7 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
         description: "Cheap and reliable",
         synergies: [SynergyId.Artillery],
         reloadTime: 750,
-        range: 120,
+        range: 90,
         projectile: {
             type: ProjectileType.Cannonball,
             size: 3,
@@ -196,8 +196,8 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
         description: "Long range, small blast",
         synergies: [SynergyId.Artillery],
         reloadTime: 1200,
-        range: 400,
-        minRange: 60,
+        range: 170,
+        minRange: 50,
         projectile: {
             type: ProjectileType.Shell,
             size: 4,
@@ -211,7 +211,7 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
         description: "Very fast, light hits",
         synergies: [SynergyId.Artillery],
         reloadTime: 110,
-        range: 150,
+        range: 100,
         projectile: {
             type: ProjectileType.Pellet,
             size: 3,
@@ -224,8 +224,8 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
         description: "Slow, heavy blast",
         synergies: [SynergyId.Artillery],
         reloadTime: 2000,
-        range: 400,
-        minRange: 80,
+        range: 180,
+        minRange: 60,
         projectile: {
             type: ProjectileType.Shell,
             size: 7,
@@ -240,7 +240,7 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
         description: "Fast, long-range arrows",
         synergies: [SynergyId.Archery],
         reloadTime: 780,
-        range: 260,
+        range: 150,
         projectile: {
             type: ProjectileType.Arrow,
             size: 3,
@@ -254,7 +254,7 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
         description: "Burns at close range",
         synergies: [SynergyId.Fire],
         reloadTime: 40,
-        range: 80,
+        range: 70,
         projectile: {
             type: ProjectileType.Fire,
             size: 4,
@@ -272,7 +272,7 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
         description: "Plasma pierces enemies",
         synergies: [SynergyId.Fire, SynergyId.Artillery],
         reloadTime: 2200,
-        range: 600,
+        range: 220,
         projectile: {
             type: ProjectileType.Plasma,
             size: 8,
@@ -287,7 +287,7 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
         description: "Lightning chains to 3 more",
         synergies: [SynergyId.Magic],
         reloadTime: 2600,
-        range: 150,
+        range: 105,
         projectile: {
             type: ProjectileType.Lightning,
             size: 8,
@@ -301,7 +301,7 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
         description: "Simple, steady arrows",
         synergies: [SynergyId.Archery],
         reloadTime: 800,
-        range: 200,
+        range: 125,
         projectile: {
             type: ProjectileType.Arrow,
             size: 4,
@@ -314,7 +314,7 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
         description: "Quick leaves that may root",
         synergies: [SynergyId.Nature],
         reloadTime: 350,
-        range: 140,
+        range: 95,
         projectile: {
             type: ProjectileType.Leaf,
             size: 4,
@@ -328,7 +328,7 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
         description: "Splashes slow enemies",
         synergies: [SynergyId.Water],
         reloadTime: 700,
-        range: 150,
+        range: 100,
         projectile: {
             type: ProjectileType.Water,
             size: 4,
@@ -342,7 +342,7 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
         description: "Spits small flames",
         synergies: [SynergyId.Fire],
         reloadTime: 450,
-        range: 130,
+        range: 95,
         projectile: {
             type: ProjectileType.Fire,
             size: 4,
@@ -355,7 +355,7 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
         description: "Spikes in all directions",
         synergies: [SynergyId.Nature],
         reloadTime: 1300,
-        range: 110,
+        range: 85,
         projectile: {
             type: ProjectileType.Thorn,
             size: 4,
@@ -369,7 +369,7 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
         description: "Ice shards slow a lot",
         synergies: [SynergyId.Water],
         reloadTime: 1100,
-        range: 160,
+        range: 110,
         projectile: {
             type: ProjectileType.Ice,
             size: 4,
@@ -383,7 +383,7 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
         description: "A short lightning zap",
         synergies: [SynergyId.Magic],
         reloadTime: 1500,
-        range: 120,
+        range: 90,
         projectile: {
             type: ProjectileType.Lightning,
             size: 4,
@@ -397,7 +397,7 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
         description: "Heavy bolts pierce",
         synergies: [SynergyId.Archery, SynergyId.Artillery],
         reloadTime: 1800,
-        range: 280,
+        range: 160,
         projectile: {
             type: ProjectileType.Bolt,
             size: 6,
@@ -411,7 +411,7 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
         description: "Icy arrows slow enemies",
         synergies: [SynergyId.Archery, SynergyId.Water],
         reloadTime: 700,
-        range: 230,
+        range: 135,
         projectile: {
             type: ProjectileType.Ice,
             size: 4,
@@ -425,8 +425,8 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
         description: "Lobs slowing spores",
         synergies: [SynergyId.Nature, SynergyId.Artillery],
         reloadTime: 1600,
-        range: 260,
-        minRange: 50,
+        range: 140,
+        minRange: 40,
         projectile: {
             type: ProjectileType.Spore,
             size: 5,
@@ -441,7 +441,7 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
         description: "Arrows burst into lightning",
         synergies: [SynergyId.Archery, SynergyId.Magic],
         reloadTime: 800,
-        range: 260,
+        range: 150,
         projectile: {
             type: ProjectileType.Arrow,
             size: 4,
@@ -455,7 +455,7 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
         description: "Waves pierce and slow",
         synergies: [SynergyId.Water, SynergyId.Nature],
         reloadTime: 2200,
-        range: 220,
+        range: 130,
         projectile: {
             type: ProjectileType.Wave,
             size: 12,
@@ -470,7 +470,7 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
         description: "A storm of piercing leaves",
         synergies: [SynergyId.Nature, SynergyId.Archery],
         reloadTime: 1100,
-        range: 260,
+        range: 145,
         projectile: {
             type: ProjectileType.Leaf,
             size: 5,
@@ -485,7 +485,7 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
         description: "Freezing chain lightning",
         synergies: [SynergyId.Magic, SynergyId.Water],
         reloadTime: 1300,
-        range: 260,
+        range: 145,
         projectile: {
             type: ProjectileType.Lightning,
             size: 4,
@@ -500,7 +500,7 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
         description: "Fires bolts of raw magic",
         synergies: [SynergyId.Magic],
         reloadTime: 500,
-        range: 160,
+        range: 105,
         projectile: {
             type: ProjectileType.Arcane,
             size: 5,
@@ -513,7 +513,7 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
         description: "Lobs bursts of lava",
         synergies: [SynergyId.Fire],
         reloadTime: 1500,
-        range: 220,
+        range: 130,
         projectile: {
             type: ProjectileType.Shell,
             size: 4,
@@ -527,7 +527,7 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
         description: "Growing, piercing fireballs",
         synergies: [SynergyId.Fire, SynergyId.Magic],
         reloadTime: 1100,
-        range: 240,
+        range: 135,
         projectile: {
             type: ProjectileType.Fire,
             size: 4,
@@ -543,7 +543,7 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
         description: "Throws spare change",
         synergies: [SynergyId.Trade],
         reloadTime: 480,
-        range: 150,
+        range: 100,
         projectile: {
             type: ProjectileType.Coin,
             size: 4,
@@ -556,7 +556,7 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
         description: "Three coins at a time",
         synergies: [SynergyId.Trade],
         reloadTime: 850,
-        range: 150,
+        range: 100,
         projectile: {
             type: ProjectileType.Coin,
             size: 4,
@@ -570,7 +570,7 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
         description: "Lobs molten gold",
         synergies: [SynergyId.Trade, SynergyId.Fire],
         reloadTime: 1500,
-        range: 220,
+        range: 130,
         projectile: {
             type: ProjectileType.MoltenGold,
             size: 5,
@@ -591,7 +591,7 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
         description: "Showers of piercing coins",
         synergies: [SynergyId.Trade, SynergyId.Artillery],
         reloadTime: 900,
-        range: 260,
+        range: 145,
         projectile: {
             type: ProjectileType.Coin,
             size: 6,

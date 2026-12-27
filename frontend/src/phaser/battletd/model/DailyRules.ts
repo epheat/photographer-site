@@ -39,7 +39,7 @@ export const defaultModifiers: Modifiers = {
     discount: 0,
     waveSize: 1,
     enemyHp: 1,
-    enemyHpGrowth: 1.18,
+    enemyHpGrowth: 1.16,
     wavesPerBoss: 5,
     startsWithRelic: false,
 };
