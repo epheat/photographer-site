@@ -6,6 +6,7 @@ import FilterMode = Phaser.Textures.FilterMode;
 
 export interface MonsterProps {
   enemyType: EnemyType;
+  hpMultiplier?: number;
   hpBarBaseScale?: number;
 }
 
@@ -19,7 +20,6 @@ export class Monster extends Phaser.GameObjects.Container {
   public readonly castleDmg: number;
   public readonly enemyType: EnemyType;
   private readonly path: Phaser.Curves.Path;
-  public isFollowing: boolean;
   private readonly pathProgressSpeed: number; // amount to move on the path per tick, normalized between 0 and 1
   public pathProgress: number; // progress on the path normalized between 0 and 1
 
@@ -39,20 +39,15 @@ export class Monster extends Phaser.GameObjects.Container {
     (this.body as Phaser.Physics.Arcade.Body).setCircle(this.monster.displayWidth / 2);
 
 
-    this.maxHp = enemyDefinition.baseHp;
-    this.hp = enemyDefinition.baseHp;
+    this.maxHp = enemyDefinition.baseHp * (props.hpMultiplier ?? 1);
+    this.hp = this.maxHp;
     this.castleDmg = enemyDefinition.castleDamage;
 
     this.pathProgressSpeed = enemyDefinition.baseSpeed / this.path.getLength();
     this.pathProgress = 0.0;
-    this.isFollowing = false;
   }
 
   update(time: number, delta: number) {
-    if (!this.isFollowing) {
-      return;
-    }
-
     this.pathProgress += this.pathProgressSpeed * delta / 1000;
     if (this.pathProgress >= 1) {
       eventBus.emit(events.monsterReachedPathEnd, this);
@@ -66,20 +61,23 @@ export class Monster extends Phaser.GameObjects.Container {
     this.velocity = nextPosition.subtract(currentPosition).scale(1 / delta * 1000);
     const animToPlay = `${this.enemyType}Walk${this.getDirection(this.velocity)}`;
     if (animToPlay != this.monster.anims.currentAnim?.key) {
-      console.log("play");
       this.monster.play(animToPlay);
     }
   }
 
-  public startFollow(): void {
-    this.isFollowing = true;
+  /** Where this monster will be on the path after the given number of seconds. */
+  public predictPosition(seconds: number): Vector2 {
+    return this.path.getPoint(Math.min(1, this.pathProgress + this.pathProgressSpeed * seconds));
   }
 
   public takeDamage(dmg: number) {
+    if (!this.active) {
+      return; // already dead, e.g. two projectiles landed on the same frame
+    }
     this.hp -= dmg;
-    const newScale = this.hpBarBaseScale * (this.hp / this.maxHp);
-    this.hpBar.setScale(newScale, 1);
+    this.hpBar.setScale(Math.max(0, this.hp / this.maxHp), 1);
     if (this.hp <= 0) {
+      eventBus.emit(events.monsterKilled, this);
       this.destroy();
     }
   }

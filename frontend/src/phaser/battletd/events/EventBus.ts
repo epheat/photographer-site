@@ -1,11 +1,12 @@
 import Phaser from 'phaser';
 
 export const events: any = {
-  newWave: "new-wave",
   monsterReachedPathEnd: "monster-reached-path-end",
+  monsterKilled: "monster-killed",
 
   selectCard: "select-card",
   buyCard: "buy-card",
-  placeTower: "place-tower",
+  refreshShop: "refresh-shop",
+  toggleShopLock: "toggle-shop-lock",
 }
 export const eventBus: Phaser.Events.EventEmitter = new Phaser.Events.EventEmitter();

@@ -35,7 +35,8 @@ export class BattleTDGameState implements GameState {
             waveNumber: 0,
             phaseTime: 0,
             phaseTimeRemainingMillis: 0,
-            complete: true,
+            enemiesRemaining: 0,
+            lastIncome: 0,
             enemyType: EnemyType.Orc1,
             enemyCount: 0,
         }
@@ -53,6 +54,10 @@ export interface GameState {
     waveState: WaveState,
 }
 
+export function tileKey(col: number, row: number): string {
+    return `${col},${row}`;
+}
+
 export interface PlayerState {
     castle: {
         hp: number;
@@ -66,12 +71,14 @@ export interface PlayerState {
 
 export interface MapState {
     towers: {
-        [plotId: number]: TowerId,
+        /** Keyed by map tile, see tileKey(). */
+        [tile: string]: TowerId,
     }
 }
 
 export interface ShopState {
-    offerings: TowerId[],
+    /** null marks a slot that has been bought. */
+    offerings: (TowerId | null)[],
     lock: boolean,
 }
 
@@ -80,7 +87,10 @@ export interface WaveState {
     waveNumber: number,
     phaseTime: number,
     phaseTimeRemainingMillis: number,
-    complete: boolean,
+    /** Enemies in the current wave that have not been killed or reached the castle yet. */
+    enemiesRemaining: number,
+    /** Gold paid out for clearing the previous wave. */
+    lastIncome: number,
 
     // TODO: more details about enemy troops, including enemy type, number of enemies.
     // Should be flexible enough to support waves with multiple enemy types.

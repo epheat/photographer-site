@@ -9,6 +9,10 @@ export function launch(containerId: string, gameState: BattleTDGameState): Battl
         width: 40*16,
         height: 30*16,
         parent: containerId,
+        input: {
+            // only react to presses on the map itself, not to clicks on the shop or bench around it
+            windowEvents: false,
+        },
         physics: {
             default: 'arcade',
             arcade: {
