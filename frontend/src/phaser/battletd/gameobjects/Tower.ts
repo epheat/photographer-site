@@ -11,9 +11,6 @@ import { PlacedTower, TowerProps } from "@/phaser/battletd/gameobjects/PlacedTow
 import { EnemyRank } from "@/phaser/battletd/model/Enemies";
 import { WHETSTONE_MAX_ENEMIES } from "@/phaser/battletd/model/Relics";
 import { killXp, levelForXp } from "@/phaser/battletd/model/Upgrades";
-import { SpriteInfo } from "@/phaser/battletd/model/Common";
-import FilterMode = Phaser.Textures.FilterMode;
-import ArcadePhysicsCallback = Phaser.Types.Physics.Arcade.ArcadePhysicsCallback;
 
 const DOUBLE_ATTACK_DELAY_MILLIS = 120;
 /** Damage at the very edge of a blast, compared to its center. */
@@ -31,6 +28,27 @@ const SAW_LEAD = 0.4;
 /** Enemies count from their center, so a blade already touches them this many pixels further out. */
 const SAW_REACH = 5;
 
+/** Comes on top of every reload. The damage of the fastest towers is balanced around it. */
+const AIM_MILLIS = 1000 / 60;
+/** Fast shots move in steps of at most this long, or they could skip over an enemy. */
+const MAX_SHOT_STEP_MILLIS = 1000 / 60;
+const SHOT_FADE_MILLIS = 200;
+/** How long a shot without a lifespan takes to reach its full size. */
+const DEFAULT_GROWTH_MILLIS = 2000;
+const SPIN_DEGREES_PER_SECOND = 500;
+
+/** A projectile that flies in a straight line, until it hits something or leaves the map. */
+interface Shot {
+  readonly sprite: Phaser.GameObjects.Sprite,
+  /** In pixels per second. */
+  readonly velocity: Phaser.Math.Vector2,
+  /** Damage compared to a normal shot. */
+  readonly power: number,
+  age: number,
+  /** Enemies that it has already hurt, if it can hit more than one. */
+  readonly hit: Set<Monster>,
+}
+
 /** A saw blade over the path. */
 interface Blade {
   readonly sprite: Phaser.GameObjects.Image,
@@ -43,26 +61,22 @@ interface Blade {
 export class Tower extends PlacedTower {
   private readonly reloadIndicator: Phaser.GameObjects.Rectangle;
   private readonly towerDefinition: AttackTowerDefinition;
-  private readonly projectiles: Phaser.Physics.Arcade.Group;
-  private readonly collider: Phaser.Physics.Arcade.Collider;
+  private shots: Shot[] = [];
   private blades: Blade[] = [];
-  private reloading: boolean = false;
+  private reloadTime: number = 0;
+  private reloadRemaining: number = 0;
 
   constructor(scene: Phaser.Scene, x: number, y: number, props: TowerProps, definition: AttackTowerDefinition) {
     super(scene, x, y, props);
     this.towerDefinition = definition;
     this.reloadIndicator = this.createReloadIndicator();
     this.add(this.reloadIndicator);
-    this.projectiles = this.scene.physics.add.group();
-    this.collider = this.scene.physics.add.overlap(this.projectiles, (this.scene as GameScene).monsters, this.hitMonster.bind(this));
   }
 
   /** Pick the tower up from the map, along with any shots still in the air. */
   destroy(fromScene?: boolean) {
     if (!fromScene) {
-      this.scene.tweens.killTweensOf(this.reloadIndicator);
-      this.collider.destroy();
-      this.projectiles.destroy(true);
+      this.shots.forEach(({ sprite }) => sprite.destroy());
       this.blades.forEach(({ sprite }) => {
         this.scene.tweens.killTweensOf(sprite);
         sprite.destroy();
@@ -136,68 +150,49 @@ export class Tower extends PlacedTower {
   // should be called every frame. To do this, add towers to a group with runChildUpdate=true
   // https://newdocs.phaser.io/docs/3.60.0/Phaser.GameObjects.Group#runChildUpdate
   update(time: number, delta: number) {
-    this.removeStrayProjectiles();
+    this.updateShots(delta);
     this.updateBlades(delta);
-    if (this.updateFrozen(delta) || this.reloading) {
+    this.updateReload(delta);
+    if (this.updateFrozen(delta) || this.reloadRemaining > 0) {
       return;
     }
-    const monsterToAttack = this.getFurthestInPath((this.scene as GameScene).monsters);
+    const monsterToAttack = this.getFurthestInPath();
     if (monsterToAttack) {
       this.fireAt(monsterToAttack);
     }
   }
 
-  protected getNearest(monsters: Phaser.GameObjects.Group): Monster | undefined {
-    const monsterUnits = monsters.getChildren() as Monster[];
-    const monsterDistances = monsterUnits
-      .map(monster => { return { monster: monster, distance: Phaser.Math.Distance.Between(this.x, this.y, monster.x, monster.y) }})
-      .filter(mon => mon.distance < this.range);
-    if (monsterDistances.length == 0) {
-      return;
-    } else {
-      return monsterDistances.reduce((curr, prev) => curr.distance > prev.distance ? curr : prev).monster;
-    }
-  }
-
-  protected getFurthestInPath(monsters: Phaser.GameObjects.Group, except?: Monster): Monster | undefined {
-    const monsterUnits = monsters.getChildren() as Monster[];
-    const monstersInRange = monsterUnits.filter(monster => {
+  /** The enemy in range that is the closest to the castle. */
+  protected getFurthestInPath(except?: Monster): Monster | undefined {
+    let furthest: Monster | undefined;
+    for (const monster of (this.scene as GameScene).monsters.getChildren() as Monster[]) {
+      if (monster == except || !this.canHit(monster) || (furthest && monster.pathProgress <= furthest.pathProgress)) {
+        continue;
+      }
       const distance = Phaser.Math.Distance.BetweenPoints(this, monster);
-      return distance < this.range && distance >= this.minRange && this.canHit(monster) && monster != except;
-    });
-    if (monstersInRange.length == 0) {
-      return;
+      if (distance < this.range && distance >= this.minRange) {
+        furthest = monster;
+      }
     }
-    return monstersInRange.reduce((curr, prev) => curr.pathProgress > prev.pathProgress ? curr : prev);
+    return furthest;
   }
 
   protected reload() {
-    if (this.reloading) {
-      return;
-    }
-    this.reloading = true;
-    this.reloadIndicator.setVisible(true);
-    this.reloadIndicator.setScale(1);
+    this.reloadTime = this.reloadRemaining = this.stats.reloadTime + AIM_MILLIS;
+    this.reloadIndicator.setVisible(true).setScale(1);
+  }
 
-    this.scene.tweens.add({
-      targets: this.reloadIndicator,
-      duration: this.stats.reloadTime,
-      scaleX: 0.0,
-      onComplete: () => {
-        this.reloadIndicator.setVisible(false);
-        this.reloading = false;
-      }
-    });
+  private updateReload(delta: number) {
+    if (this.reloadRemaining > 0) {
+      this.reloadRemaining -= delta;
+      this.reloadIndicator.setVisible(this.reloadRemaining > 0).setScale(Math.max(0, this.reloadRemaining / this.reloadTime), 1);
+    }
   }
 
   protected fireAt(monster: Monster) {
-    if (this.reloading) {
-      return;
-    }
-
     this.attack(monster);
     if (this.stats.secondShot > 0) {
-      const second = this.getFurthestInPath((this.scene as GameScene).monsters, monster);
+      const second = this.getFurthestInPath(monster);
       if (second) {
         this.attack(second, this.stats.secondShot);
       }
@@ -270,7 +265,7 @@ export class Tower extends PlacedTower {
   }
 
   protected fireBullet(monster: Monster, power: number = 1) {
-    const { speed, drag, lifespan, type, volley } = this.towerDefinition.projectile;
+    const { speed, lifespan, type, volley } = this.towerDefinition.projectile;
     // short-lived projectiles have to fly faster to cover a longer range
     const actualSpeed = speed * (lifespan ? this.range / this.towerDefinition.range : this.stats.shotSpeed);
     const aim = this.getLeadingAngleToFire(monster, actualSpeed);
@@ -280,20 +275,18 @@ export class Tower extends PlacedTower {
     const step = count == 1 ? 0 : spread / (volley?.spread == 360 ? count : count - 1);
     for (let i = 0; i < count; i++) {
       const angle = aim + (i - (count - 1) / 2) * step;
-      const projectile = this.createProjectile().setData('power', power);
-      this.scene.physics.velocityFromRotation(angle, actualSpeed, projectile.body.velocity);
-      if (drag) {
-        projectile.body.setDamping(true).setDrag(drag);
+      const { texture, frame, animationKey, orientation } = projectileSpriteInfos[type];
+      const sprite = this.scene.add.sprite(this.x, this.y, texture, frame).setDepth(Depth.Projectile);
+      if (animationKey) {
+        sprite.play(animationKey);
       }
-      const { orientation } = projectileSpriteInfos[type];
-      if (orientation == 'forward') {
-        projectile.setRotation(angle);
-      } else if (orientation == 'spin') {
-        projectile.setRotation(angle).setAngularVelocity(500);
+      if (orientation) {
+        sprite.setRotation(angle);
       }
       if (type == ProjectileType.Plasma) {
-        plasmaTrail(this.scene, projectile);
+        plasmaTrail(this.scene, sprite);
       }
+      this.shots.push({ sprite, velocity: new Phaser.Math.Vector2().setToPolar(angle, actualSpeed), power, age: 0, hit: new Set() });
     }
   }
 
@@ -356,62 +349,66 @@ export class Tower extends PlacedTower {
     });
   }
 
-  /** Shots that miss would otherwise keep flying, and be simulated, forever. */
-  protected removeStrayProjectiles() {
-    const bounds = this.scene.physics.world.bounds;
-    this.projectiles.getChildren().slice().forEach(child => {
-      const { x, y } = child as Phaser.GameObjects.Sprite;
-      if (!bounds.contains(x, y)) {
-        child.destroy();
-      }
-    });
+  private updateShots(delta: number) {
+    if (this.shots.length == 0) {
+      return;
+    }
+    const steps = Math.ceil(delta / MAX_SHOT_STEP_MILLIS);
+    for (let i = 0; i < steps; i++) {
+      // a copy, because the ones that die are taken off the list
+      const monsters = (this.scene as GameScene).monsters.getChildren().slice() as Monster[];
+      this.shots.forEach(shot => this.moveShot(shot, delta / steps, monsters));
+    }
+    this.shots = this.shots.filter(({ sprite }) => sprite.active);
   }
 
-  protected createProjectile(): Phaser.Types.Physics.Arcade.ImageWithDynamicBody {
-    const projectileDef = this.towerDefinition.projectile;
-    const spriteInfo: SpriteInfo = projectileSpriteInfos[projectileDef.type];
-    const projectile = this.scene.physics.add.sprite(this.x, this.y, spriteInfo.texture, spriteInfo.frame);
-    projectile.setDepth(Depth.Projectile);
-    projectile.texture.setFilter(FilterMode.NEAREST);
-    if (spriteInfo.animationKey) {
-      projectile.anims.play(spriteInfo.animationKey);
+  private moveShot(shot: Shot, delta: number, monsters: Monster[]) {
+    const { sprite, velocity } = shot;
+    if (!sprite.active) {
+      return;
     }
-    const projectileSize = projectileDef.size;
-    // offset the hitbox, since the body is positioned from the top-left of the gameobject.
-    // see: https://phaser.discourse.group/t/circular-collider-using-setcircle-is-not-centred-properly/8263/2
-    projectile.setCircle(projectileSize, projectile.body.halfWidth - projectileSize, projectile.body.halfHeight - projectileSize);
-
-    const lifespan = projectileDef.lifespan;
-    if (lifespan) {
-      // after {lifespan}ms, fade and destroy
-      this.scene.tweens.add({
-        targets: projectile,
-        delay: lifespan,
-        duration: 200,
-        alpha: 0.0,
-        onComplete: () => {
-          projectile.destroy();
-        }
-      })
+    const { type, size, drag, growth, lifespan } = this.towerDefinition.projectile;
+    const seconds = delta / 1000;
+    shot.age += delta;
+    if (drag) {
+      velocity.scale(Math.pow(drag, seconds));
     }
-    const growth = projectileDef.growth;
+    sprite.setPosition(sprite.x + velocity.x * seconds, sprite.y + velocity.y * seconds);
+    if (projectileSpriteInfos[type].orientation == 'spin') {
+      sprite.angle += SPIN_DEGREES_PER_SECOND * seconds;
+    }
     if (growth) {
-      // over {lifespan}ms, grow to {growth} scale
-      this.scene.tweens.add({
-        targets: projectile,
-        duration: lifespan ?? 2000,
-        scale: growth,
-      });
+      sprite.setScale(1 + (growth - 1) * Math.min(1, shot.age / (lifespan ?? DEFAULT_GROWTH_MILLIS)));
     }
-    this.projectiles.add(projectile);
-    return projectile;
+    if (lifespan) {
+      sprite.setAlpha(Math.min(1, 1 - (shot.age - lifespan) / SHOT_FADE_MILLIS));
+    }
+    // shots that miss would otherwise keep flying forever
+    if ((lifespan && shot.age >= lifespan + SHOT_FADE_MILLIS) || !(this.scene as GameScene).isOnMap(sprite)) {
+      sprite.destroy();
+      return;
+    }
+    const { x, y, scale } = sprite;
+    const radius = Math.floor(size * scale);
+    // this runs thousands of times per frame in a big battle
+    for (const monster of monsters) {
+      const dx = monster.x - x;
+      const dy = monster.y - y;
+      const reach = radius + monster.hitRadius;
+      if (dx * dx + dy * dy <= reach * reach) {
+        this.hitWithShot(shot, monster);
+        if (!sprite.active) {
+          return;
+        }
+      }
+    }
   }
 
   // inspiration from https://www.reddit.com/r/gamedev/comments/3hgxs7/projectile_interception_how_ai_lead_their_shots/cu7lg92/
   protected getLeadingAngleToFire(monster: Monster, projectileSpeed: number): number {
     // in case the tower can't actually hit the monster based on its current path/speed and the projectile speed, we'll
     // fire directly toward the monster's current location.
-    const directAngle = this.getDirectFireVector(monster).angle();
+    const directAngle = Phaser.Math.Angle.BetweenPoints(this, monster);
 
     const deltaX = monster.x - this.x;
     const deltaY = monster.y - this.y;
@@ -431,30 +428,15 @@ export class Tower extends PlacedTower {
     }
   }
 
-  protected getDirectFireVector(monster: Monster): Phaser.Math.Vector2 {
-    const angle = Phaser.Math.RadToDeg(Phaser.Math.Angle.Between(this.x, this.y, monster.x, monster.y));
-    return this.scene.physics.velocityFromAngle(angle, this.towerDefinition.projectile.speed);
-  }
-
-  protected hitMonster: ArcadePhysicsCallback = (projectile, monster): void => {
-    const shot = projectile as Phaser.GameObjects.Sprite;
-    const target = monster as Monster;
-    // a shot can overlap several monsters in one frame, but only a piercing one may hurt them all
-    if (!shot.active || !target.active || !this.canHit(target)) {
+  private hitWithShot(shot: Shot, target: Monster) {
+    if (!target.active || !this.canHit(target) || shot.hit.has(target)) {
       return;
     }
-    let isFirstHit = true;
-    let damage = this.stats.damage * shot.getData('power');
-    if (this.towerDefinition.projectile.pierce) {
-      const alreadyHit: Set<Monster> = shot.getData('hit') ?? new Set<Monster>();
-      if (alreadyHit.has(target)) {
-        return;
-      }
-      isFirstHit = alreadyHit.size == 0;
-      damage *= this.pierceFactor(alreadyHit.size);
-      shot.setData('hit', alreadyHit.add(target));
-    } else {
-      shot.destroy();
+    const damage = this.stats.damage * shot.power * this.pierceFactor(shot.hit.size);
+    const isFirstHit = shot.hit.size == 0;
+    shot.hit.add(target);
+    if (!this.towerDefinition.projectile.pierce) {
+      shot.sprite.destroy();
     }
     if (this.towerDefinition.projectile.chain) {
       const struck = this.chainFrom(target);

@@ -37,12 +37,6 @@ export function launch(containerId: string, gameState: BattleTDGameState, simula
         // They reserve about 70 canvases worth of graphics memory, even when unused. That is too much for phones.
         disablePreFX: true,
         disablePostFX: true,
-        physics: {
-            default: 'arcade',
-            arcade: {
-                debug: false,
-            }
-        },
         scene: [GameScene]
     }
 

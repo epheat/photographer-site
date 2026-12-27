@@ -10,8 +10,13 @@ export enum Depth {
   Boss,
   Projectile,
   Effect,
+  /** Effects that light up what is below them. Switching to that and back is slow, so they are all drawn together. */
+  Glow,
   Overlay,
 }
+
+/** The texture of the stars above a tower is this many times larger than they are, to stay sharp when the map is blown up. */
+export const TOWER_STAR_RESOLUTION = 4;
 
 /** Small round texture shared by all particle effects. Tint it to taste. */
 export function createEffectTextures(scene: Phaser.Scene) {
@@ -75,6 +80,16 @@ export function createEffectTextures(scene: Phaser.Scene) {
   graphics.fillStyle(0x000000).fillCircle(8, 8, 8);
   graphics.generateTexture('shadow', 16, 16).clear();
 
+  // drawn once, because outlined shapes are slow to draw again for every tower on every frame
+  const starPoints = Array.from({ length: 10 }, (_, i) => {
+    const radius = (i % 2 == 0 ? 4 : 1.8) * TOWER_STAR_RESOLUTION;
+    const angle = (i / 5 - 0.5) * Math.PI;
+    return new Phaser.Math.Vector2(5 * TOWER_STAR_RESOLUTION + radius * Math.cos(angle), 5 * TOWER_STAR_RESOLUTION + radius * Math.sin(angle));
+  });
+  graphics.fillStyle(0xffe14a).fillPoints(starPoints, true);
+  graphics.lineStyle(TOWER_STAR_RESOLUTION, 0x5a3a00).strokePoints(starPoints, true, true);
+  graphics.generateTexture('tower-star', 10 * TOWER_STAR_RESOLUTION, 10 * TOWER_STAR_RESOLUTION).clear();
+
   // enemy traits
   graphics.fillStyle(0x2b2f3f).fillRect(0, 0, 9, 6).fillTriangle(0, 6, 9, 6, 4.5, 11);
   graphics.fillStyle(0xd5dbe6).fillRect(1, 1, 7, 5).fillTriangle(1, 6, 8, 6, 4.5, 9.5);
@@ -103,7 +118,8 @@ function burst(scene: Phaser.Scene, key: string, at: Point, count: number, confi
   emitters.set(scene, sceneEmitters);
   let emitter = sceneEmitters.get(key);
   if (!emitter) {
-    emitter = scene.add.particles(0, 0, 'spark', { ...config, emitting: false }).setDepth(Depth.Effect);
+    emitter = scene.add.particles(0, 0, 'spark', { ...config, emitting: false })
+      .setDepth(config.blendMode == Phaser.BlendModes.ADD ? Depth.Glow : Depth.Effect);
     sceneEmitters.set(key, emitter);
   }
   emitter.emitParticleAt(at.x, at.y, count);
@@ -111,7 +127,7 @@ function burst(scene: Phaser.Scene, key: string, at: Point, count: number, confi
 
 /** A jagged bolt running through each of the points in order. It re-forks a few times so that it crackles. */
 export function lightning(scene: Phaser.Scene, points: Point[]) {
-  const bolt = scene.add.graphics().setDepth(Depth.Effect).setBlendMode(Phaser.BlendModes.ADD);
+  const bolt = scene.add.graphics().setDepth(Depth.Glow).setBlendMode(Phaser.BlendModes.ADD);
 
   const draw = () => {
     const jagged: Point[] = [points[0]];
@@ -220,7 +236,7 @@ export function plasmaTrail(scene: Phaser.Scene, projectile: Phaser.GameObjects.
     alpha: { start: 0.6, end: 0 },
     tint: [0x6fe3ff, 0x4f8dff, 0xb18cff],
     blendMode: Phaser.BlendModes.ADD,
-  }).setDepth(Depth.Projectile);
+  }).setDepth(Depth.Glow);
   projectile.once(Phaser.GameObjects.Events.DESTROY, () => {
     if (trail.active) {
       trail.stopFollow().stop();

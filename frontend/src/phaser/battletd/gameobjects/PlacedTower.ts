@@ -1,6 +1,6 @@
 import Phaser from "phaser";
 import GameScene from "@/phaser/battletd/scenes/GameScene";
-import { Depth } from "@/phaser/battletd/gameobjects/effects";
+import { Depth, TOWER_STAR_RESOLUTION } from "@/phaser/battletd/gameobjects/effects";
 import { SpriteInfo } from "@/phaser/battletd/model/Common";
 import { TowerInstance } from "@/phaser/battletd/model/GameState";
 import { towerSpriteInfo } from "@/phaser/battletd/model/Towers";
@@ -107,21 +107,19 @@ export abstract class PlacedTower extends Phaser.GameObjects.Container {
     return this.frozenRemaining > 0;
   }
 
-  private createStars(): Phaser.GameObjects.Star[] {
+  private createStars(): Phaser.GameObjects.Image[] {
     const { stars } = this.instance;
     if (stars == 1) {
       return [];
     }
     const y = -this.towerSprite.displayHeight / 2 - 2;
     return Array.from({ length: stars }, (_, i) =>
-      this.scene.add.star((i - (stars - 1) / 2) * 7, y, 5, 1.8, 4, 0xffe14a).setStrokeStyle(1, 0x5a3a00));
+      this.scene.add.image((i - (stars - 1) / 2) * 7, y, 'tower-star').setScale(1 / TOWER_STAR_RESOLUTION));
   }
 
   private createTowerSprite(): Phaser.GameObjects.Sprite {
     const spriteInfo: SpriteInfo = towerSpriteInfo(this.instance.towerId);
-    const sprite = this.scene.add.sprite(0, 0, spriteInfo.texture, spriteInfo.frame)
+    return this.scene.add.sprite(0, 0, spriteInfo.texture, spriteInfo.frame)
       .setScale(1 + 0.15 * (this.instance.stars - 1));
-    sprite.texture.setFilter(Phaser.Textures.FilterMode.NEAREST);
-    return sprite;
   }
 }

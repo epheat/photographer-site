@@ -1,5 +1,5 @@
 <template>
-  <div class="battletd-shop">
+  <div class="battletd-shop" :class="{ 'in-battle': inBattle }">
     <!-- both rows share these columns, which keeps their buttons lined up -->
     <div class="controls">
       <div class="title">
@@ -59,7 +59,7 @@ import GameButton from "@/components/battletd/GameButton.vue";
 import {getTowerCard, TowerCard as TowerCardDef, towerCost} from "@/phaser/battletd/model/Cards";
 import TowerCard from "@/components/battletd/TowerCard.vue";
 import {eventBus, events} from "@/phaser/battletd/events/EventBus";
-import {GameState} from "@/phaser/battletd/model/GameState";
+import {GameState, WavePhase} from "@/phaser/battletd/model/GameState";
 import {levelForShopSize, playerLevels, PlayerProgress, playerProgress} from "@/phaser/battletd/model/PlayerLevel";
 import {countOwned, hasBenchRoom, purchaseResult} from "@/phaser/battletd/model/Upgrades";
 import {BattleTDGameSimulator} from "@/phaser/battletd/model/GameSimulator";
@@ -94,6 +94,9 @@ export default defineComponent({
     /** On a small screen, a slot that is still locked doesn't get as much room. */
     narrowColumns(): string {
       return [...this.cards.map(() => "minmax(0, 1fr)"), ...this.lockedSlotLevels.map(() => "minmax(0, 0.4fr)")].join(" ");
+    },
+    inBattle(): boolean {
+      return this.gameState.waveState.phase == WavePhase.BattlePhase;
     },
     gold(): number {
       return this.gameState.playerState.gold;
@@ -147,6 +150,11 @@ export default defineComponent({
   border-radius: 16px;
   background-color: var(--td-surface);
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+
+  // the browser redraws the cards on every frame for this, which a big battle has no time for
+  &.in-battle :deep(.trail) {
+    animation-play-state: paused;
+  }
 }
 
 .controls {

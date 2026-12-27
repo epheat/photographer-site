@@ -24,7 +24,7 @@ import { SpriteInfo, TILE_SIZE, tileKey } from "@/phaser/battletd/model/Common";
 import { enemyTrait } from "@/phaser/battletd/model/DailyRules";
 import { generateMap } from "@/phaser/battletd/model/MapGenerator";
 import { BattleTDGame } from "@/phaser/battletd/BattleTD";
-import { isSupport, towerDefinitions, towerSpriteInfo } from "@/phaser/battletd/model/Towers";
+import { isSupport, projectileSpriteInfos, towerDefinitions, TowerId, towerSpriteInfo } from "@/phaser/battletd/model/Towers";
 import { towerContext, towerStats } from "@/phaser/battletd/model/Upgrades";
 import { Tower } from "@/phaser/battletd/gameobjects/Tower";
 import { PlacedTower } from "@/phaser/battletd/gameobjects/PlacedTower";
@@ -52,13 +52,15 @@ const BOSS_HEAD_START_MILLIS = 2500;
 const FIRE_SPREAD = { radius: 50, targets: 3, fraction: 0.5 };
 const GROUND_FIRE = { tickMillis: 500, ticks: 6 };
 const SPELL_RADIUS = 80;
+// time that each frame can spend on fast-forwarding
+const MAX_FAST_FORWARD_MILLIS = 12;
 // how far a tap can be off, for fingers
 const TAP_RADIUS = 20;
 
 export default class GameScene extends Phaser.Scene {
 
     private components!: ComponentSystem;
-    public monsters!: Phaser.Physics.Arcade.Group;
+    public monsters!: Phaser.GameObjects.Group;
     public towers!: Phaser.GameObjects.Group;
     public plots!: Phaser.GameObjects.Group;
 
@@ -116,8 +118,9 @@ export default class GameScene extends Phaser.Scene {
 
     create() {
         createEffectTextures(this);
+        this.keepPixelsSharp();
         this.createAnimations();
-        this.monsters = this.physics.add.group({ runChildUpdate: true });
+        this.monsters = this.add.group({ runChildUpdate: true });
         this.towers = this.add.group({ runChildUpdate: true });
         this.plots = this.add.group({ runChildUpdate: false });
         this.gameSimulator = (this.game as BattleTDGame).gameSimulator;
@@ -173,17 +176,19 @@ export default class GameScene extends Phaser.Scene {
 
     /**
      * Makes up for the extra time with extra steps before the normal one, instead of one big step. Towers would lose more
-     * time between shots with that, and fast projectiles could skip over enemies.
+     * time between shots with that, and fast projectiles could skip over enemies. A device that can't keep up fast-forwards
+     * more slowly, instead of dropping frames.
      */
     private handleFastForward() {
-        // tweens go by the clock on the wall otherwise, and towers reload with a tween
+        // tweens go by the clock on the wall otherwise, and shells fly with a tween
         this.events.on(Phaser.Scenes.Events.PRE_UPDATE, (time: number, delta: number) => this.stepMillis = delta);
         this.tweens.getDelta = () => this.stepMillis;
 
         this.game.events.on(Phaser.Core.Events.STEP, (time: number, delta: number) => {
             const extraTime = this.gameSimulator.gameState.battleSpeed - 1;
             const steps = Math.ceil(extraTime);
-            for (let i = 0; i < steps && this.isBattling; i++) {
+            const deadline = performance.now() + MAX_FAST_FORWARD_MILLIS;
+            for (let i = 0; i < steps && this.isBattling && performance.now() < deadline; i++) {
                 this.sys.step(time, delta * extraTime / steps);
             }
         });
@@ -229,6 +234,13 @@ export default class GameScene extends Phaser.Scene {
         eventBus.off(events.setBattleSpeed, this.setBattleSpeed, this);
         eventBus.off(events.pickRelic, this.pickRelic, this);
         eventBus.off(events.toggleShopLock, this.toggleShopLock, this);
+    }
+
+    /** Once for each texture. Doing it for every new sprite is slow. */
+    private keepPixelsSharp() {
+        const sprites = [...Object.values(TowerId).map(towerSpriteInfo), ...Object.values(projectileSpriteInfos)];
+        new Set([...Object.values(EnemyType), ...sprites.map(({ texture }) => texture)])
+            .forEach(key => this.textures.get(key).setFilter(Phaser.Textures.FilterMode.NEAREST));
     }
 
     createAnimations(): void {
@@ -386,7 +398,6 @@ export default class GameScene extends Phaser.Scene {
         const height = this.map.rows * TILE_SIZE;
         // the canvas can have more pixels than the map, to stay sharp on a phone
         this.cameras.main.setZoom(this.scale.width / width).centerOn(width / 2, height / 2);
-        this.physics.world.setBounds(0, 0, width, height);
 
         // The map never moves, so its thousands of tiles are drawn to a texture once instead of on every frame.
         // The hidden layers are still used to look up what is on a tile.
@@ -596,9 +607,18 @@ export default class GameScene extends Phaser.Scene {
     }
 
     public monstersWithin(at: Phaser.Types.Math.Vector2Like, radius: number): { monster: Monster, distance: number }[] {
-        return (this.monsters.getChildren() as Monster[])
-            .map(monster => ({ monster, distance: Phaser.Math.Distance.BetweenPoints(monster, at) }))
-            .filter(({ distance }) => distance <= radius);
+        const within: { monster: Monster, distance: number }[] = [];
+        for (const monster of this.monsters.getChildren() as Monster[]) {
+            const distance = Phaser.Math.Distance.BetweenPoints(monster, at);
+            if (distance <= radius) {
+                within.push({ monster, distance });
+            }
+        }
+        return within;
+    }
+
+    public isOnMap({ x, y }: Phaser.Types.Math.Vector2Like): boolean {
+        return x! >= 0 && y! >= 0 && x! <= this.map.columns * TILE_SIZE && y! <= this.map.rows * TILE_SIZE;
     }
 
     /** Sets the ground on fire, which hurts everything that walks over it. */

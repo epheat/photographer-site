@@ -4,7 +4,6 @@ import {shieldBreak} from "@/phaser/battletd/gameobjects/effects";
 import {FOCUS_MAX_HITS} from "@/phaser/battletd/model/Synergies";
 import {Direction} from "@/phaser/battletd/model/Common";
 import Vector2 = Phaser.Math.Vector2;
-import FilterMode = Phaser.Textures.FilterMode;
 
 export interface MonsterProps {
   enemyType: EnemyType;
@@ -59,6 +58,8 @@ export class Monster extends Phaser.GameObjects.Container {
   private readonly pathProgressSpeed: number; // amount to move on the path per tick, normalized between 0 and 1
   public pathProgress: number; // progress on the path normalized between 0 and 1
 
+  /** Shots that come this close to its center hit it. */
+  public readonly hitRadius: number;
   /** Artillery can't hit it. */
   public readonly flying: boolean;
   private flightTime: number = Math.random() * 1000; // so that a swarm doesn't move as one
@@ -91,7 +92,6 @@ export class Monster extends Phaser.GameObjects.Container {
     this.flying = enemyDefinition.flying ?? false;
     this.monster = this.scene.add.sprite(0, -this.altitude, this.enemyType)
       .setScale(rankScale[this.rank]);
-    this.monster.texture.setFilter(FilterMode.NEAREST);
     this.setSize(this.monster.displayWidth, this.monster.displayHeight);
     // only shown once damaged, to keep big waves readable
     this.hpBar = this.scene.add.rectangle(0, this.monster.displayHeight / 2 + 2, this.monster.displayWidth, 2, 0xff3333)
@@ -111,11 +111,8 @@ export class Monster extends Phaser.GameObjects.Container {
       this.add(this.scene.add.image(0, -this.monster.displayHeight / 2 - 5 - this.altitude, this.trait).setScale(0.8));
     }
     this.scene.add.existing(this);
-    this.scene.physics.add.existing(this);
     // a dragon's sprite is mostly wings and tail
-    const radius = this.monster.displayWidth * (this.boss ? 0.35 : 0.5);
-    const offset = this.monster.displayWidth / 2 - radius;
-    (this.body as Phaser.Physics.Arcade.Body).setCircle(radius, offset, offset);
+    this.hitRadius = Math.floor(this.monster.displayWidth * (this.boss ? 0.35 : 0.5));
 
     this.maxHp = enemyDefinition.baseHp * (props.hpMultiplier ?? 1);
     this.hp = this.maxHp;

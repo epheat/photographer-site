@@ -84,7 +84,14 @@ export default defineComponent({
   &:not(.ready) .battletd-synergy-icon {
     filter: saturate(0.4) brightness(0.7);
   }
-  &.ready:not(:disabled) {
+  // only its opacity changes, because the browser would have to redraw a changing shadow on every frame
+  &.ready:not(:disabled)::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    box-shadow: 0 0 20px 6px rgba(190, 110, 255, 0.9);
+    opacity: 0;
     animation: pulse 1.2s ease-in-out infinite;
   }
   &.aiming {
@@ -103,7 +110,7 @@ export default defineComponent({
 
 @keyframes pulse {
   50% {
-    box-shadow: 0 0 20px 6px rgba(190, 110, 255, 0.9);
+    opacity: 1;
   }
 }
 </style>
