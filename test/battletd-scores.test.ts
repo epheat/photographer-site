@@ -28,8 +28,8 @@ describe('scores', () => {
     expect(daily).toMatchObject({ resourceId: 'BattleTD-1-Daily-2026-12-31', points: 500, wave: 3 });
   });
 
-  // it is still the day before in Hawaii, and players can finish a run after midnight
-  test.each(['2026-12-30', '2026-12-31', '2027-01-01'])('can be saved for %s', async day => {
+  // it is still the day before in Hawaii, and players can finish a saved run a day later
+  test.each(['2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01'])('can be saved for %s', async day => {
     expect((await submit({ score: 500, wave: 3, day })).statusCode).toBe(200);
   });
 

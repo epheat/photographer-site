@@ -297,6 +297,27 @@ export class PSBackendStack extends Stack {
       environment: { gameDataTableName: gameDataTable.tableName },
     });
     gameDataTable.grantReadWriteData(submitBattleTDScoreLambda);
+    const getBattleTDSavesLambda = new nodejs.NodejsFunction(this, 'get-battletd-saves-func', {
+      runtime: lambda.Runtime.NODEJS_LATEST,
+      entry: path.join(__dirname, "./lambda/battletd.ts"),
+      handler: 'getSavedGames',
+      environment: { gameDataTableName: gameDataTable.tableName },
+    });
+    gameDataTable.grantReadData(getBattleTDSavesLambda);
+    const saveBattleTDGameLambda = new nodejs.NodejsFunction(this, 'save-battletd-game-func', {
+      runtime: lambda.Runtime.NODEJS_LATEST,
+      entry: path.join(__dirname, "./lambda/battletd.ts"),
+      handler: 'saveGame',
+      environment: { gameDataTableName: gameDataTable.tableName },
+    });
+    gameDataTable.grantReadWriteData(saveBattleTDGameLambda);
+    const deleteBattleTDSaveLambda = new nodejs.NodejsFunction(this, 'delete-battletd-save-func', {
+      runtime: lambda.Runtime.NODEJS_LATEST,
+      entry: path.join(__dirname, "./lambda/battletd.ts"),
+      handler: 'deleteSavedGame',
+      environment: { gameDataTableName: gameDataTable.tableName },
+    });
+    gameDataTable.grantReadWriteData(deleteBattleTDSaveLambda);
 
     // images functions
     const getImageUploadUrl = new nodejs.NodejsFunction(this, 'get-image-upload-url-func', {
@@ -649,6 +670,24 @@ export class PSBackendStack extends Stack {
       path: '/games/battletd/scores',
       methods: [apigateway.HttpMethod.POST],
       integration: new integrations.HttpLambdaIntegration('submit-battletd-score-integration', submitBattleTDScoreLambda),
+      authorizer: authorizer,
+    });
+    httpApi.addRoutes({
+      path: '/games/battletd/saves',
+      methods: [apigateway.HttpMethod.GET],
+      integration: new integrations.HttpLambdaIntegration('get-battletd-saves-integration', getBattleTDSavesLambda),
+      authorizer: authorizer,
+    });
+    httpApi.addRoutes({
+      path: '/games/battletd/saves',
+      methods: [apigateway.HttpMethod.POST],
+      integration: new integrations.HttpLambdaIntegration('save-battletd-game-integration', saveBattleTDGameLambda),
+      authorizer: authorizer,
+    });
+    httpApi.addRoutes({
+      path: '/games/battletd/saves/delete',
+      methods: [apigateway.HttpMethod.POST],
+      integration: new integrations.HttpLambdaIntegration('delete-battletd-save-integration', deleteBattleTDSaveLambda),
       authorizer: authorizer,
     });
 

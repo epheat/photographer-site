@@ -53,7 +53,16 @@
       </Transition>
       <Announcement :gameState="gameState" />
       <RelicPicker v-if="gameState.playerState.relicOffer" :relics="gameState.playerState.relicOffer" />
-      <StartScreen v-if="!gameState.started" :rules="gameState.rules" @start="$emit('start')" @switchMode="$emit('switchMode')" />
+      <StartScreen
+          v-if="!gameState.started"
+          :rules="gameState.rules"
+          :saves="saves"
+          :savesStatus="savesStatus"
+          @start="$emit('start')"
+          @continue="$emit('continue', $event)"
+          @switchMode="$emit('switchMode')"
+          @retry="$emit('retry')"
+      />
       <GameOver v-if="gameOver" :gameState="gameState" @restart="$emit('restart')" @leave="$emit('leave')" />
     </div>
     <Bench
@@ -63,6 +72,7 @@
         @toggleSelected="toggleSelected"
         @pressed="startDrag"
     />
+    <slot name="overlay" />
   </div>
 </template>
 <script lang="ts">
@@ -81,6 +91,7 @@ import BonusBar from "@/components/battletd/BonusBar.vue";
 import BonusDetails from "@/components/battletd/BonusDetails.vue";
 import GameIcon from "@/components/battletd/GameIcon.vue";
 import StartScreen from "@/components/battletd/StartScreen.vue";
+import { GameSaves, SavesStatus } from "@/components/battletd/gameSaves";
 import { dragToMap, DropPoint } from "@/components/battletd/dragToMap";
 import { heartIcon, towerIcon, trashIcon } from "@/components/battletd/icons";
 import { mapSize } from "@/phaser/battletd/BattleTD";
@@ -103,10 +114,18 @@ export default defineComponent({
     Announcement, Bench, BonusBar, BonusDetails, BossBars, FastForwardButton, GameButton, GameIcon, GameOver, RelicPicker, SelectedTower,
     Shop, SpellButton, StartScreen, SynergyDrawer, WaveInfo, WavePreview
   },
-  emits: ['start', 'restart', 'leave', 'switchMode'],
+  emits: ['start', 'continue', 'retry', 'restart', 'leave', 'switchMode'],
   props: {
     gameState: {
       type: Object as PropType<BattleTDGameState>,
+      required: true,
+    },
+    saves: {
+      type: Object as PropType<GameSaves["games"]>,
+      required: true,
+    },
+    savesStatus: {
+      type: String as PropType<SavesStatus>,
       required: true,
     },
   },
@@ -294,6 +313,7 @@ export default defineComponent({
 </style>
 <style lang="scss" scoped>
 .battletd-ui {
+  position: relative;
   // components inside adapt to this, and not to the size of the screen
   container: battletd / inline-size;
   user-select: none;
