@@ -7,7 +7,8 @@ These packs are released under CC0 (free to use, no credit needed).
   - The files in `enemies` are cut out of its character sheets, except for the ones below
   - Added to `terrain.png` for this game: the lava, a recolored lake
 - `bat`, `frost_bat` (recolored), `bee` and `winged_serpent` in `enemies`: 16x16 Fantasy RPG Trash Mobs by Emcee Flesher (OGA-BY 3.0 or CC0), https://opengameart.org/content/16x16-fantasy-rpg-trash-mobs-animated
-- `towers.png` and `projectiles/saw.png`: put together from pieces of MiniWorld+, some of them in another of its colors
+- `towers.png`: put together from pieces of MiniWorld+, some in another of its colors, with details added for this game (the saw, bow string and arrow, bell rim)
+- `projectiles/saw.png`: made for this game in the colors of MiniWorld+
 - `relics.png` combines icons by Shade with a few drawn ones:
   - MiniWorld Sprites and MiniWorld+: letter (seal recolored), hammer, shield, flame, stump, arrow, cannonball, rocks, candles, well
   - 16x16 Assorted RPG Icons, https://opengameart.org/content/16x16-assorted-rpg-icons: potion, book, cup
