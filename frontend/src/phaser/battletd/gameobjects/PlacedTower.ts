@@ -19,8 +19,8 @@ export abstract class PlacedTower extends Phaser.GameObjects.Container {
   protected readonly towerSprite: Phaser.GameObjects.Sprite;
   public readonly instance: TowerInstance;
   protected stats: TowerStats;
-  private readonly boosted: boolean;
-  private readonly tile: string;
+  private boosted: boolean;
+  private tile: string;
   private frozenRemaining: number = 0;
 
   protected constructor(scene: Phaser.Scene, x: number, y: number, props: TowerProps) {
@@ -39,6 +39,12 @@ export abstract class PlacedTower extends Phaser.GameObjects.Container {
   public refreshStats() {
     const { gameState } = (this.scene as GameScene).gameSimulator;
     this.stats = towerStats(this.instance, towerContext(gameState, this.tile), this.boosted);
+  }
+
+  public relocate({ x, y }: Phaser.Types.Math.Vector2Like, tile: string, boosted: boolean) {
+    this.setPosition(x, y);
+    this.tile = tile;
+    this.boosted = boosted;
   }
 
   /** Keeps the tower from attacking for a while. */

@@ -22,6 +22,7 @@ export class BattleTDGameSimulator {
 
     public static readonly BENCH_SIZE: number = 8;
     public static readonly BASE_REFRESH_COST: number = 1;
+    public static readonly MAX_INTEREST: number = 10;
     public static readonly XP_COST: number = 4;
     public static readonly XP_PER_PURCHASE: number = 4;
 
@@ -112,7 +113,7 @@ export class BattleTDGameSimulator {
 
     /** Gold that a player would earn at the end of a round for having this much banked. */
     public static interestOn(gold: number, { goldPerInterest }: Modifiers): number {
-        return Math.floor(gold / goldPerInterest);
+        return Math.min(BattleTDGameSimulator.MAX_INTEREST, Math.floor(gold / goldPerInterest));
     }
 
     private bossesInWave(waveNumber: number): EnemyType[] {
@@ -345,6 +346,17 @@ export class BattleTDGameSimulator {
         playerState.selectedCard = undefined;
         mapState.towers[tile] = tower;
         return mapState.towers[tile];
+    }
+
+    /** Moves a tower to another tile. The caller checks that the tile is buildable. */
+    public moveTower(from: string, to: string): boolean {
+        const { mapState: { towers } } = this.gameState;
+        if (this.isGameOver || !towers[from] || towers[to]) {
+            return false;
+        }
+        towers[to] = towers[from];
+        delete towers[from];
+        return true;
     }
 
     private spend(cost: number): boolean {

@@ -69,6 +69,8 @@ export default class GameScene extends Phaser.Scene {
     private minRangeIndicator!: Phaser.GameObjects.Arc;
     private auraIndicator!: Phaser.GameObjects.Rectangle;
     private ghost!: Phaser.GameObjects.Sprite;
+    /** Whether the current press has picked up a tower, so letting go is not a tap. */
+    private pickedUp: boolean = false;
 
     public gameSimulator!: BattleTDGameSimulator;
 
@@ -116,6 +118,8 @@ export default class GameScene extends Phaser.Scene {
         this.gameSimulator = (this.game as BattleTDGame).gameSimulator;
         this.createMap();
         this.createPlacementPreview();
+        Object.keys(this.gameSimulator.gameState.mapState.towers).forEach(tile => this.addTower(tile)); // when picking up a running game
+        this.handleGraphicsLoss();
 
         eventBus.on(events.monsterReachedPathEnd, this.takeCastleDamage, this);
         eventBus.on(events.monsterKilled, this.monsterKilled, this);
@@ -126,6 +130,7 @@ export default class GameScene extends Phaser.Scene {
         eventBus.on(events.dragOverMap, this.dragOverMap, this);
         eventBus.on(events.dropOnMap, this.dropOnMap, this);
         eventBus.on(events.cancelDrag, this.cancelDrag, this);
+        eventBus.on(events.pickUpTower, this.pickUpTower, this);
         eventBus.on(events.selectCard, this.selectCard, this);
         eventBus.on(events.buyCard, this.buyCard, this);
         eventBus.on(events.refreshShop, this.refreshShop, this);
@@ -138,10 +143,30 @@ export default class GameScene extends Phaser.Scene {
 
         // Press, drag to adjust, release to build. This works the same for mouse and touch.
         const toPoint = ({ worldX, worldY }: Phaser.Input.Pointer) => ({ x: worldX, y: worldY });
-        this.input.on(Phaser.Input.Events.POINTER_DOWN, (pointer: Phaser.Input.Pointer) => this.showPreview(toPoint(pointer)));
-        this.input.on(Phaser.Input.Events.POINTER_MOVE, (pointer: Phaser.Input.Pointer) => this.showPreview(toPoint(pointer)));
-        this.input.on(Phaser.Input.Events.POINTER_UP, (pointer: Phaser.Input.Pointer) => this.releaseAt(toPoint(pointer)));
+        this.input.on(Phaser.Input.Events.POINTER_DOWN, (pointer: Phaser.Input.Pointer) => {
+            this.pickedUp = false;
+            this.showPreview(toPoint(pointer));
+        });
+        // dragging a tower that is already on the map goes through the event bus instead
+        this.input.on(Phaser.Input.Events.POINTER_MOVE, (pointer: Phaser.Input.Pointer) => this.pickedUp || this.showPreview(toPoint(pointer)));
+        this.input.on(Phaser.Input.Events.POINTER_UP, (pointer: Phaser.Input.Pointer) => this.pickedUp || this.releaseAt(toPoint(pointer)));
         this.input.on(Phaser.Input.Events.GAME_OUT, this.hidePreview, this);
+    }
+
+    /** A phone can take the graphics away from a page, and give them back later. Nothing should happen in the meantime. */
+    private handleGraphicsLoss() {
+        this.game.renderer.on(Phaser.Renderer.Events.LOSE_WEBGL, () => this.scene.pause());
+        this.game.renderer.on(Phaser.Renderer.Events.RESTORE_WEBGL, () => {
+            this.drawMap(); // images are restored, but not what was drawn on the graphics card
+            this.scene.resume();
+        });
+    }
+
+    /** Sends the enemies on the map back to the start of the path, for the next scene to pick up from there. */
+    public recallMonsters() {
+        const { waveState } = this.gameSimulator.gameState;
+        waveState.spawnQueue.unshift(...(this.monsters.getChildren() as Monster[]).map(({ enemyType }) => enemyType));
+        waveState.bosses = [];
     }
 
     private removeEventListeners() {
@@ -154,6 +179,7 @@ export default class GameScene extends Phaser.Scene {
         eventBus.off(events.dragOverMap, this.dragOverMap, this);
         eventBus.off(events.dropOnMap, this.dropOnMap, this);
         eventBus.off(events.cancelDrag, this.cancelDrag, this);
+        eventBus.off(events.pickUpTower, this.pickUpTower, this);
         eventBus.off(events.selectCard, this.selectCard, this);
         eventBus.off(events.buyCard, this.buyCard, this);
         eventBus.off(events.refreshShop, this.refreshShop, this);
@@ -340,19 +366,21 @@ export default class GameScene extends Phaser.Scene {
     /** With a card selected, preview the tower at this point. Otherwise show the range of the selected tower. */
     private showPreview(point: Phaser.Types.Math.Vector2Like) {
         const { gameState } = this.gameSimulator;
-        const { selectedCard, bench, aimingSpell } = gameState.playerState;
+        const { selectedCard, movingTile, bench, aimingSpell } = gameState.playerState;
         if (aimingSpell) {
             this.showRange(point, SPELL_RADIUS, 0xc070ff);
             return;
         }
-        if (selectedCard == undefined) {
+        const tower = movingTile != undefined ? gameState.mapState.towers[movingTile]
+            : selectedCard != undefined ? bench[selectedCard] : undefined;
+        if (!tower) {
             this.ghost.setVisible(false);
             this.showTowerRange();
             return;
         }
         const tile = this.toTile(point);
-        const { towerId } = bench[selectedCard];
-        const canBuild = this.canBuildAt(tile.col, tile.row) && !this.gameSimulator.atTowerLimit;
+        const { towerId } = tower;
+        const canBuild = this.canBuildAt(tile.col, tile.row) && (movingTile != undefined || !this.gameSimulator.atTowerLimit);
         const boosted = canBuild && this.plotsByTile.has(tile.key);
         const color = !canBuild ? 0xff4444 : boosted ? 0xffd84a : 0xffffff;
         this.ghost
@@ -360,7 +388,7 @@ export default class GameScene extends Phaser.Scene {
             .setPosition(tile.x, tile.y)
             .setTint(canBuild ? 0xffffff : 0xff4444)
             .setVisible(true);
-        const { range, minRange } = towerStats(bench[selectedCard], towerContext(gameState, tile.key), boosted);
+        const { range, minRange } = towerStats(tower, towerContext(gameState, tile.key), boosted);
         if (isSupport(towerDefinitions[towerId])) {
             this.showAura(tile, range, color);
         } else {
@@ -544,8 +572,9 @@ export default class GameScene extends Phaser.Scene {
             : this.cameras.main.getWorldPoint(x * this.scale.width, y * this.scale.height);
     }
 
-    private dragOverMap(at: { clientX: number, clientY: number }): void {
-        const point = this.toMapPoint(at);
+    /** Without a point, it is being dragged over something else. */
+    private dragOverMap(at?: { clientX: number, clientY: number }): void {
+        const point = at && this.toMapPoint(at);
         if (point) {
             this.showPreview(point);
         } else {
@@ -566,8 +595,28 @@ export default class GameScene extends Phaser.Scene {
         const { playerState } = this.gameSimulator.gameState;
         playerState.selectedCard = undefined;
         playerState.aimingSpell = false;
+        if (playerState.movingTile != undefined) {
+            this.towersByTile.get(playerState.movingTile)?.setAlpha(1);
+            playerState.movingTile = undefined;
+            playerState.selectedTile = undefined;
+        }
         this.setPlotsHighlighted(false);
         this.hidePreview();
+    }
+
+    private pickUpTower(at: { clientX: number, clientY: number }): void {
+        const { playerState } = this.gameSimulator.gameState;
+        const point = this.toMapPoint(at);
+        const tile = point && this.towerNear(point);
+        // with something else in hand, this is a press to put that down
+        if (tile == undefined || playerState.selectedCard != undefined || playerState.aimingSpell || this.gameSimulator.isGameOver) {
+            return;
+        }
+        this.pickedUp = true;
+        playerState.movingTile = tile;
+        playerState.selectedTile = tile;
+        this.towersByTile.get(tile)!.setAlpha(0.4);
+        this.setPlotsHighlighted(true);
     }
 
     /** The tower at or right next to a point, so that it is easy to hit with a finger. */
@@ -589,6 +638,10 @@ export default class GameScene extends Phaser.Scene {
             this.castSpell(point);
             return;
         }
+        if (playerState.movingTile != undefined) {
+            this.moveTower(playerState.movingTile, point);
+            return;
+        }
         if (playerState.selectedCard == undefined) {
             const tapped = this.towerNear(point);
             // tapping it again puts its details away
@@ -600,27 +653,52 @@ export default class GameScene extends Phaser.Scene {
         if (!this.canBuildAt(tile.col, tile.row)) {
             return;
         }
-        const instance = this.gameSimulator.placeSelectedCard(tile.key);
-        if (!instance) {
+        if (!this.gameSimulator.placeSelectedCard(tile.key)) {
             return;
         }
-        const plot = this.plotsByTile.get(tile.key);
-        plot?.occupy();
-        if (this.map.nature.hasTileAt(tile.col, tile.row)) {
-            this.map.nature.removeTileAt(tile.col, tile.row); // clear the trees
+        this.addTower(tile.key);
+        this.setPlotsHighlighted(false);
+        this.hidePreview();
+    }
+
+    private moveTower(from: string, point: Phaser.Types.Math.Vector2Like): void {
+        const tile = this.toTile(point);
+        if (!this.canBuildAt(tile.col, tile.row) || !this.gameSimulator.moveTower(from, tile.key)) {
+            return;
+        }
+        const tower = this.towersByTile.get(from)!;
+        this.towersByTile.delete(from);
+        this.plotsByTile.get(from)?.vacate();
+        this.towersByTile.set(tile.key, tower.setAlpha(1));
+        tower.relocate(tile, tile.key, this.plotsByTile.has(tile.key));
+        this.prepareGround(tile.key);
+        this.refreshTowers();
+    }
+
+    /** Makes room for a tower. */
+    private prepareGround(key: string): void {
+        this.plotsByTile.get(key)?.occupy();
+        const [col, row] = key.split(",").map(Number);
+        if (this.map.nature.hasTileAt(col, row)) {
+            this.map.nature.removeTileAt(col, row); // clear the trees
             this.drawMap();
         }
+    }
 
-        const props = { instance, boosted: plot != undefined, tile: tile.key };
+    /** Shows a tower of the game state on the map. */
+    private addTower(key: string): void {
+        const instance = this.gameSimulator.gameState.mapState.towers[key];
+        const [col, row] = key.split(",").map(Number);
+        const tile = this.toTile({ x: col * TILE_SIZE, y: row * TILE_SIZE });
+        this.prepareGround(key);
+
+        const props = { instance, boosted: this.plotsByTile.has(key), tile: key };
         const definition = towerDefinitions[instance.towerId];
         const tower = isSupport(definition)
             ? new SupportTower(this, tile.x, tile.y, props)
             : new Tower(this, tile.x, tile.y, props, definition);
         this.towers.add(tower);
-        this.towersByTile.set(tile.key, tower);
+        this.towersByTile.set(key, tower);
         this.refreshTowers();
-
-        this.setPlotsHighlighted(false);
-        this.hidePreview();
     }
 }

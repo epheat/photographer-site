@@ -45,11 +45,14 @@ export default defineComponent({
       eventBus.emit(events.toggleSpell);
     },
     startDrag(event: PointerEvent) {
-      dragToMap(event, () => {
-        if (!this.playerState.aimingSpell) {
-          this.toggle();
-        }
-      }, () => {});
+      dragToMap(event, {
+        onStart: () => {
+          if (!this.playerState.aimingSpell) {
+            this.toggle();
+          }
+          return true;
+        },
+      });
     },
   },
 })

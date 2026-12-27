@@ -23,6 +23,7 @@ import * as game from '@/phaser/battletd/BattleTD';
 import UserInterface from "@/components/battletd/UserInterface.vue";
 import Leaderboard from "@/components/battletd/Leaderboard.vue";
 import {classicRules, dailyChallengeRules, dayNumber, GameRules, today} from "@/phaser/battletd/model/GameRules";
+import {BattleTDGameSimulator} from "@/phaser/battletd/model/GameSimulator";
 import {BattleTDGameState} from "@/phaser/battletd/model/GameState";
 
 export default defineComponent({
@@ -52,8 +53,13 @@ export default defineComponent({
     this.game?.destroy(true);
   },
   methods: {
-    launch() {
-      this.game = markRaw(game.launch(this.containerId, this.gameState as BattleTDGameState));
+    launch(simulator?: BattleTDGameSimulator) {
+      const launched = markRaw(game.launch(this.containerId, this.gameState as BattleTDGameState, simulator));
+      launched.onGraphicsLost(() => {
+        launched.destroy(true);
+        this.launch(launched.gameSimulator);
+      });
+      this.game = launched;
     },
     async play(rules: GameRules, started: boolean = false) {
       this.game?.destroy(true);

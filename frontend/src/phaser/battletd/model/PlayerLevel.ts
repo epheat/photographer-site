@@ -23,14 +23,14 @@ function odds(common: number, uncommon: number, rare: number, epic: number, lege
 
 export const playerLevels: PlayerLevel[] = [
     { xpToNext: 4, towerLimit: 3, shopSize: 2, odds: odds(80, 20, 0, 0, 0) },
-    { xpToNext: 6, towerLimit: 4, shopSize: 2, odds: odds(72, 25, 3, 0, 0) },
-    { xpToNext: 10, towerLimit: 5, shopSize: 2, odds: odds(62, 29, 9, 0, 0) },
-    { xpToNext: 14, towerLimit: 6, shopSize: 2, odds: odds(54, 31, 14, 1, 0) },
-    { xpToNext: 20, towerLimit: 8, shopSize: 3, odds: odds(47, 32, 17, 4, 0) },
-    { xpToNext: 26, towerLimit: 9, shopSize: 3, odds: odds(42, 31, 20, 6, 1) },
-    { xpToNext: 32, towerLimit: 11, shopSize: 3, odds: odds(38, 30, 21, 9, 2) },
-    { xpToNext: 40, towerLimit: 12, shopSize: 3, odds: odds(35, 29, 22, 11, 3) },
-    { xpToNext: 48, towerLimit: 14, shopSize: 3, odds: odds(32, 28, 23, 13, 4) },
+    { xpToNext: 7, towerLimit: 4, shopSize: 2, odds: odds(72, 25, 3, 0, 0) },
+    { xpToNext: 12, towerLimit: 5, shopSize: 2, odds: odds(62, 29, 9, 0, 0) },
+    { xpToNext: 16, towerLimit: 6, shopSize: 2, odds: odds(54, 31, 14, 1, 0) },
+    { xpToNext: 23, towerLimit: 8, shopSize: 3, odds: odds(47, 32, 17, 4, 0) },
+    { xpToNext: 30, towerLimit: 9, shopSize: 3, odds: odds(42, 31, 20, 6, 1) },
+    { xpToNext: 37, towerLimit: 11, shopSize: 3, odds: odds(38, 30, 21, 9, 2) },
+    { xpToNext: 46, towerLimit: 12, shopSize: 3, odds: odds(35, 29, 22, 11, 3) },
+    { xpToNext: 56, towerLimit: 14, shopSize: 3, odds: odds(32, 28, 23, 13, 4) },
     { towerLimit: 16, shopSize: 4, odds: odds(30, 26, 23, 15, 6) },
 ];
 

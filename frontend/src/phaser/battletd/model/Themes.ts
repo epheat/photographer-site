@@ -69,7 +69,7 @@ export const themeDefinitions: { [key in ThemeId]: ThemeDefinition } = {
         lake: terrains.pond,
         peak: 455,
         plants: [...treeRow(3), ...treeRow(4), ...bushRow(5)],
-        plantDensity: 0.3,
+        plantDensity: 0.08,
         roster: {
             unlockWaves: {
                 [EnemyType.GreenSlimelet]: 1,
@@ -92,7 +92,7 @@ export const themeDefinitions: { [key in ThemeId]: ThemeDefinition } = {
         lake: terrains.oasis,
         peak: 464,
         plants: [...cacti, ...cacti, ...palms, amberTree],
-        plantDensity: 0.14,
+        plantDensity: 0.06,
         roster: {
             unlockWaves: {
                 [EnemyType.Skeleton]: 1,
@@ -114,7 +114,7 @@ export const themeDefinitions: { [key in ThemeId]: ThemeDefinition } = {
         lake: terrains.water,
         peak: 455,
         plants: [...palms, ...palms, ...bushRow(3)],
-        plantDensity: 0.16,
+        plantDensity: 0.06,
         roster: {
             unlockWaves: {
                 [EnemyType.Fish]: 1,
@@ -135,7 +135,7 @@ export const themeDefinitions: { [key in ThemeId]: ThemeDefinition } = {
         lake: terrains.water,
         peak: 455,
         plants: [...treeRow(0), ...treeRow(1), ...bushRow(1), amberSnowTree, claySnowTree],
-        plantDensity: 0.26,
+        plantDensity: 0.08,
         roster: {
             unlockWaves: {
                 [EnemyType.BlueSlimelet]: 1,
@@ -157,7 +157,7 @@ export const themeDefinitions: { [key in ThemeId]: ThemeDefinition } = {
         lake: terrains.lava,
         peak: 656,
         plants: [darkTree, darkTree, clayTree, 279, 280, 281],
-        plantDensity: 0.1,
+        plantDensity: 0.05,
         roster: {
             unlockWaves: {
                 [EnemyType.Demon1]: 1,
@@ -179,7 +179,7 @@ export const themeDefinitions: { [key in ThemeId]: ThemeDefinition } = {
         lake: terrains.pond,
         peak: 560,
         plants: [...treeRow(6), ...treeRow(7), ...bushRow(7), ...bushRow(8), amberTree],
-        plantDensity: 0.32,
+        plantDensity: 0.09,
         roster: {
             unlockWaves: {
                 [EnemyType.Ninja]: 1,

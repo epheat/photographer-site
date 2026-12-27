@@ -5,16 +5,29 @@ const DRAG_THRESHOLD = 8;
 // what is being dragged stays this far above a finger, or it would be hidden underneath
 const TOUCH_LIFT = 48;
 
+/** A point in the browser window. */
+export type DropPoint = { clientX: number, clientY: number };
+
+export interface DragHandlers {
+  /** Returns whether there is anything to drag. */
+  onStart: () => boolean,
+  /** Gets the place of what is being dragged, and of the pointer. Returns whether that is over something other than the map. */
+  onMove?: (points: DropPoint[]) => boolean,
+  /** Returns whether it was dropped on something other than the map. */
+  onDrop?: () => boolean,
+  onEnd?: () => void,
+}
+
 /**
  * To be called when something is pressed that can be dragged onto the map. That needs `touch-action: none`, or the
  * browser takes the gesture for scrolling. A press without a drag still ends in a normal click.
  */
-export function dragToMap(down: PointerEvent, onStart: () => void, onEnd: () => void) {
+export function dragToMap(down: PointerEvent, { onStart, onMove, onDrop, onEnd }: DragHandlers) {
   if (down.button != 0) {
     return;
   }
   const lift = down.pointerType == "mouse" ? 0 : TOUCH_LIFT;
-  const pointOf = ({ clientX, clientY }: PointerEvent) => ({ clientX, clientY: clientY - lift });
+  const pointOf = ({ clientX, clientY }: PointerEvent): DropPoint => ({ clientX, clientY: clientY - lift });
   let dragging = false;
 
   const move = (event: PointerEvent) => {
@@ -22,30 +35,36 @@ export function dragToMap(down: PointerEvent, onStart: () => void, onEnd: () => 
       return;
     }
     if (!dragging && Math.hypot(event.clientX - down.clientX, event.clientY - down.clientY) >= DRAG_THRESHOLD) {
-      dragging = true;
-      onStart();
+      dragging = onStart();
+      if (!dragging) {
+        stopListening();
+      }
     }
     if (dragging) {
-      eventBus.emit(events.dragOverMap, pointOf(event));
+      const elsewhere = onMove?.([pointOf(event), event]);
+      eventBus.emit(events.dragOverMap, elsewhere ? undefined : pointOf(event));
     }
   };
   const stop = (event: PointerEvent) => {
     if (event.pointerId != down.pointerId) {
       return;
     }
-    window.removeEventListener("pointermove", move);
-    window.removeEventListener("pointerup", stop);
-    window.removeEventListener("pointercancel", stop);
+    stopListening();
     if (!dragging) {
       return;
     }
     if (event.type == "pointerup") {
-      eventBus.emit(events.dropOnMap, pointOf(event));
+      eventBus.emit(onDrop?.() ? events.cancelDrag : events.dropOnMap, pointOf(event));
       ignoreNextClick();
     } else {
       eventBus.emit(events.cancelDrag);
     }
-    onEnd();
+    onEnd?.();
+  };
+  const stopListening = () => {
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", stop);
+    window.removeEventListener("pointercancel", stop);
   };
   window.addEventListener("pointermove", move);
   window.addEventListener("pointerup", stop);

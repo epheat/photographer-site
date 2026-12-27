@@ -17,6 +17,7 @@ import { eventBus, events } from '@/phaser/battletd/events/EventBus';
 import { defineComponent, PropType } from 'vue';
 
 export default defineComponent({
+  emits: ['skip'],
   props: {
     gameState: {
       type: Object as PropType<GameState>,
@@ -26,6 +27,7 @@ export default defineComponent({
   methods: {
     skip() {
       eventBus.emit(events.skipCooldown);
+      this.$emit('skip');
     }
   },
   computed: {

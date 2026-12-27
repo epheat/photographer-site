@@ -26,6 +26,7 @@ export class BattleTDGameState implements GameState {
             bench: [],
             selectedCard: undefined,
             selectedTile: undefined,
+            movingTile: undefined,
             relics: [],
             relicOffer: undefined,
             mana: 0,
@@ -99,6 +100,8 @@ export interface PlayerState {
     /** The selected tower: an index on the bench, or a tile on the map. At most one of them is set. */
     selectedCard: number | undefined,
     selectedTile: string | undefined,
+    /** Where the tower stands that is being dragged to another place on the map. */
+    movingTile: string | undefined,
     relics: RelicId[],
     /** The relics to pick one from. The game waits for that. */
     relicOffer: RelicId[] | undefined,

@@ -22,5 +22,7 @@ export const events: any = {
   dragOverMap: "drag-over-map",
   dropOnMap: "drop-on-map",
   cancelDrag: "cancel-drag",
+  /** Picks up the tower at a point in the browser window, to drag it somewhere else. */
+  pickUpTower: "pick-up-tower",
 }
 export const eventBus: Phaser.Events.EventEmitter = new Phaser.Events.EventEmitter();

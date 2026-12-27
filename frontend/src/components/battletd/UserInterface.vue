@@ -11,7 +11,7 @@
         <GameIcon :path="towerIcon" />
         <strong :class="{ full: towerCount >= towerLimit }">{{ towerCount }}/{{ towerLimit }}</strong>
       </div>
-      <WaveInfo :gameState="gameState" />
+      <WaveInfo :gameState="gameState" @skip="showShop = false" />
       <div class="stat castle" role="img" :aria-label="`Castle health ${castle.hp} of ${castle.maxHp}`">
         <GameIcon :path="heartIcon" />
         <strong>{{ castle.hp }}</strong>
@@ -19,7 +19,7 @@
       </div>
     </div>
     <div class="map-area" :style="{ aspectRatio: mapAspectRatio }">
-      <slot />
+      <div class="map" @pointerdown="startMove"><slot /></div>
       <div class="score" title="Score">{{ score.toLocaleString() }}</div>
       <BossBars :bosses="gameState.waveState.bosses" />
       <BonusBar
@@ -40,6 +40,12 @@
           :enemies="gameState.waveState.nextWave"
           :modifiers="gameState.rules.modifiers"
       />
+      <Transition name="fade">
+        <div v-if="dragged" ref="trash" class="trash" :class="{ over: overTrash }" role="img" aria-label="Sell">
+          <GameIcon :path="trashIcon" />
+          <span>+{{ sellValue(dragged, gameState.rules) }} <span class="coin" /></span>
+        </div>
+      </Transition>
       <SpellButton v-if="hasSpell && inBattle" :playerState="gameState.playerState" />
       <Transition name="slide">
         <Shop v-if="showShop && gameState.started && !gameOver" class="shop" :gameState="gameState" @closeShop="showShop = false" />
@@ -73,8 +79,8 @@ import BonusBar from "@/components/battletd/BonusBar.vue";
 import BonusDetails from "@/components/battletd/BonusDetails.vue";
 import GameIcon from "@/components/battletd/GameIcon.vue";
 import StartScreen from "@/components/battletd/StartScreen.vue";
-import { dragToMap } from "@/components/battletd/dragToMap";
-import { heartIcon, towerIcon } from "@/components/battletd/icons";
+import { dragToMap, DropPoint } from "@/components/battletd/dragToMap";
+import { heartIcon, towerIcon, trashIcon } from "@/components/battletd/icons";
 import { mapSize } from "@/phaser/battletd/BattleTD";
 import { DailyRuleId } from "@/phaser/battletd/model/DailyRules";
 import { TILE_SIZE } from "@/phaser/battletd/model/Common";
@@ -82,9 +88,10 @@ import RelicPicker from "@/components/battletd/RelicPicker.vue";
 import SpellButton from "@/components/battletd/SpellButton.vue";
 import WavePreview from "@/components/battletd/WavePreview.vue";
 import WaveInfo from "@/components/battletd/WaveInfo.vue";
-import { BattleTDGameState, PlayerState, WavePhase } from "@/phaser/battletd/model/GameState";
+import { BattleTDGameState, PlayerState, TowerInstance, WavePhase } from "@/phaser/battletd/model/GameState";
 import { RelicId, towerLimit } from "@/phaser/battletd/model/Relics";
 import { totalScore } from "@/phaser/battletd/model/Score";
+import { sellValue } from "@/phaser/battletd/model/Upgrades";
 import { synergyProgress } from "@/phaser/battletd/model/Synergies";
 import { SynergyId } from "@/phaser/battletd/model/Towers";
 import { BattleTDGameSimulator } from "@/phaser/battletd/model/GameSimulator";
@@ -106,8 +113,10 @@ export default defineComponent({
       showShop: true,
       selectedBonus: undefined as DailyRuleId | RelicId | undefined,
       dragging: false,
+      overTrash: false,
       heartIcon,
       towerIcon,
+      trashIcon,
     }
   },
   computed: {
@@ -127,6 +136,13 @@ export default defineComponent({
     /** A tower from the bench is about to go on the map. */
     placing(): boolean {
       return this.gameState.playerState.selectedCard != undefined;
+    },
+    /** The tower that is being dragged, from the bench or from another place on the map. */
+    dragged(): TowerInstance | undefined {
+      const { bench, selectedCard, movingTile } = this.gameState.playerState;
+      return !this.dragging ? undefined
+        : movingTile != undefined ? this.gameState.mapState.towers[movingTile]
+        : selectedCard != undefined ? bench[selectedCard] : undefined;
     },
     hasDetails(): boolean {
       return !this.dragging && !this.gameOver && (this.selectedBonus != undefined || this.hasSelectedTower);
@@ -171,27 +187,53 @@ export default defineComponent({
       this.selectedBonus = undefined;
       this.showShop = true;
     },
-    // bring up the new stock each round, and get out of the way for the battle
+    // bring up the new stock each round, but leave closing the shop to the player
     'gameState.waveState.phase'(phase: WavePhase) {
-      if (phase == WavePhase.BuyPhase) {
-        this.showShop = this.gameState.playerState.selectedCard == undefined;
-      } else {
-        this.showShop = false;
+      if (phase == WavePhase.BuyPhase && !this.placing && !this.dragging) {
+        this.showShop = true;
       }
     }
   },
   methods: {
+    sellValue,
     toggleBonus(bonus: DailyRuleId | RelicId) {
       eventBus.emit(events.selectCard, undefined);
       this.selectedBonus = this.selectedBonus == bonus ? undefined : bonus;
     },
     /** A tower on the bench was pressed, which may turn out to be a tap. */
     startDrag(index: number, event: PointerEvent) {
-      dragToMap(event, () => {
-        this.dragging = true;
+      this.dragTower(event, () => {
         this.showShop = false;
         eventBus.emit(events.selectCard, index);
-      }, () => this.dragging = false);
+      });
+    },
+    /** The map was pressed. If there is a tower, it can be dragged somewhere else. */
+    startMove(event: PointerEvent) {
+      this.dragTower(event, () => eventBus.emit(events.pickUpTower, event));
+    },
+    dragTower(event: PointerEvent, pickUp: () => void) {
+      dragToMap(event, {
+        onStart: () => {
+          pickUp();
+          this.dragging = true;
+          this.dragging = this.dragged != undefined;
+          return this.dragging;
+        },
+        onMove: points => this.overTrash = this.isOverTrash(points),
+        onDrop: () => {
+          if (this.overTrash) {
+            eventBus.emit(events.sellSelected);
+          }
+          return this.overTrash;
+        },
+        onEnd: () => this.dragging = this.overTrash = false,
+      });
+    },
+    /** Either the finger or the tower above it will do. */
+    isOverTrash(points: DropPoint[]): boolean {
+      const area = (this.$refs.trash as HTMLElement | undefined)?.getBoundingClientRect();
+      return area != undefined && points.some(({ clientX, clientY }) =>
+        clientX >= area.left && clientX <= area.right && clientY >= area.top && clientY <= area.bottom);
     },
     toggleSelected(index: number) {
       this.showShop = false;
@@ -336,6 +378,46 @@ export default defineComponent({
 .map-area {
   position: relative;
   overflow: hidden; // the shop and the synergies slide in from outside of it
+}
+
+.map {
+  height: 100%;
+}
+
+.trash {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 68px;
+  height: 68px;
+  border: 2px dashed #ff8a8a;
+  border-radius: 14px;
+  background-color: rgba(27, 29, 42, 0.85);
+  color: #ff8a8a;
+  font-size: 13px;
+  font-weight: 700;
+  pointer-events: none;
+  transition: transform 0.12s, background-color 0.12s;
+
+  &.over {
+    border-style: solid;
+    background-color: #b93743;
+    color: white;
+    transform: scale(1.12);
+  }
+}
+
+.fade-enter-active, .fade-leave-active {
+  transition: opacity 0.12s;
+}
+.fade-enter-from, .fade-leave-to {
+  opacity: 0;
 }
 
 .score {
