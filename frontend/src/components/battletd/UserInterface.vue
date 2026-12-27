@@ -47,6 +47,7 @@
         </div>
       </Transition>
       <SpellButton v-if="hasSpell && inBattle" :playerState="gameState.playerState" />
+      <FastForwardButton v-if="inBattle && gameState.started && !gameOver" :active="gameState.fastForward" />
       <Transition name="slide">
         <Shop v-if="showShop && gameState.started && !gameOver" class="shop" :gameState="gameState" @closeShop="showShop = false" />
       </Transition>
@@ -68,6 +69,7 @@
 import { defineComponent, PropType } from "vue";
 import { events, eventBus } from "@/phaser/battletd/events/EventBus";
 import Shop from "@/components/battletd/Shop.vue";
+import FastForwardButton from "@/components/battletd/FastForwardButton.vue";
 import GameButton from "@/components/battletd/GameButton.vue";
 import GameOver from "@/components/battletd/GameOver.vue";
 import SelectedTower from "@/components/battletd/SelectedTower.vue";
@@ -98,8 +100,8 @@ import { BattleTDGameSimulator } from "@/phaser/battletd/model/GameSimulator";
 
 export default defineComponent({
   components: {
-    Announcement, Bench, BonusBar, BonusDetails, BossBars, GameButton, GameIcon, GameOver, RelicPicker, SelectedTower, Shop,
-    SpellButton, StartScreen, SynergyDrawer, WaveInfo, WavePreview
+    Announcement, Bench, BonusBar, BonusDetails, BossBars, FastForwardButton, GameButton, GameIcon, GameOver, RelicPicker, SelectedTower,
+    Shop, SpellButton, StartScreen, SynergyDrawer, WaveInfo, WavePreview
   },
   emits: ['start', 'restart', 'leave', 'switchMode'],
   props: {

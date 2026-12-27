@@ -50,6 +50,7 @@ const GROUND_FIRE = { tickMillis: 500, ticks: 6 };
 const SPELL_RADIUS = 80;
 // how far a tap can be off, for fingers
 const TAP_RADIUS = 20;
+const FAST_FORWARD = { speed: 2.5, extraSteps: 2 };
 
 export default class GameScene extends Phaser.Scene {
 
@@ -62,6 +63,7 @@ export default class GameScene extends Phaser.Scene {
     private map!: GameMap;
     private mapImage!: Phaser.GameObjects.RenderTexture;
     private spawnTimer: number = 0;
+    private stepMillis: number = 0;
 
     private towersByTile: Map<string, PlacedTower> = new Map();
     private plotsByTile: Map<string, TowerPlot> = new Map();
@@ -120,6 +122,7 @@ export default class GameScene extends Phaser.Scene {
         this.createPlacementPreview();
         Object.keys(this.gameSimulator.gameState.mapState.towers).forEach(tile => this.addTower(tile)); // when picking up a running game
         this.handleGraphicsLoss();
+        this.handleFastForward();
 
         eventBus.on(events.monsterReachedPathEnd, this.takeCastleDamage, this);
         eventBus.on(events.monsterKilled, this.monsterKilled, this);
@@ -138,6 +141,7 @@ export default class GameScene extends Phaser.Scene {
         eventBus.on(events.sellSelected, this.sellSelected, this);
         eventBus.on(events.skipCooldown, this.skipCooldown, this);
         eventBus.on(events.toggleSpell, this.toggleSpell, this);
+        eventBus.on(events.fastForward, this.fastForward, this);
         eventBus.on(events.pickRelic, this.pickRelic, this);
         eventBus.on(events.toggleShopLock, this.toggleShopLock, this);
 
@@ -162,9 +166,36 @@ export default class GameScene extends Phaser.Scene {
         });
     }
 
+    /**
+     * Makes up for the extra time with extra steps before the normal one, instead of one big step. Towers would lose more
+     * time between shots with that, and fast projectiles could skip over enemies.
+     */
+    private handleFastForward() {
+        // tweens go by the clock on the wall otherwise, and towers reload with a tween
+        this.events.on(Phaser.Scenes.Events.PRE_UPDATE, (time: number, delta: number) => this.stepMillis = delta);
+        this.tweens.getDelta = () => this.stepMillis;
+
+        const { speed, extraSteps } = FAST_FORWARD;
+        this.game.events.on(Phaser.Core.Events.STEP, (time: number, delta: number) => {
+            for (let i = 0; i < extraSteps && this.isFastForwarding; i++) {
+                this.sys.step(time, delta * (speed - 1) / extraSteps);
+            }
+        });
+    }
+
+    private get isFastForwarding(): boolean {
+        const { gameState: { fastForward, waveState }, isGameOver } = this.gameSimulator;
+        return fastForward && waveState.phase == WavePhase.BattlePhase && !isGameOver && this.sys.isActive();
+    }
+
+    private fastForward(enabled: boolean): void {
+        this.gameSimulator.gameState.fastForward = enabled;
+    }
+
     /** Sends the enemies on the map back to the start of the path, for the next scene to pick up from there. */
     public recallMonsters() {
         const { waveState } = this.gameSimulator.gameState;
+        this.fastForward(false); // nothing would notice the button being released in between
         waveState.spawnQueue.unshift(...(this.monsters.getChildren() as Monster[]).map(({ enemyType }) => enemyType));
         waveState.bosses = [];
     }
@@ -187,6 +218,7 @@ export default class GameScene extends Phaser.Scene {
         eventBus.off(events.sellSelected, this.sellSelected, this);
         eventBus.off(events.skipCooldown, this.skipCooldown, this);
         eventBus.off(events.toggleSpell, this.toggleSpell, this);
+        eventBus.off(events.fastForward, this.fastForward, this);
         eventBus.off(events.pickRelic, this.pickRelic, this);
         eventBus.off(events.toggleShopLock, this.toggleShopLock, this);
     }
