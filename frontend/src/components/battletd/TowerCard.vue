@@ -2,7 +2,7 @@
   <button
       type="button"
       class="battletd-tower-card"
-      :class="[`rarity-${card.rarity}`, { selected, compact, combined: stars > 1, 'max-stars': stars == 3, frozen, 'has-copies': copy || (owned > 0 && !purchaseResult) }]"
+      :class="[`rarity-${card.rarity}`, { selected, compact, combined: celebrating, 'max-stars': stars == 3, frozen, 'has-copies': copy || (owned > 0 && !purchaseResult) }]"
       :disabled="disabled"
       :aria-label="tower && label"
       @click="$emit('clickTowerCard', card.towerId)"
@@ -10,7 +10,7 @@
     <div v-if="purchaseResult" class="trail" :class="purchaseResult" />
     <div class="tower-image">
       <TowerSprite :towerId="card.towerId" :scale="compact ? 2.5 : 4" />
-      <Confetti v-if="compact && stars > 1" :count="stars == 2 ? 18 : 42" :reach="stars == 2 ? 80 : 150" />
+      <Confetti v-if="celebrating" :count="stars == 2 ? 18 : 42" :reach="stars == 2 ? 80 : 150" />
       <div class="stars" v-if="stars > 1">{{ "★".repeat(stars) }}</div>
       <div class="level" v-if="level > 1">{{ level }}</div>
     </div>
@@ -42,6 +42,9 @@ import SynergyIcon from "@/components/battletd/SynergyIcon.vue";
 import TowerSprite from "@/components/battletd/TowerSprite.vue";
 import { defineComponent, PropType } from "vue";
 
+// a bit longer than the confetti takes
+const CELEBRATION_MILLIS = 1300;
+
 export default defineComponent({
   components: {Confetti, SynergyIcon, TowerSprite},
   emits: ['clickTowerCard'],
@@ -65,6 +68,22 @@ export default defineComponent({
       default: 0,
     },
     purchaseResult: String as PropType<PurchaseResult>, // for an offer in the shop
+  },
+  data() {
+    return {
+      // Only while the card is new. The browser plays animations again when the bench is rearranged, because that puts
+      // the card in another place on the page.
+      celebrating: this.compact && (this.tower?.stars ?? 1) > 1,
+      celebrationTimer: undefined as number | undefined,
+    }
+  },
+  mounted() {
+    if (this.celebrating) {
+      this.celebrationTimer = window.setTimeout(() => this.celebrating = false, CELEBRATION_MILLIS);
+    }
+  },
+  beforeUnmount() {
+    window.clearTimeout(this.celebrationTimer);
   },
   methods: {
     towerCost,

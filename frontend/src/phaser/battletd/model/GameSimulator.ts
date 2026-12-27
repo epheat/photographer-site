@@ -388,10 +388,15 @@ export class BattleTDGameSimulator {
         return mapState.towers[tile];
     }
 
+    /** Towers on the map stay where they are during a battle. */
+    public get canMoveTowers(): boolean {
+        return !this.isGameOver && this.gameState.waveState.phase != WavePhase.BattlePhase;
+    }
+
     /** Moves a tower to another tile. The caller checks that the tile is buildable. */
     public moveTower(from: string, to: string): boolean {
         const { mapState: { towers } } = this.gameState;
-        if (this.isGameOver || !towers[from] || towers[to]) {
+        if (!this.canMoveTowers || !towers[from] || towers[to]) {
             return false;
         }
         towers[to] = towers[from];
