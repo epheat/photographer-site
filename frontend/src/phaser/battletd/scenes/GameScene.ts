@@ -3,6 +3,7 @@ import miniTerrainTileset from "@/phaser/battletd/assets/tiles/miniworld/terrain
 import miniBuildingsTileset from "@/phaser/battletd/assets/tiles/miniworld/buildings.png";
 import miniNatureTileset from "@/phaser/battletd/assets/tiles/miniworld/nature.png";
 import saw from "@/phaser/battletd/assets/tiles/miniworld/projectiles/saw.png";
+import mine from "@/phaser/battletd/assets/tiles/miniworld/projectiles/mine.png";
 import towers from "@/phaser/battletd/assets/tiles/miniworld/towers.png";
 import tower from "@/phaser/battletd/assets/tiles/miniworld/tower.png";
 import plot from "@/phaser/battletd/assets/tiles/miniworld/plot.png";
@@ -25,13 +26,17 @@ import { enemyTrait } from "@/phaser/battletd/model/DailyRules";
 import { generateMap } from "@/phaser/battletd/model/MapGenerator";
 import { BattleTDGame } from "@/phaser/battletd/BattleTD";
 import { isSupport, towerDefinitions, towerSpriteInfo } from "@/phaser/battletd/model/Towers";
-import { towerContext, towerStats } from "@/phaser/battletd/model/Upgrades";
+import { surgeOf, towerContext, towerStats } from "@/phaser/battletd/model/Upgrades";
+import { createAttackTower } from "@/phaser/battletd/gameobjects/abilities/createAttackTower";
+import { AbilityTower } from "@/phaser/battletd/gameobjects/abilities/AbilityTower";
+import { getTowerCard, RarityType } from "@/phaser/battletd/model/Cards";
 import { Tower } from "@/phaser/battletd/gameobjects/Tower";
 import { PlacedTower } from "@/phaser/battletd/gameobjects/PlacedTower";
 import { SupportTower } from "@/phaser/battletd/gameobjects/SupportTower";
 import { createClassicMap, createGeneratedMap, GameMap } from "@/phaser/battletd/scenes/GameMap";
 import {
-    bossDeath, coinPop, createEffectTextures, Depth, fireSpread, flyToBench, frostPulse, groundFire, rallyPulse, shatter, soldBurst, spellBlast
+    bossDeath, coinPop, createEffectTextures, Depth, fireSpread, flyToBench, frostPulse, groundFire, legendaryArrival, rallyPulse, shatter, soldBurst,
+    spellBlast, surgeWave
 } from "@/phaser/battletd/gameobjects/effects";
 import { enemyImages } from "@/phaser/battletd/model/EnemyImages";
 import { RelicId, SHATTER_DAMAGE } from "@/phaser/battletd/model/Relics";
@@ -52,6 +57,8 @@ const BOSS_HEAD_START_MILLIS = 2500;
 const FIRE_SPREAD = { radius: 50, targets: 3, fraction: 0.5 };
 const GROUND_FIRE = { tickMillis: 500, ticks: 6 };
 const SPELL_RADIUS = 80;
+const BIG_ATTACK_ENEMIES = 8;
+const PATH_POINT_SPACING = 6;
 // how far a tap can be off, for fingers
 const TAP_RADIUS = 20;
 
@@ -68,6 +75,9 @@ export default class GameScene extends Phaser.Scene {
     private spawnTimer: number = 0;
     private stepMillis: number = 0;
     private lastGold: number = 0;
+    private untilSurge: number = 0;
+    /** Points along the path, all the same distance from each other. */
+    public pathPoints!: Phaser.Math.Vector2[];
 
     private towersByTile: Map<string, PlacedTower> = new Map();
     private plotsByTile: Map<string, TowerPlot> = new Map();
@@ -103,6 +113,7 @@ export default class GameScene extends Phaser.Scene {
         this.load.image('nature', miniNatureTileset);
         this.load.image('buildings', miniBuildingsTileset);
         this.load.image('saw', saw);
+        this.load.image('mine', mine);
         this.load.spritesheet('towers', towers, { frameWidth: 16, frameHeight: 16 });
         this.load.tilemapTiledJSON('classic-map', classicMap);
 
@@ -116,6 +127,7 @@ export default class GameScene extends Phaser.Scene {
 
     create() {
         createEffectTextures(this);
+        this.textures.get('mine').setFilter(Phaser.Textures.FilterMode.NEAREST);
         this.createAnimations();
         this.monsters = this.physics.add.group({ runChildUpdate: true });
         this.towers = this.add.group({ runChildUpdate: true });
@@ -189,7 +201,7 @@ export default class GameScene extends Phaser.Scene {
         });
     }
 
-    private get isBattling(): boolean {
+    public get isBattling(): boolean {
         const { gameState: { waveState }, isGameOver } = this.gameSimulator;
         return waveState.phase == WavePhase.BattlePhase && !isGameOver && this.sys.isActive();
     }
@@ -279,6 +291,7 @@ export default class GameScene extends Phaser.Scene {
             return;
         }
         this.spawnMonsters(delta);
+        this.updateSurge(delta);
         this.updateBosses();
     }
 
@@ -318,6 +331,30 @@ export default class GameScene extends Phaser.Scene {
             pathProgress,
         });
         this.monsters.add(monster.setDepth((isBoss ? Depth.Boss : Depth.Monster) + (monster.flying ? 0.5 : 0)));
+    }
+
+    /** Whether there are enough enemies on the map for something that takes long to recharge. */
+    public get isWorthBigAttack(): boolean {
+        const { bosses, spawnQueue } = this.gameSimulator.gameState.waveState;
+        return this.isBattling && this.monsters.getLength() >= (bosses.length > 0 || spawnQueue.length == 0 ? 1 : BIG_ATTACK_ENEMIES);
+    }
+
+    /** All towers attack faster for a while when one of them has that power. Several of those don't do it more often. */
+    private updateSurge(delta: number) {
+        this.untilSurge -= delta;
+        if (this.untilSurge > 0 || !this.isWorthBigAttack) {
+            return;
+        }
+        const [best] = [...this.towersByTile.values()]
+            .flatMap(tower => ({ tower, surge: surgeOf(tower.instance) }))
+            .sort((a, b) => (b.surge?.fireRate ?? 0) - (a.surge?.fireRate ?? 0));
+        if (!best?.surge) {
+            return;
+        }
+        const { fireRate, duration, interval } = best.surge;
+        this.untilSurge = interval;
+        surgeWave(this, best.tower);
+        this.towersByTile.forEach(tower => tower instanceof Tower && tower.startSurge(fireRate, duration));
     }
 
     /** Lets the UI know about the bosses, but only when there is something new to show. */
@@ -400,6 +437,8 @@ export default class GameScene extends Phaser.Scene {
         const [start, ...corners] = this.map.path;
         this.monsterPath = new Phaser.Curves.Path(start.x, start.y);
         corners.forEach(({ x, y }) => this.monsterPath.lineTo(x!, y!));
+
+        this.pathPoints = this.monsterPath.getSpacedPoints(Math.round(this.monsterPath.getLength() / PATH_POINT_SPACING));
 
         this.map.plots.forEach(({ x, y }) => {
             const plot = new TowerPlot(this, x!, y!);
@@ -491,7 +530,9 @@ export default class GameScene extends Phaser.Scene {
         this.rangeIndicator.setVisible(range != undefined);
         this.minRangeIndicator.setVisible(range != undefined && minRange > 0).setPosition(x, y).setRadius(minRange);
         if (range != undefined) {
-            this.rangeIndicator.setPosition(x, y).setRadius(range).setFillStyle(color, 0.15).setStrokeStyle(1.5, color, 0.8);
+            const { width, height } = this.physics.world.bounds;
+            // enough to cover all of the map from anywhere on it
+            this.rangeIndicator.setPosition(x, y).setRadius(Math.min(range, width + height)).setFillStyle(color, 0.15).setStrokeStyle(1.5, color, 0.8);
         }
     }
 
@@ -747,7 +788,13 @@ export default class GameScene extends Phaser.Scene {
         if (!this.gameSimulator.placeSelectedCard(tile.key)) {
             return;
         }
-        this.addTower(tile.key);
+        const tower = this.addTower(tile.key);
+        if (getTowerCard(tower.instance.towerId)?.rarity == RarityType.Legendary) {
+            legendaryArrival(this, tower);
+            if (tower instanceof AbilityTower) {
+                tower.arrive();
+            }
+        }
         this.setPlotsHighlighted(false);
         this.hidePreview();
     }
@@ -777,7 +824,7 @@ export default class GameScene extends Phaser.Scene {
     }
 
     /** Shows a tower of the game state on the map. */
-    private addTower(key: string): void {
+    private addTower(key: string): PlacedTower {
         const instance = this.gameSimulator.gameState.mapState.towers[key];
         const [col, row] = key.split(",").map(Number);
         const tile = this.toTile({ x: col * TILE_SIZE, y: row * TILE_SIZE });
@@ -787,9 +834,10 @@ export default class GameScene extends Phaser.Scene {
         const definition = towerDefinitions[instance.towerId];
         const tower = isSupport(definition)
             ? new SupportTower(this, tile.x, tile.y, props)
-            : new Tower(this, tile.x, tile.y, props, definition);
+            : createAttackTower(this, tile.x, tile.y, props, definition);
         this.towers.add(tower);
         this.towersByTile.set(key, tower);
         this.refreshTowers();
+        return tower;
     }
 }

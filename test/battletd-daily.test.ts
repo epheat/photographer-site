@@ -104,7 +104,7 @@ test('the classic map keeps its own towers', () => {
   const added = [SynergyId.Light, SynergyId.Trade];
   allTowers(classicRules).forEach(towerId =>
     expect(towerDefinitions[towerId].synergies.some(synergy => added.includes(synergy))).toBe(false));
-  expect(allTowers(classicRules)).toHaveLength(26);
+  expect(allTowers(classicRules)).toHaveLength(28);
 });
 
 function allTowers(rules: GameRules) {
