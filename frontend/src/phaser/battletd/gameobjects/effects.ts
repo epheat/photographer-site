@@ -8,7 +8,8 @@ export enum Depth {
   Mine = 1.5,
   Tower = 2,
   Monster,
-  Boss,
+  RaidLeader = 3.25,
+  Boss = 4,
   /** Whatever fights for the player away from its tower. Bosses that fly are half a step above the others. */
   Ally = 4.7,
   Projectile = 5,
@@ -89,7 +90,16 @@ export function createEffectTextures(scene: Phaser.Scene) {
 
   graphics.fillStyle(0x7fc8ff, 0.25).fillCircle(16, 16, 15);
   graphics.lineStyle(2, 0xc8ecff, 0.9).strokeCircle(16, 16, 14);
-  graphics.generateTexture('Shielded', 32, 32);
+  graphics.generateTexture('Shielded', 32, 32).clear();
+
+  // what sets raid leaders apart
+  graphics.fillStyle(0xffd22e, 0.35).fillEllipse(18, 7, 34, 12);
+  graphics.lineStyle(2, 0xffd22e, 0.95).strokeEllipse(18, 7, 34, 12);
+  graphics.generateTexture('leader-ring', 36, 14).clear();
+
+  graphics.fillStyle(0x3a2a00).fillRect(0, 1, 13, 9);
+  graphics.fillStyle(0xffd22e).fillRect(1, 6, 11, 3).fillTriangle(1, 2, 1, 7, 5, 7).fillTriangle(6.5, 1, 3, 7, 10, 7).fillTriangle(12, 2, 12, 7, 8, 7);
+  graphics.generateTexture('leader-crown', 13, 10);
   graphics.destroy();
 }
 
@@ -241,6 +251,16 @@ export function shieldBreak(scene: Phaser.Scene, at: Point) {
     lifespan: 250,
     scale: { start: 0.5, end: 0 },
     tint: 0xc8ecff,
+  });
+}
+
+/** A piercing shot that is stopped by a shield. */
+export function shieldBlock(scene: Phaser.Scene, at: Point) {
+  burst(scene, 'shield-block', at, 4, {
+    speed: { min: 40, max: 120 },
+    lifespan: 200,
+    scale: { start: 0.6, end: 0 },
+    tint: [0xffffff, 0xffe14a, 0xa8b5b2],
   });
 }
 

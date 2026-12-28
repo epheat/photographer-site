@@ -9,7 +9,7 @@ import {isSupport, SynergyId, towerDefinitions, TowerId} from "@/phaser/battletd
 import {playerProgress, PlayerProgress} from "@/phaser/battletd/model/PlayerLevel";
 import {COPIES_TO_COMBINE, hasBenchRoom, incomeOf, MAX_STARS, sellValue, SUPPORT_XP_PER_ROUND} from "@/phaser/battletd/model/Upgrades";
 import {availableCards, RarityType, towerCost} from "@/phaser/battletd/model/Cards";
-import { enemyDefinitions, EnemyRank, EnemyType } from "@/phaser/battletd/model/Enemies";
+import { enemyDefinitions, EnemyRank, EnemyType, raidLeaderCount, raidLeaderUnlockWaves } from "@/phaser/battletd/model/Enemies";
 
 /**
  * The rules of the game: phases, gold, the shop and the bench. Every change to gold goes through here, so nothing can
@@ -32,6 +32,9 @@ export class BattleTDGameSimulator {
 
     // individual enemies are frail, the threat is in their numbers
     private static readonly ENEMY_HP_SCALE: number = 0.36;
+    // after this wave, health grows even faster, or a finished set of towers would have nothing left to fear for a long time
+    private static readonly LATE_WAVE: number = 10;
+    private static readonly LATE_HP_GROWTH: number = 1.03;
     // beyond this size, waves get tougher enemies instead of more of them, to keep the game running smoothly
     private static readonly MAX_WAVE_SIZE: number = 70;
     private static readonly MAX_SQUADS: number = 3;
@@ -113,6 +116,11 @@ export class BattleTDGameSimulator {
         return this.hpGrowth * this.uncappedWaveSize(waveNumber) / Math.sqrt(this.bossesInWave(waveNumber).length);
     }
 
+    /** Each of them counts for a number of normal enemies, which goes up with the size of the wave. */
+    public get raidLeaderHpMultiplier(): number {
+        return this.hpGrowth * this.uncappedWaveSize(this.gameState.waveState.waveNumber);
+    }
+
     /** Taken off every hit on an armored enemy. */
     public get armor(): number {
         return BattleTDGameSimulator.ARMOR
@@ -125,8 +133,10 @@ export class BattleTDGameSimulator {
     }
 
     private get hpGrowth(): number {
+        const { waveState: { waveNumber }, rules: { modifiers } } = this.gameState;
         return BattleTDGameSimulator.ENEMY_HP_SCALE
-            * Math.pow(this.gameState.rules.modifiers.enemyHpGrowth, this.gameState.waveState.waveNumber - 1);
+            * Math.pow(modifiers.enemyHpGrowth, waveNumber - 1)
+            * Math.pow(BattleTDGameSimulator.LATE_HP_GROWTH, Math.max(0, waveNumber - BattleTDGameSimulator.LATE_WAVE));
     }
 
     /** Later waves arrive in a thicker stream. */
@@ -527,7 +537,15 @@ export class BattleTDGameSimulator {
             const count = Math.ceil(squadSize * squadSizeByRank[enemyDefinitions[type].rank]);
             return new Array<EnemyType>(count).fill(type);
         }));
-        return [...bosses, ...troops];
+        return bosses.length > 0 ? [...bosses, ...troops] : this.addRaidLeaders(troops, waveNumber);
+    }
+
+    /** Spreads them out over the wave, so that they always have others around them. */
+    private addRaidLeaders(troops: EnemyType[], waveNumber: number): EnemyType[] {
+        const unlocked = Object.values(EnemyType).filter(type => (raidLeaderUnlockWaves[type] ?? Infinity) <= waveNumber);
+        const leaders = this.waveRandom.shuffle(unlocked).slice(0, raidLeaderCount(waveNumber));
+        const groupSize = Math.ceil(troops.length / (leaders.length + 1));
+        return [...troops.slice(0, groupSize), ...leaders.flatMap((leader, i) => [leader, ...troops.slice((i + 1) * groupSize, (i + 2) * groupSize)])];
     }
 }
 
@@ -536,5 +554,7 @@ const squadSizeByRank: { [key in EnemyRank]: number } = {
     [EnemyRank.Commander]: 0.7,
     [EnemyRank.Leader]: 0.35,
     [EnemyRank.Elite]: 0.2,
-    [EnemyRank.Boss]: 0.02,
+    // these don't come in squads
+    [EnemyRank.RaidLeader]: 0,
+    [EnemyRank.Boss]: 0,
 }

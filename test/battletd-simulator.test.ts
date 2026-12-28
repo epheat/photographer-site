@@ -4,7 +4,8 @@ import { classicRules, GameRules } from '@/phaser/battletd/model/GameRules';
 import { BattleTDGameSimulator } from '@/phaser/battletd/model/GameSimulator';
 import { bossesInWave } from '@/phaser/battletd/model/GameRules';
 import { RelicId, relicSynergies } from '@/phaser/battletd/model/Relics';
-import { isSupport, SynergyId, towerDefinitions, TowerId } from '@/phaser/battletd/model/Towers';
+import { enemyDefinitions, EnemyRank, EnemyType } from '@/phaser/battletd/model/Enemies';
+import { isSupport, SynergyId, targetsLeadersFirst, towerDefinitions, TowerId } from '@/phaser/battletd/model/Towers';
 import { surgeOf, towerContext, towerStats } from '@/phaser/battletd/model/Upgrades';
 import { BattleTDGameState, TowerInstance } from '@/phaser/battletd/model/GameState';
 
@@ -77,6 +78,61 @@ describe('clearing a wave', () => {
   });
 });
 
+describe('the health of enemies', () => {
+  test('grows faster later in the game', () => {
+    const state = new BattleTDGameState(classicRules, true);
+    const simulator = new BattleTDGameSimulator(state);
+    const healthIn = (waveNumber: number) => {
+      state.waveState.waveNumber = waveNumber;
+      return simulator.enemyHpMultiplier;
+    };
+    expect(healthIn(10) / healthIn(5)).toBeCloseTo(1.13 ** 5);
+    // these waves aren't too big yet, which would add to the health too
+    expect(healthIn(15) / healthIn(10)).toBeCloseTo((1.13 * 1.03) ** 5);
+  });
+});
+
+describe('raid leaders', () => {
+  const rankOf = (type: EnemyType) => enemyDefinitions[type].rank;
+
+  /** The enemies of the first waves, in order. */
+  const waves = (count: number): EnemyType[][] => {
+    const state = new BattleTDGameState(classicRules, true);
+    const simulator = new BattleTDGameSimulator(state);
+    simulator.update(0, 16);
+    return Array.from({ length: count }, () => {
+      const wave = state.waveState.nextWave;
+      simulator.skipCooldown();
+      state.waveState.enemiesRemaining = 0;
+      simulator.update(0, 16);
+      state.playerState.relicOffer = undefined;
+      return wave;
+    });
+  };
+
+  test('come with every wave after the first few, except the ones with a boss', () => {
+    const counts = waves(32).map(wave => wave.filter(type => rankOf(type) == EnemyRank.RaidLeader).length);
+    expect(counts.slice(0, 12)).toEqual([0, 0, 0, 1, 0, 1, 1, 1, 1, 0, 1, 1]);
+    expect([counts[15], counts[29], counts[30]]).toEqual([2, 0, 3]);
+  });
+
+  test('are different ones, with others in front of and behind them', () => {
+    const wave = waves(31)[30];
+    const leaders = wave.filter(type => rankOf(type) == EnemyRank.RaidLeader);
+    expect(new Set(leaders).size).toBe(3);
+    leaders.forEach(leader => {
+      const place = wave.indexOf(leader);
+      [wave[place - 1], wave[place + 1]].forEach(type => expect(rankOf(type)).toBeLessThan(EnemyRank.RaidLeader));
+    });
+  });
+
+  test.each([
+    [TowerId.HuntingBow, true], [TowerId.TeslaCoil, true], [TowerId.Ballista, true], [TowerId.RustyCannon, false], [TowerId.WaterUrn, false],
+  ])('are what the %s aims for: %p', (towerId, expected) => {
+    expect(targetsLeadersFirst(towerId)).toBe(expected);
+  });
+});
+
 describe('rearranging the bench', () => {
   const setUp = (selectedCard?: number) => {
     const state = new BattleTDGameState(classicRules, true);
@@ -117,6 +173,11 @@ describe('relics', () => {
     expect(withRelics(TowerId.Ballista, []).hitsFlying).toBe(false);
     expect(withRelics(TowerId.Ballista, [RelicId.FlakShells]).hitsFlying).toBe(true);
     expect(withRelics(TowerId.HuntingBow, []).hitsFlying).toBe(true);
+  });
+
+  test('can add damage against bosses and raid leaders', () => {
+    expect(withRelics(TowerId.WaterUrn, []).leaderBonus).toBe(0);
+    expect(withRelics(TowerId.WaterUrn, [RelicId.FallenCrown]).leaderBonus).toBe(0.5);
   });
 
   test('only work for the towers that they are made for', () => {

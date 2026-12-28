@@ -12,6 +12,7 @@
       <span>Level {{ level }} ({{ progress }})</span>
       <span v-if="support">Nearby: {{ describeAura(auraOf(tower, gameState.playerState.selectedTile, gameState)) }}</span>
       <span v-else>{{ Math.round(stats.damage) }} damage, {{ rate }}, {{ range }} range{{ stats.hitsFlying ? "" : ", ground only" }}</span>
+      <span v-if="huntsLeaders">Aims at bosses, then raid leaders</span>
       <span v-if="details">{{ details }}</span>
       <span v-if="boost" class="boost">{{ boost }} from support</span>
     </div>
@@ -29,7 +30,7 @@ import { eventBus, events } from "@/phaser/battletd/events/EventBus";
 import { GameState, TowerInstance } from "@/phaser/battletd/model/GameState";
 import { towerLimit } from "@/phaser/battletd/model/Relics";
 import { towerSynergies } from "@/phaser/battletd/model/Cards";
-import { Aura, isSupport, SynergyId, towerDefinitions } from "@/phaser/battletd/model/Towers";
+import { AbilityId, Aura, isSupport, SynergyId, targetsLeadersFirst, towerDefinitions } from "@/phaser/battletd/model/Towers";
 import {
   auraOf, COPIES_TO_COMBINE, countCopies, levelForXp, MAX_LEVEL, MAX_STARS, sellValue, TowerContext, towerContext, TowerStats, towerStats, xpForLevel
 } from "@/phaser/battletd/model/Upgrades";
@@ -72,6 +73,12 @@ export default defineComponent({
     },
     support(): boolean {
       return isSupport(towerDefinitions[this.tower!.towerId]);
+    },
+    /** A storm doesn't have to choose. */
+    huntsLeaders(): boolean {
+      const { towerId } = this.tower!;
+      const definition = towerDefinitions[towerId];
+      return !isSupport(definition) && definition.ability != AbilityId.Storm && targetsLeadersFirst(towerId);
     },
     /** What it gets from the support towers around it. */
     boost(): string {

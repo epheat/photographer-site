@@ -46,6 +46,11 @@ import bat from "@/phaser/battletd/assets/tiles/miniworld/enemies/bat.png";
 import frostBat from "@/phaser/battletd/assets/tiles/miniworld/enemies/frost_bat.png";
 import bee from "@/phaser/battletd/assets/tiles/miniworld/enemies/bee.png";
 import wingedSerpent from "@/phaser/battletd/assets/tiles/miniworld/enemies/winged_serpent.png";
+import shieldBearer from "@/phaser/battletd/assets/tiles/miniworld/enemies/shield_bearer.png";
+import hornBlower from "@/phaser/battletd/assets/tiles/miniworld/enemies/horn_blower.png";
+import cleric from "@/phaser/battletd/assets/tiles/miniworld/enemies/cleric.png";
+import frostMage from "@/phaser/battletd/assets/tiles/miniworld/enemies/frost_mage.png";
+import warder from "@/phaser/battletd/assets/tiles/miniworld/enemies/warder.png";
 import { EnemyType } from "@/phaser/battletd/model/Enemies";
 
 /** Spritesheets, laid out as described by getEnemySheet(). */
@@ -98,6 +103,11 @@ export const enemyImages: { [key in EnemyType]: string } = {
     [EnemyType.FrostBat]: frostBat,
     [EnemyType.Bee]: bee,
     [EnemyType.WingedSerpent]: wingedSerpent,
+    [EnemyType.ShieldBearer]: shieldBearer,
+    [EnemyType.HornBlower]: hornBlower,
+    [EnemyType.Cleric]: cleric,
+    [EnemyType.FrostMage]: frostMage,
+    [EnemyType.Warder]: warder,
     [EnemyType.LichKing]: necromancer,
     [EnemyType.Shogun]: samurai,
     [EnemyType.OrcShaman]: orcShaman,

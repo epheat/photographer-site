@@ -3,11 +3,11 @@ import Phaser from 'phaser';
 export const events: any = {
   monsterReachedPathEnd: "monster-reached-path-end",
   monsterKilled: "monster-killed",
-  bossFreezesTowers: "boss-freezes-towers",
-  bossSummons: "boss-summons",
-  bossHastens: "boss-hastens",
-  bossShields: "boss-shields",
-  bossHeals: "boss-heals",
+  leaderFreezesTowers: "leader-freezes-towers",
+  leaderSummons: "leader-summons",
+  leaderHastens: "leader-hastens",
+  leaderShields: "leader-shields",
+  leaderHeals: "leader-heals",
 
   selectCard: "select-card",
   /** With its place on the bench, and the one to move it to. */

@@ -49,6 +49,13 @@ export enum EnemyType {
     Bee = "Bee",
     WingedSerpent = "WingedSerpent",
 
+    // raid leaders
+    ShieldBearer = "ShieldBearer",
+    HornBlower = "HornBlower",
+    Cleric = "Cleric",
+    FrostMage = "FrostMage",
+    Warder = "Warder",
+
     // bosses
     GreenDragon = "GreenDragon",
     BlueDragon = "BlueDragon",
@@ -73,7 +80,14 @@ export enum EnemyRank {
     Commander = 1,
     Leader = 2,
     Elite = 3,
-    Boss = 4,
+    /** Leads a normal wave. A boss in small. */
+    RaidLeader = 4,
+    Boss = 5,
+}
+
+/** Whether this is a raid leader or a boss, rather than one of the many. */
+export function isLeader(rank: EnemyRank): boolean {
+    return rank >= EnemyRank.RaidLeader;
 }
 
 export enum EnemyTrait {
@@ -195,6 +209,7 @@ export function getEnemySheet(enemyType: EnemyType): EnemySheet {
             return walkOnly(1);
         case EnemyType.Viking:
         case EnemyType.Ronin:
+        case EnemyType.HornBlower:
             return walkOnly(4, 16, leftBeforeRightRows);
         case EnemyType.Orc1:
         case EnemyType.Orc2:
@@ -221,6 +236,8 @@ export function getEnemySheet(enemyType: EnemyType): EnemySheet {
 
 /** Before it is multiplied by the size of the wave, see bossHpMultiplier. */
 const BOSS_BASE_HP = 115;
+/** The same goes for this one. */
+const RAID_LEADER_BASE_HP = 24;
 
 export const enemyDefinitions: { [key in EnemyType]: EnemyDefinition } = {
     [EnemyType.Orc1]: {
@@ -689,6 +706,51 @@ export const enemyDefinitions: { [key in EnemyType]: EnemyDefinition } = {
         rank: EnemyRank.Leader,
         castleDamage: 1,
     },
+    [EnemyType.ShieldBearer]: {
+        enemyType: EnemyType.ShieldBearer,
+        baseHp: 1.25 * RAID_LEADER_BASE_HP,
+        baseSpeed: 42,
+        baseResistances: [ ],
+        baseWeaknesses: [ ],
+        rank: EnemyRank.RaidLeader,
+        castleDamage: 3,
+    },
+    [EnemyType.HornBlower]: {
+        enemyType: EnemyType.HornBlower,
+        baseHp: RAID_LEADER_BASE_HP,
+        baseSpeed: 42,
+        baseResistances: [ ],
+        baseWeaknesses: [ ],
+        rank: EnemyRank.RaidLeader,
+        castleDamage: 3,
+    },
+    [EnemyType.Cleric]: {
+        enemyType: EnemyType.Cleric,
+        baseHp: RAID_LEADER_BASE_HP,
+        baseSpeed: 42,
+        baseResistances: [ ],
+        baseWeaknesses: [ ],
+        rank: EnemyRank.RaidLeader,
+        castleDamage: 3,
+    },
+    [EnemyType.FrostMage]: {
+        enemyType: EnemyType.FrostMage,
+        baseHp: RAID_LEADER_BASE_HP,
+        baseSpeed: 42,
+        baseResistances: [ ],
+        baseWeaknesses: [ ],
+        rank: EnemyRank.RaidLeader,
+        castleDamage: 3,
+    },
+    [EnemyType.Warder]: {
+        enemyType: EnemyType.Warder,
+        baseHp: RAID_LEADER_BASE_HP,
+        baseSpeed: 42,
+        baseResistances: [ ],
+        baseWeaknesses: [ ],
+        rank: EnemyRank.RaidLeader,
+        castleDamage: 3,
+    },
     [EnemyType.LichKing]: {
         enemyType: EnemyType.LichKing,
         baseHp: BOSS_BASE_HP,
@@ -756,10 +818,10 @@ export const enemyDefinitions: { [key in EnemyType]: EnemyDefinition } = {
 }
 
 /**
- * --- BOSSES ---
+ * --- BOSSES AND RAID LEADERS ---
  */
 
-export interface BossDefinition {
+export interface LeaderDefinition {
     readonly name: string,
     readonly description: string,
     /** Heals this fraction of its health every second. */
@@ -780,9 +842,11 @@ export interface BossDefinition {
     readonly charges?: boolean,
     /** Heals the enemies around it every now and then. */
     readonly healsOthers?: boolean,
+    /** Piercing shots stop at it, so they don't reach whatever is behind it. */
+    readonly stopsPiercing?: boolean,
 }
 
-export const bossDefinitions: { [key in EnemyType]?: BossDefinition } = {
+export const bossDefinitions: { [key in EnemyType]?: LeaderDefinition } = {
     [EnemyType.GreenDragon]: { name: "Moss Dragon", description: "Heals over time", regeneration: 0.01 },
     [EnemyType.BlueDragon]: { name: "Frost Dragon", description: "Freezes nearby towers", freezesTowers: true },
     [EnemyType.RedDragon]: { name: "Ember Dragon", description: "Speeds up when hurt", enrages: true },
@@ -804,6 +868,74 @@ export const bossDefinitions: { [key in EnemyType]?: BossDefinition } = {
     [EnemyType.YetiKing]: { name: "Yeti King", description: "Freezes nearby towers", freezesTowers: true },
     [EnemyType.DreadPirate]: { name: "Dread Pirate", description: "Speeds up nearby enemies", hastens: true },
     [EnemyType.KingCrab]: { name: "King Crab", description: "Its shield keeps growing back", shell: 12 },
+}
+
+export const raidLeaderDefinitions: { [key in EnemyType]?: LeaderDefinition } = {
+    [EnemyType.ShieldBearer]: { name: "Shield Bearer", description: "Stops piercing shots", stopsPiercing: true },
+    [EnemyType.HornBlower]: { name: "Horn Blower", description: "Speeds up nearby enemies", hastens: true },
+    [EnemyType.Cleric]: { name: "Cleric", description: "Heals nearby enemies", healsOthers: true },
+    [EnemyType.FrostMage]: { name: "Frost Mage", description: "Freezes the nearest tower", freezesTowers: true },
+    [EnemyType.Warder]: { name: "Warder", description: "Shields nearby enemies", shieldsOthers: true },
+}
+
+/** How strong the abilities are that affect everything around a leader. */
+export interface AbilityStrength {
+    /** Milliseconds between two uses. */
+    readonly interval: number,
+    readonly radius: number,
+    readonly freezeMillis: number,
+    /** Only the nearest ones freeze. */
+    readonly maxFrozenTowers: number,
+    readonly haste: Haste,
+    readonly shieldHits: number,
+    /** Fraction of the full health. */
+    readonly heal: number,
+}
+
+export interface Haste {
+    readonly factor: number,
+    readonly millis: number,
+}
+
+const bossStrength: AbilityStrength = {
+    interval: 5000,
+    radius: 110,
+    freezeMillis: 2000,
+    maxFrozenTowers: Infinity,
+    haste: { factor: 1.7, millis: 3000 },
+    shieldHits: 3,
+    heal: 0.2,
+};
+
+const raidLeaderStrength: AbilityStrength = {
+    interval: 5000,
+    radius: 75,
+    freezeMillis: 1500,
+    maxFrozenTowers: 1,
+    haste: { factor: 1.4, millis: 2500 },
+    shieldHits: 1,
+    heal: 0.1,
+};
+
+export function abilityStrength(rank: EnemyRank): AbilityStrength {
+    return rank == EnemyRank.Boss ? bossStrength : raidLeaderStrength;
+}
+
+/** The first wave that each raid leader can appear in. */
+export const raidLeaderUnlockWaves: { readonly [key in EnemyType]?: number } = {
+    [EnemyType.ShieldBearer]: 4,
+    [EnemyType.HornBlower]: 4,
+    [EnemyType.Cleric]: 7,
+    [EnemyType.FrostMage]: 9,
+    [EnemyType.Warder]: 12,
+}
+
+const WAVES_PER_EXTRA_RAID_LEADER = 15;
+const MAX_RAID_LEADERS = 3;
+
+/** How many raid leaders a wave without a boss has, once they have started to appear. */
+export function raidLeaderCount(waveNumber: number): number {
+    return Math.min(MAX_RAID_LEADERS, 1 + Math.floor(waveNumber / WAVES_PER_EXTRA_RAID_LEADER));
 }
 
 /** Every so many waves there is a boss. Once all of them have been met, they start coming in pairs. */

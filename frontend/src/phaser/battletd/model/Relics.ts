@@ -29,6 +29,7 @@ export enum RelicId {
     VigilCandle = "Vigil Candle",
     Whetstone = "Whetstone",
     ManaWell = "Mana Well",
+    FallenCrown = "Fallen Crown",
 }
 
 export const RELIC_CHOICES = 3;
@@ -62,6 +63,7 @@ export const CANDLE_REACH = 1;
 export const WHETSTONE_DAMAGE = 0.2;
 export const WHETSTONE_MAX_ENEMIES = 5;
 export const WELL_DISCOUNT = 0.4;
+export const CROWN_DAMAGE = 0.5;
 
 const percent = (fraction: number) => `${Math.round(fraction * 100)}%`;
 
@@ -91,6 +93,7 @@ export const relicDescriptions: { [key in RelicId]: string } = {
     [RelicId.VigilCandle]: "Light towers reach 1 tile further",
     [RelicId.Whetstone]: `Piercing shots and saws deal ${percent(WHETSTONE_DAMAGE)} more damage for each enemy they have already hit, up to ${WHETSTONE_MAX_ENEMIES}`,
     [RelicId.ManaWell]: `The Magic spell takes ${percent(WELL_DISCOUNT)} fewer kills to charge`,
+    [RelicId.FallenCrown]: `Towers deal ${percent(CROWN_DAMAGE)} more damage to bosses and raid leaders`,
 }
 
 /** The synergy that a relic is made for. It is only offered when that is in the game. The others go with any towers. */

@@ -44,7 +44,7 @@ export class TreantTower extends AbilityTower {
   }
 
   protected activate(power: number): boolean {
-    if (this.treants.length >= MAX_TREANTS || !this.getFurthestInPath(this.gameScene.monsters)) {
+    if (this.treants.length >= MAX_TREANTS || !this.getTarget()) {
       return false;
     }
     const { texture, frame } = towerSpriteInfo(TowerId.ElderTree);
@@ -94,7 +94,7 @@ export class TreantTower extends AbilityTower {
     const taken = this.treants.map(({ target }) => target);
     const inRange = (monsters.getChildren() as Monster[])
       .filter(monster => this.canHit(monster) && Phaser.Math.Distance.BetweenPoints(this, monster) <= this.range)
-      .sort((a, b) => b.pathProgress - a.pathProgress);
+      .sort((a, b) => this.compareTargets(a, b));
     return inRange.find(monster => !taken.includes(monster)) ?? inRange[0];
   }
 
