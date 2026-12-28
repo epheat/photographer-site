@@ -1,5 +1,5 @@
 import { availableCards, RarityType, towerSynergies } from '@/phaser/battletd/model/Cards';
-import { dailyRules } from '@/phaser/battletd/model/DailyRules';
+import { DailyRuleId, dailyRules } from '@/phaser/battletd/model/DailyRules';
 import { classicRules, dailyChallengeRules, dayNumber, GameRules } from '@/phaser/battletd/model/GameRules';
 import { countCrossings, generateMap, MAP_COLUMNS, MAP_ROWS, MAX_PATH_LENGTH, MIN_BUILDABLE, MIN_PATH_LENGTH, pathLength } from '@/phaser/battletd/model/MapGenerator';
 import { synergyDefinitions } from '@/phaser/battletd/model/Synergies';
@@ -77,6 +77,14 @@ describe('daily rules', () => {
       expect(new Set(daily!.rules.map(rule => dailyRules[rule].kind)).size).toBe(2);
       expect(new Set(synergies).size).toBe(6);
     });
+  });
+
+  test('only include a new rule from its first day on', () => {
+    // this day was played before the rule existed, and its map follows from the same random numbers
+    expect(dailyChallengeRules('2026-12-28').daily).toMatchObject({ rules: [DailyRuleId.PayDay, DailyRuleId.Horde], seed: 1995458528 });
+    const { since } = dailyRules[DailyRuleId.SetInStone];
+    const withRule = days.filter((_, i) => allRules[i].daily!.rules.includes(DailyRuleId.SetInStone));
+    expect(withRule[0] >= since!).toBe(true);
   });
 
   test('always leave enough towers', () => {

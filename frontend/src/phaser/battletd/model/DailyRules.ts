@@ -25,6 +25,8 @@ export interface Modifiers {
     /** A trait for the weaker enemies that don't have one of their own. */
     readonly weakEnemyTrait?: EnemyTrait,
     readonly startsWithRelic: boolean,
+    /** Whether towers on the map can go to another tile between waves. */
+    readonly movableTowers: boolean,
 }
 
 export const defaultModifiers: Modifiers = {
@@ -42,6 +44,7 @@ export const defaultModifiers: Modifiers = {
     enemyHpGrowth: 1.13,
     wavesPerBoss: 5,
     startsWithRelic: false,
+    movableTowers: true,
 };
 
 /** The generated maps are smaller than the classic one, so towers reach more of the path. Tougher enemies make up for it. */
@@ -54,6 +57,7 @@ export enum DailyRuleId {
     ClearSkies = "Clear skies",
     PrimeSpots = "Prime spots",
     Veterans = "Veterans",
+    SetInStone = "Set in stone",
     WindowShopping = "Window shopping",
     Bankers = "Bankers",
     PayDay = "Payday",
@@ -68,12 +72,14 @@ export enum DailyRuleId {
 }
 
 /** Two rules of the same kind are never active on the same day. */
-export type DailyRuleKind = "slots" | "range" | "plots" | "shop" | "gold" | "waves" | "traits" | "relics";
+export type DailyRuleKind = "slots" | "range" | "plots" | "shop" | "gold" | "waves" | "traits" | "relics" | "moving";
 
 export interface DailyRule {
     readonly description: string,
     readonly kind: DailyRuleKind,
     readonly changes: Partial<Modifiers>,
+    /** The first day that can have this rule. A new rule would change the challenges of all the days before it otherwise. */
+    readonly since?: string,
 }
 
 export const dailyRules: { [key in DailyRuleId]: DailyRule } = {
@@ -161,6 +167,12 @@ export const dailyRules: { [key in DailyRuleId]: DailyRule } = {
         description: "Pick a relic before the first wave",
         kind: "relics",
         changes: { startsWithRelic: true },
+    },
+    [DailyRuleId.SetInStone]: {
+        description: "Towers can't be moved once they are on the map",
+        kind: "moving",
+        changes: { movableTowers: false },
+        since: "2026-12-30",
     },
 }
 

@@ -24,6 +24,7 @@ export const ruleIcons: { [key in DailyRuleId]: string } = {
   [DailyRuleId.Giants]: "M9 5a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M6.5 8a2 2 0 0 0-1.905 1.46L2.1 18.5A2 2 0 0 0 4 21h16a2 2 0 0 0 1.925-2.54L19.4 9.5A2 2 0 0 0 17.48 8Z",
   [DailyRuleId.DragonSeason]: "M11.562 3.266a.5.5 0 0 1 .876 0L15.39 8.87a1 1 0 0 0 1.516.294L21.183 5.5a.5.5 0 0 1 .798.519l-2.834 10.246a1 1 0 0 1-.956.734H5.81a1 1 0 0 1-.957-.734L2.02 6.02a.5.5 0 0 1 .798-.519l4.276 3.664a1 1 0 0 0 1.516-.294zM5 21h14",
   [DailyRuleId.Heirloom]: "M12 7v14M20 11v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8M7.5 7a1 1 0 0 1 0-5A4.8 8 0 0 1 12 7a4.8 8 0 0 1 4.5-5 1 1 0 0 1 0 5M3 7h18v4h-18z",
+  [DailyRuleId.SetInStone]: "M12 22V8M5 12H2a10 10 0 0 0 20 0h-3M9 5a3 3 0 1 0 6 0a3 3 0 1 0 -6 0",
   [DailyRuleId.IronRanks]: traitIcons[EnemyTrait.Armored],
   [DailyRuleId.Bubbles]: traitIcons[EnemyTrait.Shielded],
   [DailyRuleId.Stampede]: traitIcons[EnemyTrait.Swift],
