@@ -270,8 +270,45 @@ describe('playing a tower', () => {
     expect(play(TowerId.Windmill, [TowerId.LeafSlinger]).towers[0].roundsSurvived).toBe(4);
   });
 
-  test('can reach several towers, and wears off', () => {
-    const { state, simulator, towers } = play(TowerId.MoonMirror, [TowerId.HuntingBow, TowerId.RustyCannon, TowerId.WaterUrn, TowerId.LeafSlinger]);
+  test('can reach all towers', () => {
+    const { towers } = play(TowerId.WarDrum, [TowerId.HuntingBow, TowerId.SpearTrap]);
+    expect(towers.map(({ buffs }) => buffs?.[0].fireRate)).toEqual([0.05, 0.05]);
+  });
+
+  describe('that copies one from the bench', () => {
+    const copy = (bench: Partial<TowerInstance>[], placed: TowerId[] = [], stars: number = 1) => {
+      const state = new BattleTDGameState(dailyRules, true);
+      state.playerState.xp = 1000;
+      placed.forEach((towerId, i) => state.mapState.towers[`${i},9`] = { ...tower(i + 1), towerId });
+      state.playerState.bench = [{ ...tower(50), towerId: TowerId.MoonMirror, stars }, ...bench.map((other, i) => ({ ...tower(60 + i), ...other }))];
+      state.playerState.selectedCard = 0;
+      const simulator = new BattleTDGameSimulator(state);
+      const onGift = simulator.onGift = jest.fn();
+      simulator.placeSelectedCard('0,0');
+      return { onGift, map: Object.keys(state.mapState.towers), bench: state.playerState.bench.map(({ towerId, stars }) => `${towerId} ${stars}`) };
+    };
+
+    test('adds a copy with 1 star', () => {
+      const { bench, onGift } = copy([{ towerId: TowerId.HuntingBow, stars: 2 }]);
+      expect(bench).toEqual(['Hunting Bow 2', 'Hunting Bow 1']);
+      expect(onGift).toHaveBeenCalledWith('0,0', ['0,0'], '+1 Hunting Bow');
+    });
+
+    test('can complete a set of three, also with a tower on the map', () => {
+      expect(copy([{ towerId: TowerId.HuntingBow }], [TowerId.HuntingBow])).toMatchObject({ bench: ['Hunting Bow 2'], map: ['0,0'] });
+      expect(copy([{ towerId: TowerId.HuntingBow }], [], 2).bench).toEqual(['Hunting Bow 2']);
+    });
+
+    test('needs something to copy other than itself, and room for it', () => {
+      expect(copy([]).onGift).not.toHaveBeenCalled();
+      expect(copy([{ towerId: TowerId.MoonMirror }]).bench).toEqual(['Moon Mirror 1']);
+      const full = [TowerId.HuntingBow, TowerId.RustyCannon, TowerId.Beacon, TowerId.WaterUrn, TowerId.LeafSlinger, TowerId.Campfire, TowerId.Chapel];
+      expect(copy(full.map(towerId => ({ towerId }))).bench).toHaveLength(8);
+    });
+  });
+
+  test('can wear off', () => {
+    const { state, simulator, towers } = play(TowerId.Campfire, [TowerId.HuntingBow]);
     const buffed = () => towers.filter(({ buffs }) => buffs?.length).length;
     simulator.update(0, 16);
     const left = [1, 2, 3].map(() => {
@@ -280,13 +317,15 @@ describe('playing a tower', () => {
       simulator.update(0, 16);
       return buffed();
     });
-    expect(left).toEqual([3, 3, 0]);
+    expect(left).toEqual([1, 1, 0]);
   });
 
   test('is described the way it works', () => {
     const describe = (towerId: TowerId, strength?: number) => describeOnPlay(towerDefinitions[towerId].onPlay!, strength);
     expect(describe(TowerId.ScribesQuill)).toBe('On play: +15% speed to a Magic tower');
     expect(describe(TowerId.StoneWell, 2)).toBe('On play: +80% speed to a Water tower for 2 rounds');
+    expect(describe(TowerId.MoonMirror)).toBe('On play: copies a random tower on your bench');
+    expect(describe(TowerId.MoonMirror, 2)).toBe('On play: copies a random tower on your bench twice');
     expect(describe(TowerId.WarDrum)).toBe('On play: +5% speed to all towers');
   });
 

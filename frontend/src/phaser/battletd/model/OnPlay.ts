@@ -1,6 +1,6 @@
 import { GameState, TowerInstance } from "@/phaser/battletd/model/GameState";
 import { Random } from "@/phaser/battletd/model/Random";
-import { isSupport, OnPlay, towerDefinitions } from "@/phaser/battletd/model/Towers";
+import { isSupport, OnPlay, towerDefinitions, TowerId } from "@/phaser/battletd/model/Towers";
 import { lightStrength, mergeBuffs } from "@/phaser/battletd/model/Upgrades";
 
 /**
@@ -19,7 +19,7 @@ export function onPlayStrength({ towerId, stars }: TowerInstance, gameState: Gam
 export function playTower(gameState: GameState, tile: string, random: Random): { targets: string[], text: string } | undefined {
     const { mapState: { towers } } = gameState;
     const { onPlay } = towerDefinitions[towers[tile].towerId];
-    if (!onPlay) {
+    if (!onPlay || onPlay.copies) {
         return undefined;
     }
     const strength = onPlayStrength(towers[tile], gameState);
@@ -28,13 +28,25 @@ export function playTower(gameState: GameState, tile: string, random: Random): {
     return targets.length == 0 ? undefined : { targets, text: describeGift(onPlay, strength) };
 }
 
+/** The tower on the bench that gets copied when this one is played, and how often. */
+export function pickCopies(gameState: GameState, played: TowerInstance, random: Random): { towerId: TowerId, count: number } | undefined {
+    const { copies } = towerDefinitions[played.towerId].onPlay ?? {};
+    // copying each other would go on forever, with gold for selling every one of them
+    const [original] = random.shuffle(gameState.playerState.bench.filter(({ towerId }) => !towerDefinitions[towerId].onPlay?.copies));
+    return copies && original
+        ? { towerId: original.towerId, count: countCopied(copies, onPlayStrength(played, gameState)) }
+        : undefined;
+}
+
+const countCopied = (copies: number, strength: number) => Math.floor(copies * strength);
+
 function pickTargets(gameState: GameState, tile: string, onPlay: OnPlay, random: Random): string[] {
-    const { target: { synergy, count = 1 } } = onPlay;
+    const { synergy, all } = onPlay.target ?? {};
     const { towers } = gameState.mapState;
     const others = Object.keys(towers).filter(other => other != tile
         && (!synergy || towerDefinitions[towers[other].towerId].synergies.includes(synergy))
         && canUse(towers[other], onPlay));
-    return random.shuffle(others).slice(0, count);
+    return all ? others : random.shuffle(others).slice(0, 1);
 }
 
 /** Whether something makes a difference for a tower, so that it isn't wasted. */
@@ -67,9 +79,12 @@ function describeGift({ damage = 0, fireRate = 0, range = 0, growth = 0 }: OnPla
 }
 
 export function describeOnPlay(onPlay: OnPlay, strength: number = 1): string {
-    const { target: { synergy, count = 1 }, rounds } = onPlay;
-    const target = count == Infinity ? "all towers"
-        : count > 1 ? `${count} random towers`
+    const { target: { synergy, all } = {}, rounds, copies } = onPlay;
+    if (copies) {
+        const count = countCopied(copies, strength);
+        return `On play: copies a random tower on your bench${count == 1 ? "" : count == 2 ? " twice" : ` ${count} times`}`;
+    }
+    const target = all ? "all towers"
         : synergy ? `${/^[AEIOU]/.test(synergy) ? "an" : "a"} ${synergy} tower` : "a random tower";
     const duration = rounds == undefined ? "" : rounds == 1 ? " for 1 round" : ` for ${rounds} rounds`;
     return `On play: ${describeGift(onPlay, strength)} to ${target}${duration}`;

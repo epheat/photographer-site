@@ -210,11 +210,12 @@ export interface TowerDefinitionBase {
 
 /** A lasting gift to other towers. Its numbers are fractions, and get higher with the stars of the tower that gives it. */
 export interface OnPlay {
-    readonly target: {
+    /** A random tower on the map, if left out. */
+    readonly target?: {
         /** Only towers of this synergy. */
         readonly synergy?: SynergyId,
-        /** How many random towers get it. One, if left out. */
-        readonly count?: number,
+        /** All of them get it, instead of a random one. */
+        readonly all?: boolean,
     },
     readonly damage?: number,
     readonly fireRate?: number,
@@ -223,6 +224,8 @@ export interface OnPlay {
     readonly rounds?: number,
     /** Counts as this many extra rounds on the map. */
     readonly growth?: number,
+    /** Puts this many copies of a random tower from the bench on the bench. Doesn't do anything for a target. */
+    readonly copies?: number,
 }
 
 /** A tower that attacks. */
@@ -820,7 +823,7 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
         towerId: TowerId.Signpost,
         description: "Extends the range of towers nearby",
         synergies: [SynergyId.Light],
-        onPlay: { target: {}, range: 0.12 },
+        onPlay: { range: 0.12 },
         aura: { range: 0.12 },
     },
     [TowerId.StoneWell]: {
@@ -872,7 +875,7 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
         towerId: TowerId.Campfire,
         description: "Throws embers",
         synergies: [SynergyId.Light, SynergyId.Fire],
-        onPlay: { target: {}, damage: 0.25, rounds: 3 },
+        onPlay: { damage: 0.25, rounds: 3 },
         reloadTime: 650,
         range: 95,
         projectile: {
@@ -987,8 +990,9 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
     [TowerId.MoonMirror]: {
         towerId: TowerId.MoonMirror,
         description: "Moonbeams slow enemies",
+        details: "Moonbeams slow enemies. Its copies have 1 star, and it can't copy a Moon Mirror",
         synergies: [SynergyId.Light, SynergyId.Water],
-        onPlay: { target: { count: 3 }, fireRate: 0.3, rounds: 3 },
+        onPlay: { copies: 1 },
         reloadTime: 1100,
         range: 140,
         projectile: {
@@ -1003,7 +1007,7 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
         towerId: TowerId.WitchsCauldron,
         description: "Lobs a slowing brew",
         synergies: [SynergyId.Magic, SynergyId.Nature],
-        onPlay: { target: {}, damage: 0.3 },
+        onPlay: { damage: 0.3 },
         reloadTime: 1500,
         range: 140,
         minRange: 40,
@@ -1036,7 +1040,7 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
         towerId: TowerId.WarDrum,
         description: "Speeds up the towers nearby",
         synergies: [SynergyId.Light, SynergyId.Artillery],
-        onPlay: { target: { count: Infinity }, fireRate: 0.05 },
+        onPlay: { target: { all: true }, fireRate: 0.05 },
         aura: { fireRate: 0.35 },
     },
     [TowerId.SwordInTheStone]: {

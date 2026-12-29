@@ -8,7 +8,7 @@ import {BattleTDGameState, GameState, PlayerState, TowerBuff, TowerInstance, Wav
 import {isSupport, SynergyId, towerDefinitions, TowerId} from "@/phaser/battletd/model/Towers";
 import {playerProgress, PlayerProgress} from "@/phaser/battletd/model/PlayerLevel";
 import {buffsAfterRound, COPIES_TO_COMBINE, hasBenchRoom, incomeOf, MAX_STARS, mergeBuffs, sellValue, shopForesight, SUPPORT_XP_PER_ROUND} from "@/phaser/battletd/model/Upgrades";
-import { playTower } from "@/phaser/battletd/model/OnPlay";
+import { pickCopies, playTower } from "@/phaser/battletd/model/OnPlay";
 import {availableCards, RarityType, towerCost} from "@/phaser/battletd/model/Cards";
 import { enemyDefinitions, EnemyRank, EnemyType, raidLeaderCount, raidLeaderUnlockWaves } from "@/phaser/battletd/model/Enemies";
 
@@ -409,7 +409,25 @@ export class BattleTDGameSimulator {
         if (gift) {
             this.onGift?.(tile, gift.targets, gift.text);
         }
+        this.copyFromBench(tile);
         return mapState.towers[tile];
+    }
+
+    /** For a tower that copies others when it is played. Copies that don't fit on the bench are lost. */
+    private copyFromBench(tile: string) {
+        const copies = pickCopies(this.gameState, this.gameState.mapState.towers[tile], this.random);
+        if (!copies) {
+            return;
+        }
+        const { towerId, count } = copies;
+        let added = 0;
+        while (added < count && hasBenchRoom(this.gameState, towerId, BattleTDGameSimulator.BENCH_SIZE)) {
+            this.addToBench(towerId);
+            added++;
+        }
+        if (added > 0) {
+            this.onGift?.(tile, [tile], `+${added} ${towerId}`);
+        }
     }
 
     /** Towers on the map stay where they are during a battle, and on some days between battles too. */

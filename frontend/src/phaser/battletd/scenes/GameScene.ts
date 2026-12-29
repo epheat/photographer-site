@@ -607,6 +607,11 @@ export default class GameScene extends Phaser.Scene {
 
     private buyCard(shopIndex: number): void {
         this.gameSimulator.buyCard(shopIndex);
+        this.combineTowers();
+    }
+
+    /** Clears the ones that became part of a tower on the bench. */
+    private combineTowers() {
         this.removeMissingTowers((tower, sprite) => flyToBench(this, tower, sprite.texture, sprite.frame));
     }
 
@@ -808,8 +813,7 @@ export default class GameScene extends Phaser.Scene {
                 tower.arrive();
             }
         }
-        this.setPlotsHighlighted(false);
-        this.hidePreview();
+        this.combineTowers(); // it may have copied one that the player already had two of
     }
 
     private moveTower(from: string, point: Phaser.Types.Math.Vector2Like): void {
