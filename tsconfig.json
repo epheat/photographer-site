@@ -29,6 +29,6 @@
     "cdk.out",
     "frontend",
     "dev",
-    "test/battletd-*.test.ts"
+    "test"
   ]
 }
