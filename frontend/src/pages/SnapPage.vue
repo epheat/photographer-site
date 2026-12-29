@@ -32,6 +32,7 @@
             <button @click="albumOpen = true">Photos ({{ state.photos.length }})</button>
             <button @click="toggleFullscreen">Full screen</button>
           </div>
+          <p v-if="refused">The browser didn't let the game use the mouse. Wait a second, and then click again.</p>
           <p v-if="noMouse">You need a keyboard and a mouse to play this for now.</p>
           <dl class="controls">
             <template v-for="[keys, action] in controls" :key="keys">
@@ -61,6 +62,7 @@ export default defineComponent({
       started: false,
       albumOpen: false,
       showPrint: false,
+      refused: false,
       printTimer: undefined as number | undefined,
       noMouse: !window.matchMedia("(any-pointer: fine)").matches,
       controls: [
@@ -106,8 +108,8 @@ export default defineComponent({
     this.game?.destroy(true);
   },
   methods: {
-    play() {
-      this.game?.play();
+    async play() {
+      this.refused = await this.game?.play() === false;
     },
     removePhoto(id: number) {
       this.state.photos = this.state.photos.filter(photo => photo.id != id);

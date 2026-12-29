@@ -25,8 +25,8 @@ export class SnapGame extends Phaser.Game {
     this.snap = scene;
   }
 
-  /** Starts, or goes on after a pause. It has to be called from a click. */
-  play() {
-    this.snap.controls.capture();
+  /** Starts, or goes on after a pause. It has to be called from a click. Returns false if the browser keeps the mouse. */
+  play(): Promise<boolean> {
+    return this.snap.controls.capture();
   }
 }

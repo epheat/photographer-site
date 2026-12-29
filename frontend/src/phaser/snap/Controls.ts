@@ -111,11 +111,13 @@ export class Controls {
     return moved;
   }
 
-  async capture() {
+  /** Returns false if the browser refuses, which it also does for a moment after the mouse was let go. */
+  async capture(): Promise<boolean> {
     try {
       await this.canvas.requestPointerLock();
+      return true;
     } catch {
-      // the browser wants a moment between leaving and capturing again. The start button is still there
+      return false;
     }
   }
 
