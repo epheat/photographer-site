@@ -94,7 +94,8 @@ export class BattleTDGameState implements GameState {
         state.waveSeed = waveSeed;
         state.mapState.towers = towers;
         Object.assign(state.playerState, playerState);
-        Object.assign(state.shopState, shopState);
+        // there is no button to unlock the shop at the moment
+        Object.assign(state.shopState, shopState, { lock: false });
         Object.assign(state.waveState, waveState);
         return state;
     }
