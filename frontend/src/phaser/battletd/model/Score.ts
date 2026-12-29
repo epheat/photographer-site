@@ -22,6 +22,7 @@ export const killPoints: { [key in EnemyRank]: number } = {
     [EnemyRank.Commander]: 15,
     [EnemyRank.Leader]: 30,
     [EnemyRank.Elite]: 50,
+    [EnemyRank.RaidLeader]: 100,
     [EnemyRank.Boss]: 1000,
 }
 

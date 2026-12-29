@@ -3,7 +3,7 @@ import { GameRules } from "@/phaser/battletd/model/GameRules";
 import { EnemyRank } from "@/phaser/battletd/model/Enemies";
 import { GROWTH_MAX_ROUNDS, SynergyBonuses, synergyBonuses } from "@/phaser/battletd/model/Synergies";
 import {
-    HEARTWOOD_GROWTH, HEARTWOOD_MAX_ROUNDS, AXE_THRESHOLD, BOOK_DAMAGE_PER_LEVEL, ECHO_CHANCE, FLAK_DAMAGE, CUP_DAMAGE_PER_GOLD, CUP_MAX_GOLD,
+    HEARTWOOD_GROWTH, HEARTWOOD_MAX_ROUNDS, AXE_THRESHOLD, BOOK_DAMAGE_PER_LEVEL, CROWN_DAMAGE, ECHO_CHANCE, FLAK_DAMAGE, CUP_DAMAGE_PER_GOLD, CUP_MAX_GOLD,
     HEART_BURN, HOURGLASS_DURATION, HOURGLASS_SLOW, CANDLE_REACH, PHALANX_DAMAGE, PHALANX_MAX_NEIGHBORS, PRISM_DAMAGE, TWIN_ARROW_DAMAGE, RelicId,
     SPYGLASS_DAMAGE, SPYGLASS_RANGE, STORM_JUMPS, TRIDENT_DAMAGE, WHETSTONE_DAMAGE, WOLF_DAMAGE
 } from "@/phaser/battletd/model/Relics";
@@ -56,6 +56,7 @@ export const killXp: { [key in EnemyRank]: number } = {
     [EnemyRank.Commander]: 2,
     [EnemyRank.Leader]: 3,
     [EnemyRank.Elite]: 5,
+    [EnemyRank.RaidLeader]: 7,
     [EnemyRank.Boss]: 10,
 }
 
@@ -181,6 +182,8 @@ export interface TowerStats {
     readonly secondShot: number,
     /** Extra damage for each enemy that a piercing shot has already hit. */
     readonly pierceBonus: number,
+    /** Extra damage to bosses and raid leaders. */
+    readonly leaderBonus: number,
 }
 
 /** Everything around a tower that affects its stats. */
@@ -283,6 +286,7 @@ export function towerStats(tower: TowerInstance, context?: TowerContext, boosted
         flyingBonus: flak ? FLAK_DAMAGE : 0,
         secondShot: hasFor(RelicId.TwinArrow, SynergyId.Archery) ? TWIN_ARROW_DAMAGE : 0,
         pierceBonus: has(RelicId.Whetstone) ? WHETSTONE_DAMAGE : 0,
+        leaderBonus: has(RelicId.FallenCrown) ? CROWN_DAMAGE : 0,
     };
 }
 

@@ -717,6 +717,13 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
     },
 }
 
+const leaderHunters = [SynergyId.Archery, SynergyId.Magic];
+
+/** Archery and magic towers aim at bosses first, then at raid leaders. The others go for whatever is in front. */
+export function targetsLeadersFirst(towerId: TowerId): boolean {
+    return towerDefinitions[towerId].synergies.some(synergy => leaderHunters.includes(synergy));
+}
+
 const spriteOrder = Object.values(TowerId);
 
 /** Every tower has a sprite of its own in towers.png, in the order of TowerId. */

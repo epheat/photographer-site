@@ -1,14 +1,15 @@
 import Phaser from "phaser";
 import { Monster } from "@/phaser/battletd/gameobjects/Monster";
 import GameScene from "@/phaser/battletd/scenes/GameScene";
-import { BlastColors, Depth, explosion, fireColors, goldColors, levelUp, lightning, lobShell, plasmaTrail, sawSparks, sporeColors } from "@/phaser/battletd/gameobjects/effects";
+import { BlastColors, Depth, explosion, fireColors, goldColors, levelUp, lightning, lobShell, plasmaTrail, sawSparks, shieldBlock, sporeColors } from "@/phaser/battletd/gameobjects/effects";
 import {
   AttackTowerDefinition,
   projectileSpriteInfos,
-  ProjectileType
+  ProjectileType,
+  targetsLeadersFirst
 } from "@/phaser/battletd/model/Towers";
 import { PlacedTower, TowerProps } from "@/phaser/battletd/gameobjects/PlacedTower";
-import { EnemyRank } from "@/phaser/battletd/model/Enemies";
+import { EnemyRank, isLeader } from "@/phaser/battletd/model/Enemies";
 import { WHETSTONE_MAX_ENEMIES } from "@/phaser/battletd/model/Relics";
 import { killXp, levelForXp } from "@/phaser/battletd/model/Upgrades";
 import { SpriteInfo } from "@/phaser/battletd/model/Common";
@@ -93,7 +94,7 @@ export class Tower extends PlacedTower {
     if (!monster.active || !this.canHit(monster)) {
       return;
     }
-    const { slow, soak, burn, directBonus, focusBonus, distantBonus, slowedBonus, executeBelow, piercesDefense, flyingBonus } = this.stats;
+    const { slow, soak, burn, directBonus, focusBonus, distantBonus, slowedBonus, executeBelow, piercesDefense, flyingBonus, leaderBonus } = this.stats;
     const { type, rootChance = 0 } = this.towerDefinition.projectile;
     const isLightning = type == ProjectileType.Lightning || this.towerDefinition.projectile.chain != undefined;
     const fullDamage = damage
@@ -102,7 +103,8 @@ export class Tower extends PlacedTower {
       * (1 + monster.soakBonus * (isLightning ? LIGHTNING_SOAK_FACTOR : 1))
       * (Phaser.Math.Distance.BetweenPoints(this, monster) > this.range / 2 ? 1 + distantBonus : 1)
       * (monster.isSlowed ? 1 + slowedBonus : 1)
-      * (monster.flying ? 1 + flyingBonus : 1);
+      * (monster.flying ? 1 + flyingBonus : 1)
+      * (isLeader(monster.rank) ? 1 + leaderBonus : 1);
     const absorbed = monster.absorb(fullDamage, piercesDefense);
     if (absorbed == 0) {
       return;
@@ -154,7 +156,7 @@ export class Tower extends PlacedTower {
 
   /** Called on every frame that the tower is ready to attack. */
   protected act() {
-    const monsterToAttack = this.getFurthestInPath((this.scene as GameScene).monsters);
+    const monsterToAttack = this.getTarget();
     if (monsterToAttack) {
       this.fireAt(monsterToAttack);
     }
@@ -199,16 +201,25 @@ export class Tower extends PlacedTower {
     }
   }
 
-  protected getFurthestInPath(monsters: Phaser.GameObjects.Group, except?: Monster): Monster | undefined {
-    const monsterUnits = monsters.getChildren() as Monster[];
-    const monstersInRange = monsterUnits.filter(monster => {
+  /** The enemy that is the furthest along the path, out of the ones that this tower cares most about. */
+  protected getTarget(except?: Monster): Monster | undefined {
+    const monstersInRange = (this.gameScene.monsters.getChildren() as Monster[]).filter(monster => {
       const distance = Phaser.Math.Distance.BetweenPoints(this, monster);
       return distance < this.range && distance >= this.minRange && this.canHit(monster) && monster != except;
     });
     if (monstersInRange.length == 0) {
       return;
     }
-    return monstersInRange.reduce((curr, prev) => curr.pathProgress > prev.pathProgress ? curr : prev);
+    return monstersInRange.reduce((best, monster) => this.compareTargets(monster, best) < 0 ? monster : best);
+  }
+
+  /** For sorting enemies by how much this tower wants to attack them. */
+  protected compareTargets(a: Monster, b: Monster): number {
+    return this.targetPriority(b) - this.targetPriority(a) || b.pathProgress - a.pathProgress;
+  }
+
+  private targetPriority({ rank }: Monster): number {
+    return targetsLeadersFirst(this.instance.towerId) && isLeader(rank) ? rank : 0;
   }
 
   protected reload() {
@@ -238,7 +249,7 @@ export class Tower extends PlacedTower {
 
     this.attack(monster);
     if (this.stats.secondShot > 0) {
-      const second = this.getFurthestInPath((this.scene as GameScene).monsters, monster);
+      const second = this.getTarget(monster);
       if (second) {
         this.attack(second, this.stats.secondShot);
       }
@@ -500,6 +511,10 @@ export class Tower extends PlacedTower {
       isFirstHit = alreadyHit.size == 0;
       damage *= this.pierceFactor(alreadyHit.size);
       shot.setData('hit', alreadyHit.add(target));
+      if (target.stopsPiercing && !this.stats.piercesDefense) {
+        shieldBlock(this.scene, shot);
+        shot.destroy();
+      }
     } else {
       shot.destroy();
     }

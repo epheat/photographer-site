@@ -4,7 +4,7 @@
       <div v-for="squad in squads" :key="squad.type" class="squad">
         <div class="sprite" :style="squad.sprite" />
         <div>
-          <div class="count">{{ squad.name ?? `x${squad.count}` }}</div>
+          <div class="count" :class="{ 'raid-leader': squad.raidLeader }">{{ squad.name ?? `x${squad.count}` }}</div>
           <div v-if="squad.flying" class="trait flying">
             <GameIcon :path="flyingIcon" /> Flying
           </div>
@@ -15,6 +15,9 @@
       </div>
     </div>
     <template v-if="showTraits">
+      <div v-for="squad in squads.filter(({ raidLeader }) => raidLeader)" :key="squad.type" class="trait raid-leader">
+        {{ squad.name }}: {{ squad.description }}
+      </div>
       <div v-if="squads.some(squad => squad.flying)" class="trait flying">
         <GameIcon :path="flyingIcon" /> {{ FLYING_DESCRIPTION }}
       </div>
@@ -30,15 +33,17 @@ import GameIcon from "@/components/battletd/GameIcon.vue";
 import { flyingIcon, traitIcons } from "@/components/battletd/icons";
 import { enemyImages } from "@/phaser/battletd/model/EnemyImages";
 import {
-  bossDefinitions, enemyDefinitions, EnemyTrait, EnemyType, FLYING_DESCRIPTION, getEnemySheet, traitDescriptions
+  bossDefinitions, enemyDefinitions, EnemyTrait, EnemyType, FLYING_DESCRIPTION, getEnemySheet, raidLeaderDefinitions, traitDescriptions
 } from "@/phaser/battletd/model/Enemies";
 import { enemyTrait, Modifiers } from "@/phaser/battletd/model/DailyRules";
 import { Direction } from "@/phaser/battletd/model/Common";
 
 interface Squad {
   type: EnemyType,
-  /** Only for bosses. */
+  /** Only for bosses and raid leaders. */
   name?: string,
+  description?: string,
+  raidLeader: boolean,
   count: number,
   trait?: EnemyTrait,
   flying?: boolean,
@@ -71,14 +76,17 @@ export default defineComponent({
       return Object.values(EnemyTrait).filter(trait => this.squads.some(squad => squad.trait == trait));
     },
     squads(): Squad[] {
-      return [...new Set(this.enemies)].map(type => ({
+      const squads = [...new Set(this.enemies)].map(type => ({
         type,
-        name: bossDefinitions[type]?.name,
+        name: (bossDefinitions[type] ?? raidLeaderDefinitions[type])?.name,
+        description: raidLeaderDefinitions[type]?.description,
+        raidLeader: raidLeaderDefinitions[type] != undefined,
         count: this.enemies.filter(enemy => enemy == type).length,
         trait: enemyTrait(type, this.modifiers),
         flying: enemyDefinitions[type].flying,
         sprite: this.spriteStyle(type),
       }));
+      return [...squads.filter(({ name }) => name), ...squads.filter(({ name }) => !name)];
     },
   },
   methods: {
@@ -137,6 +145,10 @@ export default defineComponent({
 
 .count {
   font-weight: 700;
+}
+
+.raid-leader {
+  color: #ffd22e;
 }
 
 .trait {

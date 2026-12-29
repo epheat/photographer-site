@@ -40,17 +40,12 @@ import {
 } from "@/phaser/battletd/gameobjects/effects";
 import { enemyImages } from "@/phaser/battletd/model/EnemyImages";
 import { RelicId, SHATTER_DAMAGE } from "@/phaser/battletd/model/Relics";
-import { enemyDefinitions, EnemyRank, EnemyType, getEnemySheet } from "@/phaser/battletd/model/Enemies";
+import { abilityStrength, enemyDefinitions, EnemyRank, EnemyType, getEnemySheet, isLeader } from "@/phaser/battletd/model/Enemies";
 import {BattleTDGameSimulator} from "@/phaser/battletd/model/GameSimulator";
 
 // how far monsters can stray from the center of the path, which is three tiles wide
 const LANE_WIDTH = 11;
-const FREEZE_RADIUS = 110;
-const RALLY_RADIUS = 110;
-const RALLY_SHIELD_HITS = 3;
-const BOSS_HEAL = 0.2;
 const SHATTER_RADIUS = 40;
-const FREEZE_MILLIS = 2000;
 const MAX_SUMMON_COUNT = 3;
 const WAVES_PER_SUMMON = 10;
 const BOSS_HEAD_START_MILLIS = 2500;
@@ -141,11 +136,11 @@ export default class GameScene extends Phaser.Scene {
 
         eventBus.on(events.monsterReachedPathEnd, this.takeCastleDamage, this);
         eventBus.on(events.monsterKilled, this.monsterKilled, this);
-        eventBus.on(events.bossFreezesTowers, this.freezeTowers, this);
-        eventBus.on(events.bossSummons, this.summonMonsters, this);
-        eventBus.on(events.bossHastens, this.hastenMonsters, this);
-        eventBus.on(events.bossShields, this.shieldMonsters, this);
-        eventBus.on(events.bossHeals, this.healMonsters, this);
+        eventBus.on(events.leaderFreezesTowers, this.freezeTowers, this);
+        eventBus.on(events.leaderSummons, this.summonMonsters, this);
+        eventBus.on(events.leaderHastens, this.hastenMonsters, this);
+        eventBus.on(events.leaderShields, this.shieldMonsters, this);
+        eventBus.on(events.leaderHeals, this.healMonsters, this);
         eventBus.on(events.dragOverMap, this.dragOverMap, this);
         eventBus.on(events.dropOnMap, this.dropOnMap, this);
         eventBus.on(events.cancelDrag, this.cancelDrag, this);
@@ -221,11 +216,11 @@ export default class GameScene extends Phaser.Scene {
     private removeEventListeners() {
         eventBus.off(events.monsterReachedPathEnd, this.takeCastleDamage, this);
         eventBus.off(events.monsterKilled, this.monsterKilled, this);
-        eventBus.off(events.bossFreezesTowers, this.freezeTowers, this);
-        eventBus.off(events.bossSummons, this.summonMonsters, this);
-        eventBus.off(events.bossHastens, this.hastenMonsters, this);
-        eventBus.off(events.bossShields, this.shieldMonsters, this);
-        eventBus.off(events.bossHeals, this.healMonsters, this);
+        eventBus.off(events.leaderFreezesTowers, this.freezeTowers, this);
+        eventBus.off(events.leaderSummons, this.summonMonsters, this);
+        eventBus.off(events.leaderHastens, this.hastenMonsters, this);
+        eventBus.off(events.leaderShields, this.shieldMonsters, this);
+        eventBus.off(events.leaderHeals, this.healMonsters, this);
         eventBus.off(events.dragOverMap, this.dragOverMap, this);
         eventBus.off(events.dropOnMap, this.dropOnMap, this);
         eventBus.off(events.cancelDrag, this.cancelDrag, this);
@@ -315,13 +310,15 @@ export default class GameScene extends Phaser.Scene {
     }
 
     private spawnMonster(enemyType: EnemyType, pathProgress?: number) {
-        const isBoss = enemyDefinitions[enemyType].rank == EnemyRank.Boss;
-        const laneWidth = isBoss ? 0 : LANE_WIDTH;
+        const { rank } = enemyDefinitions[enemyType];
+        const isBoss = rank == EnemyRank.Boss;
+        const laneWidth = isLeader(rank) ? 0 : LANE_WIDTH;
+        const { bossHpMultiplier, raidLeaderHpMultiplier, enemyHpMultiplier } = this.gameSimulator;
         const { x, y } = this.monsterPath.getStartPoint();
         const monster = new Monster(this, this.monsterPath, x, y, {
             enemyType,
             trait: enemyTrait(enemyType, this.gameSimulator.gameState.rules.modifiers),
-            hpMultiplier: isBoss ? this.gameSimulator.bossHpMultiplier : this.gameSimulator.enemyHpMultiplier,
+            hpMultiplier: isBoss ? bossHpMultiplier : rank == EnemyRank.RaidLeader ? raidLeaderHpMultiplier : enemyHpMultiplier,
             armor: this.gameSimulator.armor,
             shieldHits: this.gameSimulator.shieldHits,
             laneOffset: {
@@ -330,7 +327,8 @@ export default class GameScene extends Phaser.Scene {
             },
             pathProgress,
         });
-        this.monsters.add(monster.setDepth((isBoss ? Depth.Boss : Depth.Monster) + (monster.flying ? 0.5 : 0)));
+        const depth = isBoss ? Depth.Boss : rank == EnemyRank.RaidLeader ? Depth.RaidLeader : Depth.Monster;
+        this.monsters.add(monster.setDepth(depth + (monster.flying ? 0.5 : 0)));
     }
 
     /** Whether there are enough enemies on the map for something that takes long to recharge. */
@@ -370,35 +368,44 @@ export default class GameScene extends Phaser.Scene {
         }
     }
 
-    private freezeTowers(boss: Monster) {
-        frostPulse(this, boss, FREEZE_RADIUS);
-        this.towersByTile.forEach(tower => {
-            if (Phaser.Math.Distance.BetweenPoints(tower, boss) <= FREEZE_RADIUS) {
-                tower.freeze(FREEZE_MILLIS);
-            }
-        });
+    private freezeTowers(leader: Monster) {
+        const { radius, freezeMillis, maxFrozenTowers } = abilityStrength(leader.rank);
+        frostPulse(this, leader, radius);
+        [...this.towersByTile.values()]
+            .map(tower => ({ tower, distance: Phaser.Math.Distance.BetweenPoints(tower, leader) }))
+            .filter(({ distance }) => distance <= radius)
+            .sort((a, b) => a.distance - b.distance)
+            .slice(0, maxFrozenTowers)
+            .forEach(({ tower }) => tower.freeze(freezeMillis));
     }
 
-    private hastenMonsters(boss: Monster) {
-        rallyPulse(this, boss, RALLY_RADIUS, 0xffe14a);
-        this.monstersWithin(boss, RALLY_RADIUS).forEach(({ monster }) => monster != boss && monster.hasten());
+    private hastenMonsters(leader: Monster) {
+        const { haste } = abilityStrength(leader.rank);
+        this.rally(leader, 0xffe14a, monster => monster.hasten(haste));
     }
 
-    private shieldMonsters(boss: Monster) {
-        rallyPulse(this, boss, RALLY_RADIUS, 0xc8ecff);
-        this.monstersWithin(boss, RALLY_RADIUS).forEach(({ monster }) => monster != boss && monster.shield(RALLY_SHIELD_HITS));
+    private shieldMonsters(leader: Monster) {
+        const { shieldHits } = abilityStrength(leader.rank);
+        this.rally(leader, 0xc8ecff, monster => monster.shield(shieldHits));
     }
 
-    private healMonsters(boss: Monster) {
-        rallyPulse(this, boss, RALLY_RADIUS, 0x7ddc5a);
-        this.monstersWithin(boss, RALLY_RADIUS).forEach(({ monster }) => monster != boss && monster.heal(BOSS_HEAL));
+    private healMonsters(leader: Monster) {
+        const { heal } = abilityStrength(leader.rank);
+        this.rally(leader, 0x7ddc5a, monster => monster.heal(heal));
     }
 
-    private summonMonsters(boss: Monster, enemyType: EnemyType) {
+    /** Helps everything around a leader, but not the leader itself. */
+    private rally(leader: Monster, color: number, help: (monster: Monster) => void) {
+        const { radius } = abilityStrength(leader.rank);
+        rallyPulse(this, leader, radius, color);
+        this.monstersWithin(leader, radius).forEach(({ monster }) => monster != leader && help(monster));
+    }
+
+    private summonMonsters(leader: Monster, enemyType: EnemyType) {
         const { waveNumber } = this.gameSimulator.gameState.waveState;
         const count = Math.min(MAX_SUMMON_COUNT, 1 + Math.floor(waveNumber / WAVES_PER_SUMMON));
         for (let i = 0; i < count; i++) {
-            this.spawnMonster(enemyType, boss.pathProgress);
+            this.spawnMonster(enemyType, leader.pathProgress);
         }
         this.gameSimulator.enemiesSummoned(count);
     }

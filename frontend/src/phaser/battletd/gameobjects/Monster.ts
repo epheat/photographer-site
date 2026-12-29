@@ -1,5 +1,5 @@
 import {eventBus, events} from "@/phaser/battletd/events/EventBus";
-import {BossDefinition, bossDefinitions, EnemyDefinition, enemyDefinitions, EnemyRank, EnemyTrait, EnemyType, getEnemySheet} from "@/phaser/battletd/model/Enemies";
+import {abilityStrength, bossDefinitions, EnemyDefinition, enemyDefinitions, EnemyRank, EnemyTrait, EnemyType, getEnemySheet, Haste, LeaderDefinition, raidLeaderDefinitions} from "@/phaser/battletd/model/Enemies";
 import {shieldBreak} from "@/phaser/battletd/gameobjects/effects";
 import {FOCUS_MAX_HITS} from "@/phaser/battletd/model/Synergies";
 import {Direction, directionOf} from "@/phaser/battletd/model/Common";
@@ -24,11 +24,9 @@ const ROOT_MILLIS = 900;
 const ROOT_IMMUNITY_MILLIS = 2500;
 const BURN_TICK_MILLIS = 400;
 const BURN_PER_TICK = 0.3;
-const BOSS_ABILITY_MILLIS = 5000;
 const BOSS_SLOW_RESISTANCE = 0.5;
 const ENRAGED_SPEED = 2;
 const CHARGE = { factor: 3, millis: 1200 };
-const HASTE = { factor: 1.7, millis: 3000 };
 const SOAK_MILLIS = 3000;
 // even the smallest hit gets this much of its damage through armor
 const MIN_ARMORED_DAMAGE = 0.25;
@@ -42,6 +40,7 @@ const rankScale: { [key in EnemyRank]: number } = {
   [EnemyRank.Commander]: 1.1,
   [EnemyRank.Leader]: 1.3,
   [EnemyRank.Elite]: 1.6,
+  [EnemyRank.RaidLeader]: 2,
   [EnemyRank.Boss]: 2.5, // the same for all of them, so that their pixels match
 }
 
@@ -69,15 +68,16 @@ export class Monster extends Phaser.GameObjects.Container {
   /** Hits taken from archery towers so far. */
   private focus: number = 0;
 
-  private hasteRemaining: number = 0;
+  private haste = { factor: 1, remaining: 0 };
   private chargeRemaining: number = 0;
   private slow = { factor: 0, remaining: 0 };
   private soak = { bonus: 0, remaining: 0 };
   private rootRemaining: number = 0;
   private rootImmunity: number = 0;
   private burn = { pool: 0, untilTick: 0 };
-  private readonly boss?: BossDefinition;
-  private untilAbility: number = BOSS_ABILITY_MILLIS;
+  /** For bosses and raid leaders. */
+  private readonly leader?: LeaderDefinition;
+  private untilAbility: number;
   private dealBurn?: (monster: Monster, damage: number) => void;
 
   constructor(scene: Phaser.Scene, path: Phaser.Curves.Path, x: number, y: number, props: MonsterProps) {
@@ -85,7 +85,8 @@ export class Monster extends Phaser.GameObjects.Container {
     this.enemyType = props.enemyType;
     const enemyDefinition: EnemyDefinition = enemyDefinitions[this.enemyType];
     this.rank = enemyDefinition.rank;
-    this.boss = bossDefinitions[this.enemyType];
+    this.leader = bossDefinitions[this.enemyType] ?? raidLeaderDefinitions[this.enemyType];
+    this.untilAbility = abilityStrength(this.rank).interval;
     this.laneOffset = props.laneOffset ?? { x: 0, y: 0 };
     this.path = path;
     this.flying = enemyDefinition.flying ?? false;
@@ -100,10 +101,16 @@ export class Monster extends Phaser.GameObjects.Container {
       const width = this.monster.displayWidth * 0.6;
       this.add(this.scene.add.image(0, this.monster.displayHeight * 0.45, 'shadow').setDisplaySize(width, width * 0.35).setAlpha(0.35));
     }
+    if (this.rank == EnemyRank.RaidLeader) {
+      this.add([
+        this.scene.add.image(0, this.monster.displayHeight * 0.4, 'leader-ring'),
+        this.scene.add.image(0, -this.monster.displayHeight / 2 - 5, 'leader-crown'),
+      ]);
+    }
     this.add([this.monster, this.hpBar]);
     this.trait = props.trait;
     this.armor = this.trait == EnemyTrait.Armored ? props.armor ?? 0 : 0;
-    this.shieldHits = this.trait == EnemyTrait.Shielded ? this.boss?.shell ?? props.shieldHits ?? 0 : 0;
+    this.shieldHits = this.trait == EnemyTrait.Shielded ? this.leader?.shell ?? props.shieldHits ?? 0 : 0;
     if (this.shieldHits > 0) {
       this.shieldIcon = this.createShieldIcon();
       this.add(this.shieldIcon);
@@ -113,7 +120,7 @@ export class Monster extends Phaser.GameObjects.Container {
     this.scene.add.existing(this);
     this.scene.physics.add.existing(this);
     // a dragon's sprite is mostly wings and tail
-    const radius = this.monster.displayWidth * (this.boss ? 0.35 : 0.5);
+    const radius = this.monster.displayWidth * (this.isBoss ? 0.35 : 0.5);
     const offset = this.monster.displayWidth / 2 - radius;
     (this.body as Phaser.Physics.Arcade.Body).setCircle(radius, offset, offset);
 
@@ -129,8 +136,17 @@ export class Monster extends Phaser.GameObjects.Container {
     return this.scene.add.image(0, -this.altitude, EnemyTrait.Shielded).setScale((this.monster.displayWidth + 8) / 32);
   }
 
+  private get isBoss(): boolean {
+    return this.rank == EnemyRank.Boss;
+  }
+
+  /** Whether piercing shots can't get past it. */
+  public get stopsPiercing(): boolean {
+    return this.leader?.stopsPiercing == true;
+  }
+
   private get altitude(): number {
-    return !this.flying ? 0 : this.boss ? BOSS_FLYING_HEIGHT : FLYING_HEIGHT;
+    return !this.flying ? 0 : this.isBoss ? BOSS_FLYING_HEIGHT : FLYING_HEIGHT;
   }
 
   /** Gives it a shield, or tops up the one it has. */
@@ -147,15 +163,18 @@ export class Monster extends Phaser.GameObjects.Container {
     }
   }
 
-  public hasten() {
-    this.hasteRemaining = HASTE.millis;
+  /** The strongest one wins, like with slows. */
+  public hasten({ factor, millis }: Haste) {
+    if (factor >= this.haste.factor) {
+      this.haste = { factor, remaining: millis };
+    }
   }
 
   /** Path progress per second, after slows and roots. */
   private get currentSpeed(): number {
     return this.rootRemaining > 0 ? 0
       : this.pathProgressSpeed * (1 - this.slow.factor) * (this.isEnraged ? ENRAGED_SPEED : 1)
-        * (this.hasteRemaining > 0 ? HASTE.factor : 1) * (this.chargeRemaining > 0 ? CHARGE.factor : 1);
+        * this.haste.factor * (this.chargeRemaining > 0 ? CHARGE.factor : 1);
   }
 
   /** Gets back a fraction of its full health. */
@@ -178,7 +197,7 @@ export class Monster extends Phaser.GameObjects.Container {
   }
 
   private get isEnraged(): boolean {
-    return this.boss?.enrages == true && this.hp < this.maxHp / 2;
+    return this.leader?.enrages == true && this.hp < this.maxHp / 2;
   }
 
   public get hpFraction(): number {
@@ -233,14 +252,14 @@ export class Monster extends Phaser.GameObjects.Container {
     if (this.trait == EnemyTrait.Swift) {
       return;
     }
-    factor *= this.boss ? 1 - BOSS_SLOW_RESISTANCE : 1;
+    factor *= this.isBoss ? 1 - BOSS_SLOW_RESISTANCE : 1;
     if (factor >= this.slow.factor) {
       this.slow = { factor, remaining: duration };
     }
   }
 
   public applyRoot() {
-    if (this.rootImmunity <= 0 && !this.boss && this.trait != EnemyTrait.Swift) {
+    if (this.rootImmunity <= 0 && !this.isBoss && this.trait != EnemyTrait.Swift) {
       this.rootRemaining = ROOT_MILLIS;
       this.rootImmunity = ROOT_MILLIS + ROOT_IMMUNITY_MILLIS;
     }
@@ -248,7 +267,7 @@ export class Monster extends Phaser.GameObjects.Container {
 
   /** Something stands in its way for a moment. Unlike with roots, that can happen again right after. */
   public holdUp(duration: number) {
-    if (!this.boss && !this.flying && this.trait != EnemyTrait.Swift) {
+    if (!this.isBoss && !this.flying && this.trait != EnemyTrait.Swift) {
       this.rootRemaining = Math.max(this.rootRemaining, duration);
     }
   }
@@ -268,7 +287,10 @@ export class Monster extends Phaser.GameObjects.Container {
     if (this.soak.remaining <= 0) {
       this.soak.bonus = 0;
     }
-    this.hasteRemaining -= delta;
+    this.haste.remaining -= delta;
+    if (this.haste.remaining <= 0) {
+      this.haste.factor = 1;
+    }
     this.chargeRemaining -= delta;
     this.rootRemaining -= delta;
     this.rootImmunity -= delta;
@@ -291,7 +313,7 @@ export class Monster extends Phaser.GameObjects.Container {
     if (!this.active) {
       return; // burned to death
     }
-    this.updateBoss(delta);
+    this.updateLeader(delta);
     this.pathProgress += this.currentSpeed * delta / 1000;
     if (this.pathProgress >= 1) {
       eventBus.emit(events.monsterReachedPathEnd, this);
@@ -312,28 +334,28 @@ export class Monster extends Phaser.GameObjects.Container {
     }
   }
 
-  private updateBoss(delta: number) {
-    if (!this.boss) {
+  private updateLeader(delta: number) {
+    if (!this.leader) {
       return;
     }
-    const { regeneration = 0, freezesTowers, summons, hastens, shieldsOthers, shell, charges, healsOthers } = this.boss;
+    const { regeneration = 0, freezesTowers, summons, hastens, shieldsOthers, shell, charges, healsOthers } = this.leader;
     this.hp = Math.min(this.maxHp, this.hp + this.maxHp * regeneration * delta / 1000);
     this.untilAbility -= delta;
     if (this.untilAbility > 0) {
       return;
     }
-    this.untilAbility = BOSS_ABILITY_MILLIS;
+    this.untilAbility = abilityStrength(this.rank).interval;
     if (freezesTowers) {
-      eventBus.emit(events.bossFreezesTowers, this);
+      eventBus.emit(events.leaderFreezesTowers, this);
     }
     if (summons) {
-      eventBus.emit(events.bossSummons, this, summons);
+      eventBus.emit(events.leaderSummons, this, summons);
     }
     if (hastens) {
-      eventBus.emit(events.bossHastens, this);
+      eventBus.emit(events.leaderHastens, this);
     }
     if (shieldsOthers) {
-      eventBus.emit(events.bossShields, this);
+      eventBus.emit(events.leaderShields, this);
     }
     if (shell) {
       this.shield(shell);
@@ -342,7 +364,7 @@ export class Monster extends Phaser.GameObjects.Container {
       this.chargeRemaining = CHARGE.millis;
     }
     if (healsOthers) {
-      eventBus.emit(events.bossHeals, this);
+      eventBus.emit(events.leaderHeals, this);
     }
   }
 
