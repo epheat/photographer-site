@@ -10,7 +10,7 @@ import {
 import { defaultModifiers, Modifiers } from "@/phaser/battletd/model/DailyRules";
 import { TILE_SIZE } from "@/phaser/battletd/model/Common";
 import { getTowerCard, RarityType, towerCost } from "@/phaser/battletd/model/Cards";
-import { AttackTowerDefinition, Aura, AURA_REACH, isSupport, SlowEffect, Surge, SynergyId, towerDefinitions, TowerId } from "@/phaser/battletd/model/Towers";
+import { AttackTowerDefinition, Aura, AURA_REACH, isSupport, ripeGold, SlowEffect, Surge, SynergyId, towerDefinitions, TowerId } from "@/phaser/battletd/model/Towers";
 
 /**
  * --- STARS --- three of the same tower combine into one with an extra star
@@ -368,7 +368,7 @@ const SELL_FRACTION = 0.75;
 export function sellValue({ towerId, stars, xp, roundsSurvived }: TowerInstance, rules: GameRules): number {
     const paid = towerCost(towerId, rules) * COPIES_TO_COMBINE ** (stars - 1);
     return Math.max(1, Math.floor(paid * SELL_FRACTION)) + Math.floor((levelForXp(xp) - 1) / 2)
-        + Math.floor((towerDefinitions[towerId].ripening ?? 0) * roundsSurvived);
+        + ripeGold(towerId, roundsSurvived);
 }
 
 function isCopy(tower: TowerInstance, towerId: TowerId, stars: number): boolean {

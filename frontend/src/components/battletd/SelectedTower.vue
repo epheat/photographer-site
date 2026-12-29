@@ -34,7 +34,7 @@ import { GameState, TowerInstance } from "@/phaser/battletd/model/GameState";
 import { towerLimit } from "@/phaser/battletd/model/Relics";
 import { towerSynergies } from "@/phaser/battletd/model/Cards";
 import { describeGains, describeOnPlay, onPlayStrength } from "@/phaser/battletd/model/OnPlay";
-import { AbilityId, isSupport, SynergyId, targetsLeadersFirst, towerDefinitions } from "@/phaser/battletd/model/Towers";
+import { AbilityId, isRipe, isSupport, SynergyId, targetsLeadersFirst, towerDefinitions } from "@/phaser/battletd/model/Towers";
 import {
   auraOf, championBonus, COPIES_TO_COMBINE, countCopies, levelForXp, MAX_LEVEL, MAX_STARS, sellValue, strongestTower, TowerContext, towerContext, TowerStats, towerStats, xpForLevel
 } from "@/phaser/battletd/model/Upgrades";
@@ -109,8 +109,9 @@ export default defineComponent({
         : `${(1000 / reloadTime).toFixed(1)} shots/s`;
     },
     details(): string | undefined {
-      const { details, description, onPlay } = towerDefinitions[this.tower!.towerId];
-      return details ?? (onPlay && description);
+      const { towerId, roundsSurvived } = this.tower!;
+      const { details, description, onPlay } = towerDefinitions[towerId];
+      return isRipe(towerId, roundsSurvived) ? "Fully grown" : details ?? (onPlay && description);
     },
     /** Only before that happens, which is when it is placed. */
     onPlay(): string | undefined {

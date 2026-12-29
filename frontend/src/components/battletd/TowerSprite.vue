@@ -3,11 +3,10 @@
 </template>
 <script lang="ts">
 import { defineComponent, PropType, StyleValue } from "vue";
-import { TowerId, towerSpriteInfo } from "@/phaser/battletd/model/Towers";
+import { TOWER_SPRITES, TowerId, towerSpriteInfo } from "@/phaser/battletd/model/Towers";
 import towers from "@/phaser/battletd/assets/tiles/miniworld/towers.png";
 
 const TILE_SIZE = 16;
-const COLUMNS = Object.keys(TowerId).length;
 
 // Shows the same spritesheet frame that the tower uses on the map.
 export default defineComponent({
@@ -28,8 +27,8 @@ export default defineComponent({
       return {
         width: `${size}px`,
         backgroundImage: `url(${towers})`,
-        backgroundSize: `${COLUMNS * 100}% 100%`,
-        backgroundPosition: `${(frame / (COLUMNS - 1)) * 100}% 0`,
+        backgroundSize: `${TOWER_SPRITES * 100}% 100%`,
+        backgroundPosition: `${(frame / (TOWER_SPRITES - 1)) * 100}% 0`,
       }
     }
   }

@@ -1,7 +1,7 @@
 import { GameState, TowerInstance } from "@/phaser/battletd/model/GameState";
 import { Random } from "@/phaser/battletd/model/Random";
 import { isSupport, OnPlay, towerDefinitions } from "@/phaser/battletd/model/Towers";
-import { levelForXp, lightStrength, MAX_LEVEL, mergeBuffs, xpForLevel } from "@/phaser/battletd/model/Upgrades";
+import { lightStrength, mergeBuffs } from "@/phaser/battletd/model/Upgrades";
 
 /**
  * What some towers do for others at the moment they are placed. That happens once, so a player can sell them again
@@ -38,22 +38,15 @@ function pickTargets(gameState: GameState, tile: string, onPlay: OnPlay, random:
 }
 
 /** Whether something makes a difference for a tower, so that it isn't wasted. */
-function canUse({ towerId, xp }: TowerInstance, { levels, range }: OnPlay): boolean {
+function canUse({ towerId }: TowerInstance, { range }: OnPlay): boolean {
     const definition = towerDefinitions[towerId];
-    if (levels) {
-        return levelForXp(xp) < MAX_LEVEL;
-    }
     return !isSupport(definition) && !(range && definition.range == Infinity);
 }
 
-function give(tower: TowerInstance, { damage = 0, fireRate = 0, range = 0, rounds, levels = 0, growth = 0 }: OnPlay, strength: number) {
+function give(tower: TowerInstance, { damage = 0, fireRate = 0, range = 0, rounds, growth = 0 }: OnPlay, strength: number) {
     if (damage || fireRate || range) {
         const buff = { damage: damage * strength, fireRate: fireRate * strength, range: range * strength, ...(rounds && { rounds }) };
         tower.buffs = mergeBuffs([...(tower.buffs ?? []), buff]);
-    }
-    if (levels) {
-        const level = Math.min(MAX_LEVEL, levelForXp(tower.xp) + Math.round(levels * strength));
-        tower.xp = Math.max(tower.xp, xpForLevel(level));
     }
     tower.roundsSurvived += Math.round(growth * strength);
 }
@@ -66,13 +59,9 @@ export function describeGains({ damage = 0, fireRate = 0, range = 0 }: { damage?
 }
 
 /** What a target gets, like "+10% damage". */
-function describeGift({ damage = 0, fireRate = 0, range = 0, levels = 0, growth = 0 }: OnPlay, strength: number): string {
-    const plural = (amount: number, one: string, more: string) => `+${amount} ${amount == 1 ? one : more}`;
-    if (levels) {
-        return plural(Math.round(levels * strength), "level", "levels");
-    }
+function describeGift({ damage = 0, fireRate = 0, range = 0, growth = 0 }: OnPlay, strength: number): string {
     if (growth) {
-        return plural(Math.round(growth * strength), "round of growth", "rounds of growth");
+        return `+${Math.round(growth * strength)} rounds of growth`;
     }
     return describeGains({ damage: damage * strength, fireRate: fireRate * strength, range: range * strength });
 }

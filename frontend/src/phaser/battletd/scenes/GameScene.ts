@@ -502,8 +502,8 @@ export default class GameScene extends Phaser.Scene {
             return;
         }
         const tile = this.toTile(point);
-        const { towerId } = tower;
-        const sprite = towerSpriteInfo(towerId);
+        const { towerId, roundsSurvived } = tower;
+        const sprite = towerSpriteInfo(towerId, roundsSurvived);
         const canBuild = this.canBuildAt(tile.col, tile.row) && (movingTile != undefined || !this.gameSimulator.atTowerLimit);
         const boosted = canBuild && this.plotsByTile.has(tile.key);
         const color = !canBuild ? 0xff4444 : boosted ? 0xffd84a : 0xffffff;
@@ -617,7 +617,7 @@ export default class GameScene extends Phaser.Scene {
             if (mapState.towers[key]) {
                 return;
             }
-            animate(tower, towerSpriteInfo(tower.instance.towerId));
+            animate(tower, tower.spriteInfo);
             this.towersByTile.delete(key);
             this.plotsByTile.get(key)?.vacate();
             tower.destroy();

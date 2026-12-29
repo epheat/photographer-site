@@ -6,8 +6,8 @@ import { BattleTDGameSimulator } from '@/phaser/battletd/model/GameSimulator';
 import { bossesInWave } from '@/phaser/battletd/model/GameRules';
 import { RelicId, relicSynergies } from '@/phaser/battletd/model/Relics';
 import { enemyDefinitions, EnemyRank, EnemyType } from '@/phaser/battletd/model/Enemies';
-import { isSupport, SynergyId, targetsLeadersFirst, towerDefinitions, TowerId } from '@/phaser/battletd/model/Towers';
-import { mergeBuffs, sellValue, strongestTower, surgeOf, towerContext, towerStats, xpForLevel } from '@/phaser/battletd/model/Upgrades';
+import { isSupport, SynergyId, targetsLeadersFirst, towerDefinitions, TowerId, towerSpriteInfo } from '@/phaser/battletd/model/Towers';
+import { mergeBuffs, sellValue, strongestTower, surgeOf, towerContext, towerStats } from '@/phaser/battletd/model/Upgrades';
 import { BattleTDGameState, TowerInstance } from '@/phaser/battletd/model/GameState';
 
 const tower = (id: number): TowerInstance => ({ id, towerId: 'Rusty Cannon', stars: 1, xp: 0, roundsSurvived: 0 } as TowerInstance);
@@ -266,7 +266,7 @@ describe('playing a tower', () => {
 
   test('gives more with more stars', () => {
     expect(play(TowerId.TrainingTarget, [TowerId.HuntingBow], 3).towers[0].buffs![0].damage).toBeCloseTo(0.4);
-    expect(play(TowerId.ScribesQuill, [TowerId.SparkTotem], 2).towers[0].xp).toBe(xpForLevel(3));
+    expect(play(TowerId.ScribesQuill, [TowerId.SparkTotem], 2).towers[0].buffs![0].fireRate).toBeCloseTo(0.3);
     expect(play(TowerId.Windmill, [TowerId.LeafSlinger]).towers[0].roundsSurvived).toBe(4);
   });
 
@@ -285,7 +285,7 @@ describe('playing a tower', () => {
 
   test('is described the way it works', () => {
     const describe = (towerId: TowerId, strength?: number) => describeOnPlay(towerDefinitions[towerId].onPlay!, strength);
-    expect(describe(TowerId.ScribesQuill)).toBe('On play: +1 level to a Magic tower');
+    expect(describe(TowerId.ScribesQuill)).toBe('On play: +15% speed to a Magic tower');
     expect(describe(TowerId.StoneWell, 2)).toBe('On play: +80% speed to a Water tower for 2 rounds');
     expect(describe(TowerId.WarDrum)).toBe('On play: +25% speed to all towers for 1 round');
   });
@@ -324,8 +324,9 @@ describe('towers with a power of their own', () => {
     expect(gain('3,0')).toBeLessThan(2); // only the aura
   });
 
-  test('the Wheat Field gets worth more', () => {
-    expect([0, 1, 2, 9].map(roundsSurvived => sellValue({ ...tower(1), towerId: TowerId.WheatField, roundsSurvived }, classicRules))).toEqual([1, 1, 2, 5]);
+  test('the Wheat Field gets worth more until it is ripe, and looks like it', () => {
+    expect([0, 2, 4, 6, 8, 20].map(rounds => towerSpriteInfo(TowerId.WheatField, rounds).frame)).toEqual([57, 58, 59, 60, 37, 37]);
+    expect([0, 1, 2, 9, 20].map(roundsSurvived => sellValue({ ...tower(1), towerId: TowerId.WheatField, roundsSurvived }, classicRules))).toEqual([1, 1, 2, 5, 5]);
   });
 
   test('the Fortune Teller finds more pairs, without changing the odds of rarities', () => {

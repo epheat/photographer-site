@@ -200,8 +200,8 @@ export interface TowerDefinitionBase {
     readonly synergies: SynergyId[],
     /** Happens once, when the player puts the tower on the map. */
     readonly onPlay?: OnPlay,
-    /** Gold that its price goes up by every round, for when the player sells it. */
-    readonly ripening?: number,
+    /** Sells for 1 more gold every few rounds, until it is ripe. */
+    readonly ripening?: { readonly roundsPerGold: number, readonly maxGold: number },
     /** Chance for each tower in the shop to be one that the player already owns, on top of the normal one. */
     readonly foresight?: number,
 }
@@ -219,7 +219,6 @@ export interface OnPlay {
     readonly range?: number,
     /** How many battles the numbers above last for. Forever, if left out. */
     readonly rounds?: number,
-    readonly levels?: number,
     /** Counts as this many extra rounds on the map. */
     readonly growth?: number,
 }
@@ -774,9 +773,9 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
     [TowerId.WheatField]: {
         towerId: TowerId.WheatField,
         description: "Sells for more as it grows",
-        details: "Sells for 1 more gold every 2 rounds",
+        details: "Sells for 1 more gold every 2 rounds, up to 4",
         synergies: [SynergyId.Nature, SynergyId.Trade],
-        ripening: 0.5,
+        ripening: { roundsPerGold: 2, maxGold: 4 },
         reloadTime: 550,
         range: 95,
         projectile: {
@@ -790,7 +789,7 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
         towerId: TowerId.ScribesQuill,
         description: "Weak bolts of magic",
         synergies: [SynergyId.Magic],
-        onPlay: { target: { synergy: SynergyId.Magic }, levels: 1 },
+        onPlay: { target: { synergy: SynergyId.Magic }, fireRate: 0.15 },
         reloadTime: 550,
         range: 100,
         projectile: {
@@ -1056,7 +1055,23 @@ export function targetsLeadersFirst(towerId: TowerId): boolean {
 
 const spriteOrder = Object.values(TowerId);
 
-/** Every tower has a sprite of its own in towers.png, in the order of TowerId. */
-export function towerSpriteInfo(towerId: TowerId): SpriteInfo {
-    return { texture: 'towers', frame: spriteOrder.indexOf(towerId) };
+/** The Wheat Field before it is ripe, from bare soil on. These come after the towers in towers.png, one for each gold it can gain. */
+const WHEAT_STAGES = 4;
+export const TOWER_SPRITES = spriteOrder.length + WHEAT_STAGES;
+
+/** Extra gold that a tower sells for because of how long it has been growing. */
+export function ripeGold(towerId: TowerId, roundsSurvived: number): number {
+    const { ripening } = towerDefinitions[towerId];
+    return ripening ? Math.min(ripening.maxGold, Math.floor(roundsSurvived / ripening.roundsPerGold)) : 0;
+}
+
+export function isRipe(towerId: TowerId, roundsSurvived: number): boolean {
+    const { ripening } = towerDefinitions[towerId];
+    return ripening != undefined && ripeGold(towerId, roundsSurvived) == ripening.maxGold;
+}
+
+/** Every tower has a sprite of its own in towers.png, in the order of TowerId. One that grows looks ripe without roundsSurvived. */
+export function towerSpriteInfo(towerId: TowerId, roundsSurvived: number = Infinity): SpriteInfo {
+    const growing = towerDefinitions[towerId].ripening && !isRipe(towerId, roundsSurvived);
+    return { texture: 'towers', frame: growing ? spriteOrder.length + ripeGold(towerId, roundsSurvived) : spriteOrder.indexOf(towerId) };
 }
