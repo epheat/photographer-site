@@ -138,6 +138,8 @@ export interface TowerProjectile {
     readonly slow?: SlowEffect,
     /** Chance to stop an enemy in its tracks for a moment. */
     readonly rootChance?: number,
+    /** Chance to throw an enemy into the air, where it can't go anywhere. */
+    readonly tossChance?: number,
     /** Stays over the path for its whole lifespan, and hurts whatever is inside of it again after this many milliseconds. */
     readonly hoverTick?: number,
 }
@@ -837,7 +839,7 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
     },
     [TowerId.TollGate]: {
         towerId: TowerId.TollGate,
-        description: "Enemies may stop for its coins",
+        description: "May knock enemies up",
         synergies: [SynergyId.Trade],
         reloadTime: 800,
         range: 95,
@@ -846,7 +848,7 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
             size: 4,
             speed: 280,
             impactDamage: 30,
-            rootChance: 0.12,
+            tossChance: 0.2,
         },
     },
     [TowerId.SpearTrap]: {

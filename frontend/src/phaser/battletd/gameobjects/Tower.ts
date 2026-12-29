@@ -95,7 +95,7 @@ export class Tower extends PlacedTower {
       return;
     }
     const { slow, soak, burn, directBonus, focusBonus, distantBonus, slowedBonus, executeBelow, piercesDefense, flyingBonus, leaderBonus } = this.stats;
-    const { type, rootChance = 0 } = this.towerDefinition.projectile;
+    const { type, rootChance = 0, tossChance = 0 } = this.towerDefinition.projectile;
     const isLightning = type == ProjectileType.Lightning || this.towerDefinition.projectile.chain != undefined;
     const fullDamage = damage
       * (direct ? 1 + directBonus : 1)
@@ -120,6 +120,9 @@ export class Tower extends PlacedTower {
     }
     if (Math.random() < rootChance) {
       monster.applyRoot();
+    }
+    if (Math.random() < tossChance) {
+      monster.toss();
     }
     const executes = monster.rank != EnemyRank.Boss && monster.hpFraction < executeBelow;
     this.dealDamage(monster, executes ? Infinity : absorbed);
