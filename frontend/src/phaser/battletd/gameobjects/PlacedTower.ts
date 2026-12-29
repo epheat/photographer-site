@@ -44,6 +44,7 @@ export abstract class PlacedTower extends Phaser.GameObjects.Container {
   public refreshStats() {
     const { gameState } = (this.scene as GameScene).gameSimulator;
     this.stats = towerStats(this.instance, towerContext(gameState, this.tile), this.boosted);
+    this.towerSprite.setFrame(this.spriteInfo.frame ?? 0);
   }
 
   public relocate({ x, y }: Phaser.Types.Math.Vector2Like, tile: string, boosted: boolean) {
@@ -117,9 +118,14 @@ export abstract class PlacedTower extends Phaser.GameObjects.Container {
       this.scene.add.star((i - (stars - 1) / 2) * 7, y, 5, 1.8, 4, 0xffe14a).setStrokeStyle(1, 0x5a3a00));
   }
 
+  /** Changes while the tower grows. */
+  public get spriteInfo(): SpriteInfo {
+    return towerSpriteInfo(this.instance.towerId, this.instance.roundsSurvived);
+  }
+
   private createTowerSprite(): Phaser.GameObjects.Sprite {
-    const spriteInfo: SpriteInfo = towerSpriteInfo(this.instance.towerId);
-    const sprite = this.scene.add.sprite(0, 0, spriteInfo.texture, spriteInfo.frame)
+    const { texture, frame } = this.spriteInfo;
+    const sprite = this.scene.add.sprite(0, 0, texture, frame)
       .setScale(1 + 0.15 * (this.instance.stars - 1));
     sprite.texture.setFilter(Phaser.Textures.FilterMode.NEAREST);
     return sprite;

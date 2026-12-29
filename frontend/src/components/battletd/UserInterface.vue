@@ -49,7 +49,7 @@
       <SpellButton v-if="hasSpell && inBattle" :playerState="gameState.playerState" />
       <FastForwardButton v-if="inBattle && gameState.started && !gameOver" :speed="gameState.battleSpeed" />
       <Transition name="slide">
-        <Shop v-if="showShop && gameState.started && !gameOver" class="shop" :gameState="gameState" @closeShop="showShop = false" />
+        <Shop v-if="shopOpen" class="shop" :gameState="gameState" @closeShop="showShop = false" />
       </Transition>
       <Announcement :gameState="gameState" />
       <RelicPicker v-if="gameState.playerState.relicOffer" :relics="gameState.playerState.relicOffer" />
@@ -197,6 +197,9 @@ export default defineComponent({
     gameOver(): boolean {
       return this.castle.hp <= 0;
     },
+    shopOpen(): boolean {
+      return this.showShop && this.gameState.started && !this.gameOver;
+    },
   },
   watch: {
     // a tower and a bonus show their details in the same place
@@ -216,8 +219,21 @@ export default defineComponent({
       }
     }
   },
+  mounted() {
+    document.addEventListener("pointerup", this.closeShopFromOutside);
+  },
+  beforeUnmount() {
+    document.removeEventListener("pointerup", this.closeShopFromOutside);
+  },
   methods: {
     sellValue,
+    /** Anywhere but on something that has its own use while shopping, like the synergies. */
+    closeShopFromOutside({ target }: PointerEvent) {
+      const inUse = target instanceof Element && target.closest(".battletd-shop, .battletd-synergy-drawer, button, a");
+      if (this.shopOpen && !this.gameState.playerState.relicOffer && !inUse) {
+        this.showShop = false;
+      }
+    },
     toggleBonus(bonus: DailyRuleId | RelicId) {
       eventBus.emit(events.selectCard, undefined);
       this.selectedBonus = this.selectedBonus == bonus ? undefined : bonus;

@@ -22,6 +22,8 @@ export interface MonsterProps {
 
 const ROOT_MILLIS = 900;
 const ROOT_IMMUNITY_MILLIS = 2500;
+/** Thrown into the air. Coming down takes as long as going up. */
+const TOSS = { millis: 700, height: 18, immunityMillis: 1200 };
 const BURN_TICK_MILLIS = 400;
 const BURN_PER_TICK = 0.3;
 const BOSS_SLOW_RESISTANCE = 0.5;
@@ -74,6 +76,10 @@ export class Monster extends Phaser.GameObjects.Container {
   private soak = { bonus: 0, remaining: 0 };
   private rootRemaining: number = 0;
   private rootImmunity: number = 0;
+  private tossRemaining: number = 0;
+  /** How far it is above where it normally is, in pixels. */
+  private lift: number = 0;
+  private shadow?: Phaser.GameObjects.Image;
   private burn = { pool: 0, untilTick: 0 };
   /** For bosses and raid leaders. */
   private readonly leader?: LeaderDefinition;
@@ -98,8 +104,7 @@ export class Monster extends Phaser.GameObjects.Container {
     this.hpBar = this.scene.add.rectangle(0, this.monster.displayHeight / 2 + 2, this.monster.displayWidth, 2, 0xff3333)
       .setVisible(false);
     if (this.flying) {
-      const width = this.monster.displayWidth * 0.6;
-      this.add(this.scene.add.image(0, this.monster.displayHeight * 0.45, 'shadow').setDisplaySize(width, width * 0.35).setAlpha(0.35));
+      this.shadow = this.createShadow();
     }
     if (this.rank == EnemyRank.RaidLeader) {
       this.add([
@@ -132,8 +137,16 @@ export class Monster extends Phaser.GameObjects.Container {
     this.pathProgress = props.pathProgress ?? 0;
   }
 
+  /** On the ground, below everything else. */
+  private createShadow(): Phaser.GameObjects.Image {
+    const width = this.monster.displayWidth * (this.flying ? 0.6 : 0.8);
+    const shadow = this.scene.add.image(0, this.monster.displayHeight * 0.45, 'shadow').setDisplaySize(width, width * 0.35).setAlpha(0.35);
+    this.addAt(shadow, 0);
+    return shadow;
+  }
+
   private createShieldIcon(): Phaser.GameObjects.Image {
-    return this.scene.add.image(0, -this.altitude, EnemyTrait.Shielded).setScale((this.monster.displayWidth + 8) / 32);
+    return this.scene.add.image(0, -this.altitude - this.lift, EnemyTrait.Shielded).setScale((this.monster.displayWidth + 8) / 32);
   }
 
   private get isBoss(): boolean {
@@ -170,9 +183,9 @@ export class Monster extends Phaser.GameObjects.Container {
     }
   }
 
-  /** Path progress per second, after slows and roots. */
+  /** Path progress per second, after everything that holds it back. */
   private get currentSpeed(): number {
-    return this.rootRemaining > 0 ? 0
+    return this.rootRemaining > 0 || this.tossRemaining > 0 ? 0
       : this.pathProgressSpeed * (1 - this.slow.factor) * (this.isEnraged ? ENRAGED_SPEED : 1)
         * this.haste.factor * (this.chargeRemaining > 0 ? CHARGE.factor : 1);
   }
@@ -265,6 +278,35 @@ export class Monster extends Phaser.GameObjects.Container {
     }
   }
 
+  /** Throws it into the air. It lands where it was, and can't be thrown or rooted again right after. */
+  public toss() {
+    if (this.rootImmunity <= 0 && !this.isBoss && this.trait != EnemyTrait.Swift) {
+      this.tossRemaining = TOSS.millis;
+      this.rootImmunity = TOSS.millis + TOSS.immunityMillis;
+      this.shadow ??= this.createShadow();
+      this.shadow.setVisible(true);
+    }
+  }
+
+  /** Moves everything but the shadow and the ring on the ground up and down. */
+  private updateToss(delta: number) {
+    if (this.tossRemaining <= 0) {
+      return;
+    }
+    this.tossRemaining = Math.max(0, this.tossRemaining - delta);
+    const time = this.tossRemaining / TOSS.millis;
+    const lift = 4 * TOSS.height * time * (1 - time);
+    this.each((part: Phaser.GameObjects.Image) => {
+      if (part != this.shadow && part.texture?.key != 'leader-ring') {
+        part.y += this.lift - lift;
+      }
+    });
+    this.lift = lift;
+    if (this.tossRemaining == 0 && !this.flying) {
+      this.shadow?.setVisible(false);
+    }
+  }
+
   /** Something stands in its way for a moment. Unlike with roots, that can happen again right after. */
   public holdUp(duration: number) {
     if (!this.isBoss && !this.flying && this.trait != EnemyTrait.Swift) {
@@ -314,6 +356,7 @@ export class Monster extends Phaser.GameObjects.Container {
       return; // burned to death
     }
     this.updateLeader(delta);
+    this.updateToss(delta);
     this.pathProgress += this.currentSpeed * delta / 1000;
     if (this.pathProgress >= 1) {
       eventBus.emit(events.monsterReachedPathEnd, this);
@@ -323,7 +366,7 @@ export class Monster extends Phaser.GameObjects.Container {
 
     if (this.flying) {
       this.flightTime += delta;
-      this.monster.y = -this.altitude + 1.5 * Math.sin(this.flightTime / 180);
+      this.monster.y = -this.altitude - this.lift + 1.5 * Math.sin(this.flightTime / 180);
     }
     const currentPosition = new Vector2(this.x, this.y);
     const nextPosition = this.path.getPoint(this.pathProgress).add(this.laneOffset as Vector2);

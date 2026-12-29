@@ -1,6 +1,5 @@
 <template>
   <div class="battletd-shop">
-    <!-- both rows share these columns, which keeps their buttons lined up -->
     <div class="controls">
       <div class="title">
         <h2>Shop</h2>
@@ -13,16 +12,9 @@
       >
         Refresh <span class="coin" /> {{ refreshCost }}
       </GameButton>
-      <div class="pair">
-        <GameButton
-            :variant="locked ? 'primary' : 'default'"
-            :aria-pressed="locked"
-            @click="toggleLock"
-        >
-          {{ locked ? "Locked" : "Lock" }}
-        </GameButton>
-        <GameButton @click="$emit('closeShop')">Close</GameButton>
-      </div>
+      <button type="button" class="close" aria-label="Close" @click="$emit('closeShop')">
+        <GameIcon :path="closeIcon" />
+      </button>
 
       <div class="player-level">
         <strong>Level {{ level.level }}</strong>
@@ -56,6 +48,8 @@
 <script lang="ts">
 import { defineComponent, PropType } from "vue";
 import GameButton from "@/components/battletd/GameButton.vue";
+import GameIcon from "@/components/battletd/GameIcon.vue";
+import { closeIcon } from "@/components/battletd/icons";
 import {getTowerCard, TowerCard as TowerCardDef, towerCost} from "@/phaser/battletd/model/Cards";
 import TowerCard from "@/components/battletd/TowerCard.vue";
 import {eventBus, events} from "@/phaser/battletd/events/EventBus";
@@ -67,7 +61,7 @@ import {BattleTDGameSimulator} from "@/phaser/battletd/model/GameSimulator";
 const MAX_SHOP_SIZE = Math.max(...playerLevels.map(level => level.shopSize));
 
 export default defineComponent({
-  components: {GameButton, TowerCard},
+  components: {GameButton, GameIcon, TowerCard},
   emits: ['closeShop'],
   props: {
     gameState: {
@@ -77,6 +71,7 @@ export default defineComponent({
   },
   data() {
     return {
+      closeIcon,
       xpCost: BattleTDGameSimulator.XP_COST,
       xpPerPurchase: BattleTDGameSimulator.XP_PER_PURCHASE,
     }
@@ -130,11 +125,12 @@ export default defineComponent({
     refresh() {
       eventBus.emit(events.refreshShop);
     },
-    buyXp() {
-      eventBus.emit(events.buyXp);
-    },
+    // has no button at the moment
     toggleLock() {
       eventBus.emit(events.toggleShopLock);
+    },
+    buyXp() {
+      eventBus.emit(events.buyXp);
     },
   }
 })
@@ -151,10 +147,18 @@ export default defineComponent({
 
 .controls {
   display: grid;
-  grid-template-columns: 1fr 122px 164px;
+  grid-template-columns: 1fr 122px 124px 32px;
+  grid-template-areas: "title refresh refresh close" "level buy-xp odds odds";
   align-items: center;
   gap: 8px;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
+
+  .title { grid-area: title; }
+  .refresh { grid-area: refresh; }
+  .close { grid-area: close; }
+  .player-level { grid-area: level; }
+  .buy-xp { grid-area: buy-xp; }
+  .odds { grid-area: odds; }
 }
 
 @container battletd (max-width: 560px) {
@@ -162,17 +166,40 @@ export default defineComponent({
     padding: 8px;
   }
   .controls {
-    grid-template-columns: 1fr auto;
+    grid-template-columns: 1fr auto 28px;
+    // everything about levels fits in the height of one button
+    grid-template-areas: "title refresh close" "level buy-xp buy-xp" "odds buy-xp buy-xp";
     gap: 6px;
     margin-bottom: 8px;
 
-    // the controls of the shop itself first, and then everything about levels
-    .title { order: 1; }
-    .pair { order: 2; }
-    .player-level { order: 3; }
-    .buy-xp { order: 4; }
-    .odds { order: 5; }
-    .refresh { order: 6; }
+    .player-level {
+      font-size: 13px;
+      line-height: 16px;
+    }
+    .xp-bar {
+      height: 14px;
+      margin-right: 0;
+      font-size: 11px;
+      line-height: 14px;
+    }
+    .odds {
+      height: 16px;
+      margin-top: -3px;
+      border-radius: 5px;
+      font-size: 11px;
+      line-height: 16px;
+    }
+    .title {
+      gap: 6px;
+
+      h2 {
+        font-size: 18px;
+      }
+      .notice {
+        font-size: 12px;
+        white-space: nowrap;
+      }
+    }
   }
 }
 
@@ -193,10 +220,29 @@ export default defineComponent({
   }
 }
 
-.pair {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
+.close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: var(--td-text);
+  cursor: pointer;
+
+  &:hover {
+    background-color: var(--td-hover);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--td-accent);
+  }
+
+  .battletd-game-icon {
+    width: 20px;
+    height: 20px;
+  }
 }
 
 .xp-bar {
@@ -267,7 +313,7 @@ export default defineComponent({
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  min-height: 262px;
+  min-height: 220px;
   padding: 4px 2px;
   border: 1px dashed var(--td-border);
   border-radius: 12px;

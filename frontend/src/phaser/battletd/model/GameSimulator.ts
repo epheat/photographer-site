@@ -4,10 +4,11 @@ import { synergyBonuses } from "@/phaser/battletd/model/Synergies";
 import { Random } from "@/phaser/battletd/model/Random";
 import { bossesInWave } from "@/phaser/battletd/model/GameRules";
 import { Modifiers } from "@/phaser/battletd/model/DailyRules";
-import {BattleTDGameState, GameState, PlayerState, TowerInstance, WavePhase} from "@/phaser/battletd/model/GameState";
+import {BattleTDGameState, GameState, PlayerState, TowerBuff, TowerInstance, WavePhase} from "@/phaser/battletd/model/GameState";
 import {isSupport, SynergyId, towerDefinitions, TowerId} from "@/phaser/battletd/model/Towers";
 import {playerProgress, PlayerProgress} from "@/phaser/battletd/model/PlayerLevel";
-import {COPIES_TO_COMBINE, hasBenchRoom, incomeOf, MAX_STARS, sellValue, SUPPORT_XP_PER_ROUND} from "@/phaser/battletd/model/Upgrades";
+import {buffsAfterRound, COPIES_TO_COMBINE, hasBenchRoom, incomeOf, MAX_STARS, mergeBuffs, sellValue, shopForesight, SUPPORT_XP_PER_ROUND} from "@/phaser/battletd/model/Upgrades";
+import { pickCopies, playTower } from "@/phaser/battletd/model/OnPlay";
 import {availableCards, RarityType, towerCost} from "@/phaser/battletd/model/Cards";
 import { enemyDefinitions, EnemyRank, EnemyType, raidLeaderCount, raidLeaderUnlockWaves } from "@/phaser/battletd/model/Enemies";
 
@@ -54,6 +55,8 @@ export class BattleTDGameSimulator {
     public gameState: BattleTDGameState;
     /** Called after every wave, and again once the player is done shopping. */
     public onSavePoint?: () => void;
+    /** Called when a tower that was just placed has given something to others. */
+    public onGift?: (from: string, to: string[], text: string) => void;
 
     constructor(gameState: BattleTDGameState) {
         this.gameState = gameState;
@@ -311,9 +314,9 @@ export class BattleTDGameSimulator {
     }
 
     /** Adds a tower to the bench. If that completes a set of three, they are all replaced by one with an extra star. */
-    private addToBench(towerId: TowerId, stars: number = 1, xp: number = 0, roundsSurvived: number = 0) {
+    private addToBench(towerId: TowerId, stars: number = 1, xp: number = 0, roundsSurvived: number = 0, buffs: TowerBuff[] = []) {
         const { playerState, mapState } = this.gameState;
-        playerState.bench.push({ id: this.nextTowerId++, towerId, stars, xp, roundsSurvived });
+        playerState.bench.push({ id: this.nextTowerId++, towerId, stars, xp, roundsSurvived, buffs });
 
         const isCopy = (tower: TowerInstance) => tower.towerId == towerId && tower.stars == stars;
         const placed = Object.entries(mapState.towers).filter(([, tower]) => isCopy(tower));
@@ -330,7 +333,8 @@ export class BattleTDGameSimulator {
             towerId,
             stars + 1,
             copies.reduce((total, tower) => total + tower.xp, 0),
-            Math.max(...copies.map(tower => tower.roundsSurvived))
+            Math.max(...copies.map(tower => tower.roundsSurvived)),
+            mergeBuffs(copies.flatMap(tower => tower.buffs ?? []))
         );
     }
 
@@ -401,7 +405,29 @@ export class BattleTDGameSimulator {
         const [tower] = playerState.bench.splice(playerState.selectedCard, 1);
         playerState.selectedCard = undefined;
         mapState.towers[tile] = tower;
+        const gift = playTower(this.gameState, tile, this.random);
+        if (gift) {
+            this.onGift?.(tile, gift.targets, gift.text);
+        }
+        this.copyFromBench(tile);
         return mapState.towers[tile];
+    }
+
+    /** For a tower that copies others when it is played. Copies that don't fit on the bench are lost. */
+    private copyFromBench(tile: string) {
+        const copies = pickCopies(this.gameState, this.gameState.mapState.towers[tile], this.random);
+        if (!copies) {
+            return;
+        }
+        const { towerId, count } = copies;
+        let added = 0;
+        while (added < count && hasBenchRoom(this.gameState, towerId, BattleTDGameSimulator.BENCH_SIZE)) {
+            this.addToBench(towerId);
+            added++;
+        }
+        if (added > 0) {
+            this.onGift?.(tile, [tile], `+${added} ${towerId}`);
+        }
     }
 
     /** Towers on the map stay where they are during a battle, and on some days between battles too. */
@@ -458,6 +484,7 @@ export class BattleTDGameSimulator {
         }
         Object.values(mapState.towers).forEach(tower => {
             tower.roundsSurvived++;
+            tower.buffs = buffsAfterRound(tower.buffs ?? []);
             if (isSupport(towerDefinitions[tower.towerId])) {
                 tower.xp += SUPPORT_XP_PER_ROUND * modifiers.towerXp * (playerState.relics.includes(RelicId.ApprenticeBook) ? 2 : 1);
             }
@@ -508,7 +535,16 @@ export class BattleTDGameSimulator {
 
     private rollTower(): TowerId {
         const rarity = this.rollRarity();
-        return this.random.pick(availableCards(this.gameState.rules, rarity)).towerId;
+        const cards = availableCards(this.gameState.rules, rarity);
+        const foresight = shopForesight(this.gameState);
+        if (foresight > 0 && this.random.next() < foresight) {
+            // the rarity stays the same, so that this doesn't make up for a low level
+            const { playerState: { bench }, mapState: { towers } } = this.gameState;
+            const owned = new Set([...bench, ...Object.values(towers)].filter(({ stars }) => stars < MAX_STARS).map(({ towerId }) => towerId));
+            const pairs = cards.filter(({ towerId }) => owned.has(towerId));
+            return this.random.pick(pairs.length > 0 ? pairs : cards).towerId;
+        }
+        return this.random.pick(cards).towerId;
     }
 
     private rollRarity(): RarityType {

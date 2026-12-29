@@ -10,8 +10,6 @@ export interface GameRules {
     readonly daily?: DailyChallenge,
     /** The synergies that are in the game. Towers that have none of these don't show up in the shop, see availableCards(). */
     readonly synergies: SynergyId[],
-    /** Whether towers show up that have only some of their synergies in the game. */
-    readonly allowsPartialTowers: boolean,
     readonly modifiers: Modifiers,
     readonly roster: Roster,
 }
@@ -35,8 +33,6 @@ export const classicRules: GameRules = {
         SynergyId.Nature,
         SynergyId.Water,
     ],
-    // its towers have to stay the same, or its high scores couldn't be compared
-    allowsPartialTowers: false,
     modifiers: defaultModifiers,
     roster: classicRoster,
 };
@@ -74,7 +70,6 @@ export function dailyChallengeRules(day: string): GameRules {
     return {
         daily: { day, theme, rules, seed: random.nextInt(2 ** 31) },
         synergies,
-        allowsPartialTowers: true,
         modifiers: combineRules(rules),
         roster: themeDefinitions[theme].roster,
     };

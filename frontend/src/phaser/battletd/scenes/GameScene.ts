@@ -35,7 +35,7 @@ import { PlacedTower } from "@/phaser/battletd/gameobjects/PlacedTower";
 import { SupportTower } from "@/phaser/battletd/gameobjects/SupportTower";
 import { createClassicMap, createGeneratedMap, GameMap } from "@/phaser/battletd/scenes/GameMap";
 import {
-    bossDeath, coinPop, createEffectTextures, Depth, fireSpread, flyToBench, frostPulse, groundFire, legendaryArrival, rallyPulse, shatter, soldBurst,
+    bossDeath, coinPop, createEffectTextures, Depth, fireSpread, flyToBench, frostPulse, gift, groundFire, legendaryArrival, rallyPulse, shatter, soldBurst,
     spellBlast, surgeWave
 } from "@/phaser/battletd/gameobjects/effects";
 import { enemyImages } from "@/phaser/battletd/model/EnemyImages";
@@ -128,6 +128,7 @@ export default class GameScene extends Phaser.Scene {
         this.towers = this.add.group({ runChildUpdate: true });
         this.plots = this.add.group({ runChildUpdate: false });
         this.gameSimulator = (this.game as BattleTDGame).gameSimulator;
+        this.gameSimulator.onGift = (from, to, text) => to.forEach(tile => gift(this, this.tileCenter(from), this.tileCenter(tile), text));
         this.createMap();
         this.createPlacementPreview();
         Object.keys(this.gameSimulator.gameState.mapState.towers).forEach(tile => this.addTower(tile)); // when picking up a running game
@@ -474,6 +475,11 @@ export default class GameScene extends Phaser.Scene {
         return { col, row, key: tileKey(col, row), x: (col + 0.5) * TILE_SIZE, y: (row + 0.5) * TILE_SIZE };
     }
 
+    private tileCenter(key: string): Phaser.Types.Math.Vector2Like {
+        const [col, row] = key.split(",").map(Number);
+        return { x: (col + 0.5) * TILE_SIZE, y: (row + 0.5) * TILE_SIZE };
+    }
+
     private canBuildAt(col: number, row: number): boolean {
         return col >= 0 && row >= 0 && col < this.map.columns && row < this.map.rows
             && this.map.isBuildable(col, row)
@@ -496,8 +502,8 @@ export default class GameScene extends Phaser.Scene {
             return;
         }
         const tile = this.toTile(point);
-        const { towerId } = tower;
-        const sprite = towerSpriteInfo(towerId);
+        const { towerId, roundsSurvived } = tower;
+        const sprite = towerSpriteInfo(towerId, roundsSurvived);
         const canBuild = this.canBuildAt(tile.col, tile.row) && (movingTile != undefined || !this.gameSimulator.atTowerLimit);
         const boosted = canBuild && this.plotsByTile.has(tile.key);
         const color = !canBuild ? 0xff4444 : boosted ? 0xffd84a : 0xffffff;
@@ -601,6 +607,11 @@ export default class GameScene extends Phaser.Scene {
 
     private buyCard(shopIndex: number): void {
         this.gameSimulator.buyCard(shopIndex);
+        this.combineTowers();
+    }
+
+    /** Clears the ones that became part of a tower on the bench. */
+    private combineTowers() {
         this.removeMissingTowers((tower, sprite) => flyToBench(this, tower, sprite.texture, sprite.frame));
     }
 
@@ -611,7 +622,7 @@ export default class GameScene extends Phaser.Scene {
             if (mapState.towers[key]) {
                 return;
             }
-            animate(tower, towerSpriteInfo(tower.instance.towerId));
+            animate(tower, tower.spriteInfo);
             this.towersByTile.delete(key);
             this.plotsByTile.get(key)?.vacate();
             tower.destroy();
@@ -802,8 +813,7 @@ export default class GameScene extends Phaser.Scene {
                 tower.arrive();
             }
         }
-        this.setPlotsHighlighted(false);
-        this.hidePreview();
+        this.combineTowers(); // it may have copied one that the player already had two of
     }
 
     private moveTower(from: string, point: Phaser.Types.Math.Vector2Like): void {

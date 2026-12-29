@@ -1,4 +1,4 @@
-import { GameState, TowerInstance } from "@/phaser/battletd/model/GameState";
+import { GameState, TowerBuff, TowerInstance } from "@/phaser/battletd/model/GameState";
 import { GameRules } from "@/phaser/battletd/model/GameRules";
 import { EnemyRank } from "@/phaser/battletd/model/Enemies";
 import { GROWTH_MAX_ROUNDS, SynergyBonuses, synergyBonuses } from "@/phaser/battletd/model/Synergies";
@@ -9,8 +9,8 @@ import {
 } from "@/phaser/battletd/model/Relics";
 import { defaultModifiers, Modifiers } from "@/phaser/battletd/model/DailyRules";
 import { TILE_SIZE } from "@/phaser/battletd/model/Common";
-import { towerCost } from "@/phaser/battletd/model/Cards";
-import { Aura, AURA_REACH, isSupport, SlowEffect, Surge, SynergyId, towerDefinitions, TowerId } from "@/phaser/battletd/model/Towers";
+import { getTowerCard, RarityType, towerCost } from "@/phaser/battletd/model/Cards";
+import { AttackTowerDefinition, Aura, AURA_REACH, isSupport, ripeGold, SlowEffect, Surge, SynergyId, towerDefinitions, TowerId } from "@/phaser/battletd/model/Towers";
 
 /**
  * --- STARS --- three of the same tower combine into one with an extra star
@@ -87,8 +87,38 @@ export function auraOf(tower: TowerInstance, tile: string | undefined, gameState
     const strength = AURA_BY_STARS[tower.stars - 1]
         * (1 + AURA_PER_LEVEL * (levelForXp(tower.xp) - 1))
         * (tile != undefined && gameState.mapState.plots.includes(tile) ? modifiers.plotBonus : 1)
-        * (1 + synergyBonuses(gameState)[SynergyId.Light]);
+        * lightStrength(tower.towerId, gameState);
     return { damage: damage * strength, fireRate: fireRate * strength, range: range * strength };
+}
+
+/** Light makes everything stronger that its towers do for others. */
+export function lightStrength(towerId: TowerId, gameState: GameState): number {
+    return 1 + (towerDefinitions[towerId].synergies.includes(SynergyId.Light) ? synergyBonuses(gameState)[SynergyId.Light] : 0);
+}
+
+const rarityOrder = Object.values(RarityType);
+
+/** The one with the most stars, then the highest rarity, then the oldest. Only counts towers that attack. */
+export function strongestTower({ mapState }: GameState): TowerInstance | undefined {
+    const rank = ({ towerId }: TowerInstance) => rarityOrder.indexOf(getTowerCard(towerId)!.rarity);
+    return Object.values(mapState.towers)
+        .filter(({ towerId }) => !isSupport(towerDefinitions[towerId]))
+        .sort((a, b) => b.stars - a.stars || rank(b) - rank(a) || a.id - b.id)[0];
+}
+
+/** Extra damage for the strongest tower, from the best of the towers that grant that. */
+export function championBonus(gameState: GameState): number {
+    return Math.max(0, ...Object.values(gameState.mapState.towers).map(({ towerId, stars }) => {
+        const definition = towerDefinitions[towerId];
+        const bonus = isSupport(definition) ? definition.champion ?? 0 : 0;
+        return bonus && bonus * AURA_BY_STARS[stars - 1] * lightStrength(towerId, gameState);
+    }));
+}
+
+/** Chance for a tower in the shop to be one that the player owns. Only the best tower that helps with that counts. */
+export function shopForesight({ mapState }: GameState): number {
+    return Math.max(0, ...Object.values(mapState.towers)
+        .map(({ towerId, stars }) => (towerDefinitions[towerId].foresight ?? 0) * AURA_BY_STARS[stars - 1]));
 }
 
 export function surgeOf({ towerId, stars }: TowerInstance): Surge | undefined {
@@ -138,6 +168,37 @@ function tileDistance(a: string, b: string): number {
     const [colA, rowA] = a.split(",").map(Number);
     const [colB, rowB] = b.split(",").map(Number);
     return Math.max(Math.abs(colA - colB), Math.abs(rowA - rowB));
+}
+
+/**
+ * --- BUFFS --- from playing other towers, see OnPlay.ts
+ */
+
+/** Buffs that end at the same time become one, so that there are never many of them. */
+export function mergeBuffs(buffs: TowerBuff[]): TowerBuff[] {
+    return [...new Set(buffs.map(({ rounds }) => rounds))].map(rounds => ({
+        ...sumBuffs(buffs.filter(buff => buff.rounds == rounds)),
+        ...(rounds != undefined && { rounds }),
+    }));
+}
+
+function sumBuffs(buffs: TowerBuff[]): Required<Aura> {
+    return buffs.reduce<Required<Aura>>((total, { damage = 0, fireRate = 0, range = 0 }) => ({
+        damage: total.damage + damage,
+        fireRate: total.fireRate + fireRate,
+        range: total.range + range,
+    }), noAura);
+}
+
+export function totalBuff({ buffs = [] }: TowerInstance): Required<Aura> {
+    return sumBuffs(buffs);
+}
+
+/** What is left of them after another battle. */
+export function buffsAfterRound(buffs: TowerBuff[]): TowerBuff[] {
+    return buffs
+        .map(buff => buff.rounds == undefined ? buff : { ...buff, rounds: buff.rounds - 1 })
+        .filter(({ rounds }) => rounds != 0);
 }
 
 /**
@@ -198,6 +259,8 @@ export interface TowerContext {
     /** The ones that are in the game. */
     readonly synergies: SynergyId[],
     readonly gold: number,
+    /** Extra damage for the strongest tower on the map, which has this id. */
+    readonly champion?: { readonly id: number, readonly bonus: number },
 }
 
 const NEIGHBOR_DISTANCE = 2;
@@ -210,6 +273,7 @@ export function hitsFlying(towerId: TowerId, synergies: SynergyId[] = Object.val
 /** Without a tile, for a tower that isn't on the map, it counts as having no neighbors but doesn't count as alone. */
 export function towerContext(gameState: GameState, tile?: string): TowerContext {
     const { mapState, playerState, rules } = gameState;
+    const strongest = strongestTower(gameState);
     return {
         bonuses: synergyBonuses(gameState),
         relics: playerState.relics,
@@ -219,6 +283,7 @@ export function towerContext(gameState: GameState, tile?: string): TowerContext 
         modifiers: rules.modifiers,
         synergies: rules.synergies,
         gold: playerState.gold,
+        champion: strongest && { id: strongest.id, bonus: championBonus(gameState) },
     };
 }
 
@@ -236,9 +301,12 @@ export function towerStats(tower: TowerInstance, context?: TowerContext, boosted
     const definition = towerDefinitions[tower.towerId];
     const { aura = noAura, modifiers = defaultModifiers } = context ?? {};
     // a support tower doesn't attack, so nothing but its reach matters
-    const { projectile, reloadTime, range, minRange } = isSupport(definition)
+    const { projectile, reloadTime, range, minRange, leaderBonus = 0, goldPerKill = 0, burn = 0 }: Partial<AttackTowerDefinition> & { reloadTime: number, range: number }
+        = isSupport(definition)
         ? { projectile: undefined, reloadTime: Infinity, range: (auraReach(context?.relics ?? []) + 0.5) * TILE_SIZE, minRange: 0 }
         : definition;
+    const buffs = totalBuff(tower);
+    const champion = context?.champion?.id == tower.id ? context.champion.bonus : 0;
     const upgrade = starUpgrade(tower);
     const plotBonus = boosted ? modifiers.plotBonus : 1;
     const belongsTo = (id: SynergyId) => definition.synergies.includes(id) && (context?.synergies.includes(id) ?? true);
@@ -259,10 +327,10 @@ export function towerStats(tower: TowerInstance, context?: TowerContext, boosted
     const slow = projectile?.slow;
     return {
         damage: (projectile?.impactDamage ?? 0) * upgrade.damage * levelBonus * plotBonus * growth * wealth
-            * (1 + aura.damage) * modifiers.damage * (context ? relicDamage(context) : 1),
-        reloadTime: reloadTime / (upgrade.fireRate ?? 1) / (1 + aura.fireRate),
+            * (1 + aura.damage) * (1 + buffs.damage) * (1 + champion) * modifiers.damage * (context ? relicDamage(context) : 1),
+        reloadTime: reloadTime / (upgrade.fireRate ?? 1) / (1 + aura.fireRate) / (1 + buffs.fireRate),
         range: isSupport(definition) ? range : range * (upgrade.range ?? 1) * plotBonus
-            * (1 + aura.range) * modifiers.range * (spyglass ? 1 + SPYGLASS_RANGE : 1),
+            * (1 + aura.range) * (1 + buffs.range) * modifiers.range * (spyglass ? 1 + SPYGLASS_RANGE : 1),
         minRange: minRange ?? 0,
         jumps: (projectile?.chain?.jumps ?? 0) + (upgrade.extraJumps ?? 0)
             + (projectile?.chain && has(RelicId.BottledStorm) ? STORM_JUMPS : 0),
@@ -272,7 +340,7 @@ export function towerStats(tower: TowerInstance, context?: TowerContext, boosted
         directBonus: synergy(SynergyId.Artillery),
         focusBonus: synergy(SynergyId.Archery),
         soak: synergy(SynergyId.Water),
-        burn: synergy(SynergyId.Fire) + (hasFor(RelicId.EmberHeart, SynergyId.Fire) ? HEART_BURN : 0),
+        burn: burn + synergy(SynergyId.Fire) + (hasFor(RelicId.EmberHeart, SynergyId.Fire) ? HEART_BURN : 0),
         distantBonus: spyglass ? SPYGLASS_DAMAGE : 0,
         shotSpeed: spyglass ? 1 + 2 * SPYGLASS_RANGE : 1,
         slowedBonus: has(RelicId.TidalTrident) ? TRIDENT_DAMAGE : 0,
@@ -280,13 +348,13 @@ export function towerStats(tower: TowerInstance, context?: TowerContext, boosted
         executeBelow: has(RelicId.HeadsmansAxe) ? AXE_THRESHOLD : 0,
         piercesDefense: has(RelicId.Warhammer),
         leavesFire: has(RelicId.CinderShells),
-        goldPerKill: synergy(SynergyId.Trade),
+        goldPerKill: goldPerKill + synergy(SynergyId.Trade),
         xpMultiplier: modifiers.towerXp * (has(RelicId.ApprenticeBook) ? 2 : 1),
         hitsFlying: flak || hitsFlying(tower.towerId, context?.synergies),
         flyingBonus: flak ? FLAK_DAMAGE : 0,
         secondShot: hasFor(RelicId.TwinArrow, SynergyId.Archery) ? TWIN_ARROW_DAMAGE : 0,
         pierceBonus: has(RelicId.Whetstone) ? WHETSTONE_DAMAGE : 0,
-        leaderBonus: has(RelicId.FallenCrown) ? CROWN_DAMAGE : 0,
+        leaderBonus: leaderBonus + (has(RelicId.FallenCrown) ? CROWN_DAMAGE : 0),
     };
 }
 
@@ -296,10 +364,11 @@ export function towerStats(tower: TowerInstance, context?: TowerContext, boosted
 
 const SELL_FRACTION = 0.75;
 
-/** A bit less than what all of its copies cost, plus a bonus for the experience it has earned. */
-export function sellValue({ towerId, stars, xp }: TowerInstance, rules: GameRules): number {
+/** A bit less than what all of its copies cost, plus a bonus for the experience it has earned, and for having ripened. */
+export function sellValue({ towerId, stars, xp, roundsSurvived }: TowerInstance, rules: GameRules): number {
     const paid = towerCost(towerId, rules) * COPIES_TO_COMBINE ** (stars - 1);
-    return Math.max(1, Math.floor(paid * SELL_FRACTION)) + Math.floor((levelForXp(xp) - 1) / 2);
+    return Math.max(1, Math.floor(paid * SELL_FRACTION)) + Math.floor((levelForXp(xp) - 1) / 2)
+        + ripeGold(towerId, roundsSurvived);
 }
 
 function isCopy(tower: TowerInstance, towerId: TowerId, stars: number): boolean {

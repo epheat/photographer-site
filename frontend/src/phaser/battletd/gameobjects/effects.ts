@@ -76,6 +76,10 @@ export function createEffectTextures(scene: Phaser.Scene) {
   graphics.fillStyle(0xfff6c0).fillRect(3, 3, 2, 2);
   graphics.generateTexture('molten-gold', 12, 12).clear();
 
+  graphics.fillStyle(0xffffff, 0.45).fillCircle(5, 5, 5);
+  graphics.fillStyle(0xffffff, 0.7).fillCircle(4, 5, 3);
+  graphics.generateTexture('steam', 10, 10).clear();
+
   graphics.fillStyle(0x000000).fillCircle(8, 8, 8);
   graphics.generateTexture('shadow', 16, 16).clear();
 
@@ -171,17 +175,20 @@ function jaggedLine(from: Point, to: Point): Point[] {
 
 export interface BlastColors {
   readonly ring: number,
+  /** The edge of the ring. Pale yellow, if left out. */
+  readonly edge?: number,
   readonly particles: number[],
 }
 export const fireColors: BlastColors = { ring: 0xffa630, particles: [0xfff0b0, 0xffa630, 0xe0482a, 0x5a4a44] };
 export const sporeColors: BlastColors = { ring: 0xa8d84a, particles: [0xe6ffb0, 0xa8d84a, 0x7a4a9c] };
 
+export const iceColors: BlastColors = { ring: 0x9fe4ff, edge: 0xe6f8ff, particles: [0xffffff, 0xbdeeff, 0x6fc1ff] };
 export const goldColors: BlastColors = { ring: 0xffd23a, particles: [0xfff6c0, 0xffd23a, 0xc9761a] };
 
 /** A blast whose ring grows to exactly the splash radius, so what you see is what gets hit. */
 export function explosion(scene: Phaser.Scene, at: Point, radius: number, colors: BlastColors = fireColors) {
   const ring = scene.add.circle(at.x, at.y, radius, colors.ring, 0.45)
-    .setStrokeStyle(2, 0xfff0b0)
+    .setStrokeStyle(2, colors.edge ?? 0xfff0b0)
     .setDepth(Depth.Effect)
     .setScale(0.2);
   scene.tweens.add({
@@ -428,13 +435,17 @@ export function bossDeath(scene: Phaser.Scene, at: Point) {
 
 /** A golden sparkle and a floating label over a tower that gained a level. */
 export function levelUp(scene: Phaser.Scene, at: Point) {
+  goldenSparkle(scene, at, 'Level up!');
+}
+
+function goldenSparkle(scene: Phaser.Scene, at: Point, text: string) {
   burst(scene, 'level-up', at, 10, {
     speed: { min: 20, max: 70 },
     lifespan: 450,
     scale: { start: 0.6, end: 0 },
     tint: [0xffe14a, 0xfff6c0],
   });
-  const label = scene.add.text(at.x, at.y - 12, 'Level up!', {
+  const label = scene.add.text(at.x, at.y - 12, text, {
     fontFamily: 'sans-serif',
     fontSize: '10px',
     fontStyle: 'bold',
@@ -444,6 +455,24 @@ export function levelUp(scene: Phaser.Scene, at: Point) {
     resolution: 2,
   }).setOrigin(0.5).setDepth(Depth.Effect);
   scene.tweens.add({ targets: label, y: at.y - 28, alpha: 0, delay: 200, duration: 700, onComplete: () => label.destroy() });
+}
+
+/** Something flies from a tower that was just played to one that gets stronger from it. */
+export function gift(scene: Phaser.Scene, from: Point, to: Point, text: string) {
+  const orb = scene.add.circle(from.x, from.y, 4, 0xfff0a0).setStrokeStyle(2, 0xffb52e).setDepth(Depth.Effect);
+  scene.tweens.add({
+    targets: orb,
+    x: to.x,
+    y: to.y,
+    duration: 350,
+    ease: 'Sine.easeIn',
+    onComplete: () => {
+      orb.destroy();
+      goldenSparkle(scene, to, text);
+      const ring = scene.add.circle(to.x, to.y, 16, 0xffd84a, 0.4).setStrokeStyle(2, 0xfff0a0).setDepth(Depth.Effect).setScale(0.3);
+      scene.tweens.add({ targets: ring, scale: 1.4, alpha: 0, duration: 500, ease: 'Cubic.easeOut', onComplete: () => ring.destroy() });
+    },
+  });
 }
 
 /** A coin that pops up where an enemy was, and fades. */

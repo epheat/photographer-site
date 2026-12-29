@@ -1,7 +1,7 @@
 import Phaser from "phaser";
 import { Monster } from "@/phaser/battletd/gameobjects/Monster";
 import GameScene from "@/phaser/battletd/scenes/GameScene";
-import { BlastColors, Depth, explosion, fireColors, goldColors, levelUp, lightning, lobShell, plasmaTrail, sawSparks, shieldBlock, sporeColors } from "@/phaser/battletd/gameobjects/effects";
+import { BlastColors, Depth, explosion, fireColors, goldColors, iceColors, levelUp, lightning, lobShell, plasmaTrail, sawSparks, shieldBlock, sporeColors } from "@/phaser/battletd/gameobjects/effects";
 import {
   AttackTowerDefinition,
   projectileSpriteInfos,
@@ -25,6 +25,7 @@ const LIGHTNING_SOAK_FACTOR = 2;
 const blastColors: { [key in ProjectileType]?: BlastColors } = {
   [ProjectileType.Spore]: sporeColors,
   [ProjectileType.MoltenGold]: goldColors,
+  [ProjectileType.Ice]: iceColors,
   [ProjectileType.Coin]: goldColors,
 };
 
@@ -95,7 +96,7 @@ export class Tower extends PlacedTower {
       return;
     }
     const { slow, soak, burn, directBonus, focusBonus, distantBonus, slowedBonus, executeBelow, piercesDefense, flyingBonus, leaderBonus } = this.stats;
-    const { type, rootChance = 0 } = this.towerDefinition.projectile;
+    const { type, rootChance = 0, tossChance = 0 } = this.towerDefinition.projectile;
     const isLightning = type == ProjectileType.Lightning || this.towerDefinition.projectile.chain != undefined;
     const fullDamage = damage
       * (direct ? 1 + directBonus : 1)
@@ -120,6 +121,9 @@ export class Tower extends PlacedTower {
     }
     if (Math.random() < rootChance) {
       monster.applyRoot();
+    }
+    if (Math.random() < tossChance) {
+      monster.toss();
     }
     const executes = monster.rank != EnemyRank.Boss && monster.hpFraction < executeBelow;
     this.dealDamage(monster, executes ? Infinity : absorbed);
@@ -518,7 +522,10 @@ export class Tower extends PlacedTower {
     } else {
       shot.destroy();
     }
-    if (this.towerDefinition.projectile.chain) {
+    const { chain, splashRadius } = this.towerDefinition.projectile;
+    if (splashRadius) {
+      this.blast(new Phaser.Math.Vector2(target.x, target.y), splashRadius, damage);
+    } else if (chain) {
       const struck = this.chainFrom(target);
       if (struck.length > 1) {
         lightning(this.scene, struck.map(({ x, y }) => ({ x, y })));
