@@ -24,7 +24,10 @@ export class SnapState {
   /** Lens and focus, which the viewfinder of the A-1 doesn't show, but the lens does. */
   lens = "";
   focus = "";
-  tripod = false;
+  /** Where the camera is, if it isn't in the player's hands. */
+  tripod = "";
+  /** The text that the player is reading. */
+  note = "";
   /** Slowly fades to black when the day ends. */
   asleep = false;
   lastPhoto: Photo | undefined = undefined;

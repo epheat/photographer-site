@@ -6,9 +6,13 @@
       <div class="night" :class="{ asleep: state.asleep }" />
 
       <template v-if="state.playing">
-        <div v-if="!state.viewfinder" class="clock">Day {{ state.day }}, {{ state.clock }}</div>
+        <div v-if="!state.viewfinder" class="clock">Day {{ state.day }}, {{ state.clock }}<div v-if="state.tripod">{{ state.tripod }}</div></div>
         <div v-if="state.viewfinder" class="barrel">
-          <span>{{ state.lens }}</span><span>{{ state.focus }}</span><span v-if="state.tripod">Tripod</span>
+          <span>{{ state.lens }}</span><span>{{ state.focus }}</span><span v-if="state.tripod">{{ state.tripod }}</span>
+        </div>
+        <div v-if="state.note" class="note">
+          <p v-for="paragraph in state.note.split('\n\n')" :key="paragraph">{{ paragraph }}</p>
+          <small>E: Put it back</small>
         </div>
         <div v-if="state.prompt && !state.viewfinder" class="prompt">{{ state.prompt }}</div>
       </template>
@@ -66,15 +70,16 @@ export default defineComponent({
       printTimer: undefined as number | undefined,
       noMouse: !window.matchMedia("(any-pointer: fine)").matches,
       controls: [
-        ["W A S D", "Walk (Shift to run, C to crouch)"],
-        ["Hold left click", "Look through the camera"],
-        ["Space or right click", "Take the photo"],
+        ["W A S D", "Walk, or ride the bike (Shift to go faster, C to crouch)"],
+        ["Space", "Jump"],
+        ["Hold right click", "Look through the camera"],
+        ["Left click", "Take the photo"],
         ["Mouse wheel", "Focus"],
         ["F", "Autofocus on or off"],
         ["Q / E", "Slower or faster shutter, with the camera up"],
         ["Z / X", "Wider or narrower aperture"],
         ["V", "Switch between the 50mm and 135mm lens"],
-        ["T", "Put up the tripod, for slow shutter speeds"],
+        ["T", "Leave the camera on the tripod, or pick it up. Left click works from anywhere"],
         ["G", "Automatic or manual exposure"],
         ["E", "Use what's in front of you"],
         ["Tab", "Look at your photos"],
@@ -207,6 +212,28 @@ export default defineComponent({
   font-size: max(9px, 1.1cqw);
   // the numbers change width while focusing, and nothing else should move then
   font-variant-numeric: tabular-nums;
+}
+.note {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 1;
+  width: 38%;
+  padding: 1.8em 2em 1.2em;
+  translate: -50% -50%;
+  rotate: -0.8deg;
+  background-color: #efe7d0;
+  color: #2f2a24;
+  line-height: 1.5;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+
+  p {
+    margin: 0 0 1em;
+  }
+  small {
+    color: #8b7f69;
+  }
 }
 .print {
   position: absolute;

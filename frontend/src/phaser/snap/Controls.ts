@@ -5,7 +5,7 @@ import { Movement } from "./Player";
  * of the mouse without a pointer.
  */
 export class Controls {
-  readonly movement: Movement = { forward: 0, right: 0, run: false, crouch: false };
+  readonly movement: Movement = { forward: 0, right: 0, run: false, crouch: false, jump: false };
   /** Whether the camera is held up to the eye. */
   aiming = false;
   onKey: (code: string) => void = () => {};
@@ -36,15 +36,15 @@ export class Controls {
     document.addEventListener("mousedown", event => {
       if (this.captured) {
         event.preventDefault();
-        if (event.button == 0) {
+        if (event.button == 2) {
           this.aiming = true;
-        } else if (event.button == 2) {
+        } else if (event.button == 0) {
           this.onShutter();
         }
       }
     }, options);
     document.addEventListener("mouseup", event => {
-      if (event.button == 0) {
+      if (event.button == 2) {
         this.aiming = false;
       }
     }, options);
@@ -66,11 +66,7 @@ export class Controls {
         return;
       }
       event.preventDefault();
-      if (event.code == "Space") {
-        if (!event.repeat) {
-          this.onShutter();
-        }
-      } else if (!event.repeat || event.code == "KeyE") {
+      if (!event.repeat || event.code == "KeyE") {
         this.keys.add(event.code);
         this.updateMovement();
         if (!event.repeat) {
@@ -98,6 +94,7 @@ export class Controls {
     this.movement.right = pressed("KeyD", "ArrowRight") - pressed("KeyA", "ArrowLeft");
     this.movement.run = !!pressed("ShiftLeft", "ShiftRight");
     this.movement.crouch = !!pressed("KeyC");
+    this.movement.jump = !!pressed("Space");
   }
 
   holds(code: string): boolean {

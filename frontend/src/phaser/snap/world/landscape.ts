@@ -2,14 +2,49 @@ import Phaser from "phaser";
 import { addModel, Model } from "./Model";
 import { fbm, mixColor, random, smoothstep } from "./random";
 import {
-  BOUNDS, CAMP, CreekPoint, creeks, distanceToTrail, FALLS, groundHeight, HALF_SIZE, LAKE, LIFT_BOTTOM, LIFT_TOP, LOOKOUT, Point, slopeAt,
+  BOUNDS, CAMP, CLEARINGS, CreekPoint, creeks, distanceToTrail, FALLS, groundHeight, HALF_SIZE, LAKE, LIFT_BOTTOM, LIFT_TOP, LOOKOUT, Point, slopeAt,
   TARN, waterLevel,
 } from "./terrain";
+import { addCave, addStructures } from "./structures";
 import { ATLAS, Region } from "./textures";
 
 type World3D = Phaser.GameObjects.World3D;
 
-export interface Obstacle extends Point { radius: number }
+export interface Obstacle extends Point {
+  radius: number,
+  /** Something low, which doesn't block the view. */
+  low?: boolean,
+}
+
+/** Moves something that ran into a tree, a rock or a wall back out of it. */
+export class Obstacles {
+  private readonly cells = new Map<string, Obstacle[]>();
+
+  constructor(obstacles: Obstacle[]) {
+    for (const obstacle of obstacles) {
+      const reach = obstacle.radius + 1.2;
+      for (let x = Math.floor((obstacle.x - reach) / 4); x <= Math.floor((obstacle.x + reach) / 4); x++) {
+        for (let z = Math.floor((obstacle.z - reach) / 4); z <= Math.floor((obstacle.z + reach) / 4); z++) {
+          const key = `${x},${z}`;
+          this.cells.set(key, [...this.cells.get(key) ?? [], obstacle]);
+        }
+      }
+    }
+  }
+
+  /** `radius` can be up to 1.2. Returns undefined if nothing is in the way. */
+  push(x: number, z: number, radius: number): Point | undefined {
+    let moved = false;
+    for (const obstacle of this.cells.get(`${Math.floor(x / 4)},${Math.floor(z / 4)}`) ?? []) {
+      const away = Math.hypot(x - obstacle.x, z - obstacle.z), closest = obstacle.radius + radius;
+      if (obstacle.radius && away < closest && away > 0.001) {
+        [x, z] = [obstacle.x + (x - obstacle.x) / away * closest, obstacle.z + (z - obstacle.z) / away * closest];
+        moved = true;
+      }
+    }
+    return moved ? { x, z } : undefined;
+  }
+}
 
 /** What doesn't move in the world, and the water, which moves without going anywhere. */
 export interface Landscape {
@@ -29,6 +64,8 @@ export function createLandscape(world: World3D): Landscape {
   addForest(world, obstacles);
   addCamp(world, obstacles);
   addLookout(world, obstacles);
+  addCave(world, obstacles);
+  addStructures(world, obstacles);
   return {
     obstacles,
     update(time) {
@@ -194,11 +231,11 @@ function addForest(world: World3D, obstacles: Obstacle[]) {
   const r = random(2024);
   const place = (minimum: number): Point | undefined => {
     const x = (r() * 2 - 1) * (HALF_SIZE - 4), z = (r() * 2 - 1) * (HALF_SIZE - 4);
-    const nearCamp = Math.hypot(x - CAMP.x, z - CAMP.z) < 9 + minimum || Math.hypot(x - LOOKOUT.x, z - LOOKOUT.z) < 7 + minimum;
+    const inClearing = CLEARINGS.some(([place, radius]) => Math.hypot(x - place.x, z - place.z) < radius + minimum);
     // the chairlift has its own clearing, all the way up
     const underLift = Math.abs(x - 82) < 5 + minimum && z < LIFT_BOTTOM.z + 10 && z > LIFT_TOP.z - 10;
     const nearFalls = Math.abs(x - FALLS.x) < 9 && z > -64 && z < -36;
-    if (nearCamp || underLift || nearFalls || distanceToTrail(x, z) < 1 + minimum || waterLevel(x, z) > -Infinity) {
+    if (inClearing || underLift || nearFalls || distanceToTrail(x, z) < 1 + minimum || waterLevel(x, z) > -Infinity) {
       return undefined;
     }
     return { x, z };

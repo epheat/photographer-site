@@ -11,7 +11,6 @@ export class FilmCamera {
   autofocus = false;
   /** If it's off, the photo always comes out as bright as the scene, whatever the settings. */
   manualExposure = false;
-  tripod = false;
 
   get seconds(): number {
     return SHUTTER_SPEEDS[this.shutter].seconds;
