@@ -1,3 +1,5 @@
+import Phaser from "phaser";
+
 export interface ButtonConfig {
   texture?: string,
   width?: number,

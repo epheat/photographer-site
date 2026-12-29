@@ -1,6 +1,7 @@
+import Phaser from "phaser";
 import {eventBus, events} from "@/phaser/battletd/events/EventBus";
 import {abilityStrength, bossDefinitions, EnemyDefinition, enemyDefinitions, EnemyRank, EnemyTrait, EnemyType, getEnemySheet, Haste, LeaderDefinition, raidLeaderDefinitions} from "@/phaser/battletd/model/Enemies";
-import {shieldBreak} from "@/phaser/battletd/gameobjects/effects";
+import {shieldBreak, thinBar} from "@/phaser/battletd/gameobjects/effects";
 import {FOCUS_MAX_HITS} from "@/phaser/battletd/model/Synergies";
 import {Direction, directionOf} from "@/phaser/battletd/model/Common";
 import Vector2 = Phaser.Math.Vector2;
@@ -49,7 +50,7 @@ const rankScale: { [key in EnemyRank]: number } = {
 export class Monster extends Phaser.GameObjects.Container {
   public velocity: Phaser.Math.Vector2 = new Phaser.Math.Vector2();
   public readonly monster: Phaser.GameObjects.Sprite;
-  private readonly hpBar: Phaser.GameObjects.Rectangle;
+  private readonly hpBar: Phaser.GameObjects.Image;
   private readonly maxHp: number;
   private hp: number;
   public readonly castleDmg: number;
@@ -101,7 +102,7 @@ export class Monster extends Phaser.GameObjects.Container {
     this.monster.texture.setFilter(FilterMode.NEAREST);
     this.setSize(this.monster.displayWidth, this.monster.displayHeight);
     // only shown once damaged, to keep big waves readable
-    this.hpBar = this.scene.add.rectangle(0, this.monster.displayHeight / 2 + 2, this.monster.displayWidth, 2, 0xff3333)
+    this.hpBar = thinBar(this.scene, this.monster.displayHeight / 2 + 2, this.monster.displayWidth, 0xff3333)
       .setVisible(false);
     if (this.flying) {
       this.shadow = this.createShadow();
@@ -193,7 +194,11 @@ export class Monster extends Phaser.GameObjects.Container {
   /** Gets back a fraction of its full health. */
   public heal(fraction: number) {
     this.hp = Math.min(this.maxHp, this.hp + this.maxHp * fraction);
-    this.hpBar.setScale(this.hpFraction, 1);
+    this.updateHpBar();
+  }
+
+  private updateHpBar() {
+    this.hpBar.displayWidth = this.monster.displayWidth * this.hpFraction;
   }
 
   public get health(): number {
@@ -438,7 +443,8 @@ export class Monster extends Phaser.GameObjects.Container {
       return false; // already dead, e.g. two projectiles landed on the same frame
     }
     this.hp -= dmg;
-    this.hpBar.setVisible(true).setScale(this.hpFraction, 1);
+    this.hpBar.setVisible(true);
+    this.updateHpBar();
     if (this.hp <= 0) {
       eventBus.emit(events.monsterKilled, this);
       this.destroy();

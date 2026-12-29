@@ -27,16 +27,18 @@ export function createClassicMap(scene: Phaser.Scene): GameMap {
     const map = scene.make.tilemap({ key: 'classic-map', tileWidth: TILE_SIZE, tileHeight: TILE_SIZE });
     const terrain = map.addTilesetImage('terrain', 'terrain')!;
     const buildings = map.addTilesetImage('buildings', 'buildings')!;
-    const nature = map.createLayer('Nature', map.addTilesetImage('nature', 'nature')!, 0, 0)!;
+    // it can only be the other kind of layer when asked for
+    const createLayer = (name: string, tileset: Phaser.Tilemaps.Tileset) => map.createLayer(name, tileset, 0, 0) as Phaser.Tilemaps.TilemapLayer;
+    const nature = createLayer('Nature', map.addTilesetImage('nature', 'nature')!);
     const layers = [
-        map.createLayer('Base', terrain, 0, 0)!,
-        map.createLayer('Coast', terrain, 0, 0)!,
-        map.createLayer('Grass', terrain, 0, 0)!,
-        map.createLayer('Mountain', terrain, 0, 0)!,
-        map.createLayer('MountainTop', terrain, 0, 0)!,
+        createLayer('Base', terrain),
+        createLayer('Coast', terrain),
+        createLayer('Grass', terrain),
+        createLayer('Mountain', terrain),
+        createLayer('MountainTop', terrain),
         nature,
-        map.createLayer('Path', terrain, 0, 0)!,
-        map.createLayer('Castle', buildings, 0, 0)!,
+        createLayer('Path', terrain),
+        createLayer('Castle', buildings),
     ];
     const isWater = (col: number, row: number) => map.getTileAt(col, row, true, 'Base')?.index == WATER_TILE
         && map.getTileAt(col, row, true, 'Grass')?.index != FULL_GRASS_TILE;

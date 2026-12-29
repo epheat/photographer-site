@@ -103,8 +103,23 @@ export function createEffectTextures(scene: Phaser.Scene) {
 
   graphics.fillStyle(0x3a2a00).fillRect(0, 1, 13, 9);
   graphics.fillStyle(0xffd22e).fillRect(1, 6, 11, 3).fillTriangle(1, 2, 1, 7, 5, 7).fillTriangle(6.5, 1, 3, 7, 10, 7).fillTriangle(12, 2, 12, 7, 8, 7);
-  graphics.generateTexture('leader-crown', 13, 10);
+  graphics.generateTexture('leader-crown', 13, 10).clear();
+
+  // how many times a tower was combined, at twice the size to stay sharp on a daily map
+  const starPoints = Array.from({ length: 10 }, (_, i) =>
+    new Phaser.Math.Vector2(10, 10).add(new Phaser.Math.Vector2().setToPolar((i / 5 - 0.5) * Math.PI, i % 2 == 0 ? 8 : 3.6)));
+  graphics.fillStyle(0xffe14a).fillPoints(starPoints, true);
+  graphics.lineStyle(2, 0x5a3a00).lineJoin('bevel').strokePoints(starPoints, true);
+  graphics.generateTexture('tower-star', 20, 20);
   graphics.destroy();
+}
+
+/**
+ * A thin bar, to go into the container of a tower or an enemy. It is an image, because switching between images and shapes
+ * is slow to draw, and there are a lot of these.
+ */
+export function thinBar(scene: Phaser.Scene, y: number, width: number, color: number): Phaser.GameObjects.Image {
+  return scene.add.image(0, y, '__WHITE').setDisplaySize(width, 2).setTint(color);
 }
 
 type EmitterConfig = Phaser.Types.GameObjects.Particles.ParticleEmitterConfig;
@@ -136,10 +151,10 @@ const lightningSparks: EmitterConfig = {
 
 /** A jagged bolt running through each of the points in order. It re-forks a few times so that it crackles. */
 export function lightning(scene: Phaser.Scene, points: Point[]) {
-  const bolt = scene.add.graphics().setDepth(Depth.Effect).setBlendMode(Phaser.BlendModes.ADD);
+  const bolt = scene.add.graphics({ lineJoin: 'bevel' }).setDepth(Depth.Effect).setBlendMode(Phaser.BlendModes.ADD);
 
   const draw = () => {
-    const jagged: Point[] = [points[0]];
+    const jagged = [new Phaser.Math.Vector2(points[0].x, points[0].y)];
     for (let i = 1; i < points.length; i++) {
       jagged.push(...jaggedLine(points[i - 1], points[i]));
     }
@@ -156,20 +171,20 @@ export function lightning(scene: Phaser.Scene, points: Point[]) {
   points.slice(1).forEach(point => burst(scene, 'lightning', point, 5, lightningSparks));
 }
 
-function jaggedLine(from: Point, to: Point): Point[] {
+function jaggedLine(from: Point, to: Point): Phaser.Math.Vector2[] {
   const length = Phaser.Math.Distance.BetweenPoints(from, to);
   const segments = Math.max(2, Math.round(length / 9));
   const normal = { x: -(to.y - from.y) / (length || 1), y: (to.x - from.x) / (length || 1) };
-  const points: Point[] = [];
+  const points: Phaser.Math.Vector2[] = [];
   for (let i = 1; i < segments; i++) {
     const t = i / segments;
     const offset = Phaser.Math.FloatBetween(-6, 6);
-    points.push({
-      x: Phaser.Math.Linear(from.x, to.x, t) + normal.x * offset,
-      y: Phaser.Math.Linear(from.y, to.y, t) + normal.y * offset,
-    });
+    points.push(new Phaser.Math.Vector2(
+      Phaser.Math.Linear(from.x, to.x, t) + normal.x * offset,
+      Phaser.Math.Linear(from.y, to.y, t) + normal.y * offset,
+    ));
   }
-  points.push({ x: to.x, y: to.y });
+  points.push(new Phaser.Math.Vector2(to.x, to.y));
   return points;
 }
 
@@ -345,9 +360,9 @@ export function darkenSky(scene: Phaser.Scene, duration: number) {
 /** Lightning that comes straight down on each of the points. */
 export function skyLightning(scene: Phaser.Scene, points: Point[]) {
   // all of it in one object, because there can be an enemy on every one of a lot of points
-  const bolts = scene.add.graphics().setDepth(Depth.Effect).setBlendMode(Phaser.BlendModes.ADD);
+  const bolts = scene.add.graphics({ lineJoin: 'bevel' }).setDepth(Depth.Effect).setBlendMode(Phaser.BlendModes.ADD);
   points.forEach(point => {
-    const from = { x: point.x + Phaser.Math.Between(-25, 25), y: point.y - 150 };
+    const from = new Phaser.Math.Vector2(point.x + Phaser.Math.Between(-25, 25), point.y - 150);
     const jagged = [from, ...jaggedLine(from, point)];
     bolts.lineStyle(7, 0x3a7bff, 0.3).strokePoints(jagged);
     bolts.lineStyle(3, 0x7fc4ff, 0.8).strokePoints(jagged);

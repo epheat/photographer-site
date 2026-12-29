@@ -1,7 +1,7 @@
 import Phaser from "phaser";
 import { Monster } from "@/phaser/battletd/gameobjects/Monster";
 import GameScene from "@/phaser/battletd/scenes/GameScene";
-import { BlastColors, Depth, explosion, fireColors, goldColors, iceColors, levelUp, lightning, lobShell, plasmaTrail, sawSparks, shieldBlock, sporeColors } from "@/phaser/battletd/gameobjects/effects";
+import { BlastColors, Depth, explosion, fireColors, goldColors, iceColors, levelUp, lightning, lobShell, plasmaTrail, sawSparks, shieldBlock, sporeColors, thinBar } from "@/phaser/battletd/gameobjects/effects";
 import {
   AttackTowerDefinition,
   projectileSpriteInfos,
@@ -46,7 +46,7 @@ interface Blade {
 export class Tower extends PlacedTower {
   /** Shots can land after the tower is gone, when it doesn't have a scene anymore. */
   protected readonly gameScene: GameScene;
-  private readonly reloadIndicator: Phaser.GameObjects.Rectangle;
+  private readonly reloadIndicator: Phaser.GameObjects.Image;
   protected readonly towerDefinition: AttackTowerDefinition;
   private readonly projectiles: Phaser.Physics.Arcade.Group;
   private readonly collider: Phaser.Physics.Arcade.Collider;
@@ -142,9 +142,8 @@ export class Tower extends PlacedTower {
     }
   }
 
-  protected createReloadIndicator(): Phaser.GameObjects.Rectangle {
-    return this.scene.add.rectangle(0, this.towerSprite.displayHeight / 2 + 1, this.towerSprite.displayWidth, 2, 0xffffff)
-      .setVisible(false);
+  protected createReloadIndicator(): Phaser.GameObjects.Image {
+    return thinBar(this.scene, this.towerSprite.displayHeight / 2 + 1, this.towerSprite.displayWidth, 0xffffff).setVisible(false);
   }
 
   // should be called every frame. To do this, add towers to a group with runChildUpdate=true
@@ -232,7 +231,7 @@ export class Tower extends PlacedTower {
     }
     this.reloading = true;
     this.reloadIndicator.setVisible(true);
-    this.reloadIndicator.setScale(1);
+    this.reloadIndicator.displayWidth = this.towerSprite.displayWidth;
 
     this.reloadTween = this.scene.tweens.add({
       targets: this.reloadIndicator,

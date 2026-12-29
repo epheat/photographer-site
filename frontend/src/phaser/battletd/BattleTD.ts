@@ -34,9 +34,6 @@ export function launch(containerId: string, gameState: BattleTDGameState, simula
             // only react to presses on the map itself, not to clicks on the shop or bench around it
             windowEvents: false,
         },
-        // They reserve about 70 canvases worth of graphics memory, even when unused. That is too much for phones.
-        disablePreFX: true,
-        disablePostFX: true,
         physics: {
             default: 'arcade',
             arcade: {
