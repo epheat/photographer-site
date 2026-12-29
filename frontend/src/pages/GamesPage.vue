@@ -23,18 +23,27 @@
         <p class="game-description">A photo scavenger hunt around Mukilteo, WA. Track down each spot on the list, take a photo (a selfie, preferably), and rack up points for the harder finds. Running the weekend of July 15th, 2027. Requires an account to play.</p>
       </div>
     </div>
+    <SnapLink v-if="isDevSite" class="game-container" @click="onClickGame('snap')" />
 
     <Footer></Footer>
   </div>
 </template>
 
 <script>
+import { defineAsyncComponent } from 'vue';
 import Footer from '../components/Footer.vue';
+import { isDevSite } from '@/utils/stage';
+
+// still in development, so it's not on the live site
+const devGames = isDevSite ? { SnapLink: defineAsyncComponent(() => import('@/components/snap/SnapLink.vue')) } : {};
 
 export default {
   name: "GamesPage",
   props: {
 
+  },
+  data() {
+    return { isDevSite };
   },
   methods: {
     onClickGame(name) {
@@ -43,6 +52,7 @@ export default {
   },
   components: {
     Footer,
+    ...devGames,
   }
 }
 </script>

@@ -118,6 +118,7 @@ export class PSWebsiteStack extends Stack {
                       VUE_APP_COGNITO_USERPOOL_ID: "us-east-1_TLQmyLdLo",
                       VUE_APP_COGNITO_CLIENT_ID: props.userPoolClientId,
                       VUE_APP_API_ENDPOINT: props.apiEndpoint,
+                      VUE_APP_STAGE: props.domain as string,
                     },
                     cwd: frontendEntry,
                     stdio: 'inherit',
@@ -148,6 +149,9 @@ export class PSWebsiteStack extends Stack {
               VUE_APP_COGNITO_USERPOOL_ID: "us-east-1_TLQmyLdLo",
               VUE_APP_COGNITO_CLIENT_ID: props.userPoolClientId,
               VUE_APP_API_ENDPOINT: props.apiEndpoint,
+              // Games that are still in development are only part of the Dev build (see
+              // frontend/src/utils/stage.ts).
+              VUE_APP_STAGE: props.domain as string,
             },
           }
         }

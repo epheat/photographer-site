@@ -12,6 +12,7 @@ import MukHuntPage from "@/pages/MukHuntPage.vue";
 import RecipeListPage from "@/pages/recipes/RecipeListPage.vue";
 import RecipePage from "@/pages/recipes/RecipePage.vue";
 import RecipeEditorPage from "@/pages/recipes/RecipeEditorPage.vue";
+import { isDevSite } from "@/utils/stage";
 
 // annotated rather than inferred: without this, TS tries to unify the option types of every page
 // component into one union, and adding or changing a component's shape can make the whole array
@@ -29,6 +30,8 @@ const routes: RouteRecordRaw[] = [
   { path: '/games/FantasySurvivor', component: SurvivorGamePage },
   { path: '/games/BattleTD', component: BattleTDPage },
   { path: '/games/MukHunt', component: MukHuntPage },
+  // still in development. It's a separate download, which the live site doesn't have
+  ...(isDevSite ? [{ path: '/games/snap', component: () => import("@/pages/SnapPage.vue") }] : []),
   { path: '/music', component: MusicPage },
   { path: '/auth/:flowRoute', component: AuthPage, props: true },
 ]
