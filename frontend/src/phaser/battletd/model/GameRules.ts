@@ -69,7 +69,7 @@ export function dailyChallengeRules(day: string): GameRules {
     }
     const random = new Random(number);
     const theme = themeForDay(number);
-    const rules = pickRules(random);
+    const rules = pickRules(random, day);
     const synergies = random.shuffle(Object.values(SynergyId)).slice(0, SYNERGIES_PER_DAY).sort();
     return {
         daily: { day, theme, rules, seed: random.nextInt(2 ** 31) },
@@ -97,9 +97,10 @@ function themeOrder(round: number): ThemeId[] {
     return new Random(round).shuffle(Object.values(ThemeId));
 }
 
-function pickRules(random: Random): DailyRuleId[] {
+function pickRules(random: Random, day: string): DailyRuleId[] {
+    const available = Object.values(DailyRuleId).filter(rule => day >= (dailyRules[rule].since ?? ""));
     const picked: DailyRuleId[] = [];
-    for (const rule of random.shuffle(Object.values(DailyRuleId))) {
+    for (const rule of random.shuffle(available)) {
         if (picked.length < RULES_PER_DAY && picked.every(other => dailyRules[other].kind != dailyRules[rule].kind)) {
             picked.push(rule);
         }

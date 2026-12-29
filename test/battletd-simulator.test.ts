@@ -1,4 +1,5 @@
-import { classicRules } from '@/phaser/battletd/model/GameRules';
+import { combineRules, DailyRuleId } from '@/phaser/battletd/model/DailyRules';
+import { classicRules, GameRules } from '@/phaser/battletd/model/GameRules';
 import { BattleTDGameSimulator } from '@/phaser/battletd/model/GameSimulator';
 import { bossesInWave } from '@/phaser/battletd/model/GameRules';
 import { RelicId, relicSynergies } from '@/phaser/battletd/model/Relics';
@@ -15,10 +16,12 @@ describe('interest', () => {
 });
 
 describe('moving a tower', () => {
-  const setUp = () => {
-    const state = new BattleTDGameState(classicRules, true);
+  const setUp = (rules: GameRules = classicRules) => {
+    const state = new BattleTDGameState(rules, true);
     state.mapState.towers = { '1,1': tower(1), '2,2': tower(2) };
-    return { state, simulator: new BattleTDGameSimulator(state) };
+    const simulator = new BattleTDGameSimulator(state);
+    simulator.update(0, 16); // into the first shopping break
+    return { state, simulator };
   };
 
   test('takes it to a free tile', () => {
@@ -30,6 +33,19 @@ describe('moving a tower', () => {
   test.each([['1,1', '2,2'], ['1,1', '1,1'], ['4,4', '3,3']])('from %s to %s changes nothing', (from, to) => {
     const { state, simulator } = setUp();
     expect(simulator.moveTower(from, to)).toBe(false);
+    expect(state.mapState.towers).toEqual({ '1,1': tower(1), '2,2': tower(2) });
+  });
+
+  test('is never possible on a day that rules it out', () => {
+    const { state, simulator } = setUp({ ...classicRules, modifiers: combineRules([DailyRuleId.SetInStone]) });
+    expect(simulator.moveTower('1,1', '3,3')).toBe(false);
+    expect(state.mapState.towers).toEqual({ '1,1': tower(1), '2,2': tower(2) });
+  });
+
+  test('is not possible during a battle', () => {
+    const { state, simulator } = setUp();
+    simulator.skipCooldown();
+    expect(simulator.moveTower('1,1', '3,3')).toBe(false);
     expect(state.mapState.towers).toEqual({ '1,1': tower(1), '2,2': tower(2) });
   });
 });

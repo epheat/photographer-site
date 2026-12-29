@@ -153,6 +153,7 @@ export interface EnemySheet {
 const standardRows = [Direction.DOWN, Direction.UP, Direction.RIGHT, Direction.LEFT];
 const standardSheet: EnemySheet = { frameSize: 16, columns: 5, walkStart: 1, walkFrames: 4, rows: standardRows };
 
+const leftBeforeRightRows = [Direction.DOWN, Direction.UP, Direction.LEFT, Direction.RIGHT];
 const leftFirstRows = [Direction.DOWN, Direction.LEFT, Direction.RIGHT, Direction.UP];
 
 /** A sheet with nothing but the walk cycle in it. */
@@ -177,7 +178,7 @@ export function getEnemySheet(enemyType: EnemyType): EnemySheet {
         case EnemyType.TanDragon:
         case EnemyType.BronzeDragon:
         case EnemyType.WhiteDragon:
-            return { frameSize: 32, columns: 4, walkStart: 0, walkFrames: 4, rows: [Direction.DOWN, Direction.UP, Direction.LEFT, Direction.RIGHT] };
+            return { frameSize: 32, columns: 4, walkStart: 0, walkFrames: 4, rows: leftBeforeRightRows };
         case EnemyType.GreenSlimelet:
         case EnemyType.GreenSlime:
         case EnemyType.GreenSlimeKing:
@@ -187,11 +188,14 @@ export function getEnemySheet(enemyType: EnemyType): EnemySheet {
             return walkOnly(6);
         case EnemyType.Crab:
         case EnemyType.KingCrab:
-            return walkOnly(3);
+            return walkOnly(3, 16, [Direction.UP, Direction.DOWN, Direction.LEFT, Direction.RIGHT]);
         case EnemyType.Turtle:
             return walkOnly(2);
         case EnemyType.Fish:
             return walkOnly(1);
+        case EnemyType.Viking:
+        case EnemyType.Ronin:
+            return walkOnly(4, 16, leftBeforeRightRows);
         case EnemyType.Orc1:
         case EnemyType.Orc2:
         case EnemyType.Orc3:

@@ -261,13 +261,16 @@ export default class GameScene extends Phaser.Scene {
     update(time: number, delta: number) {
         this.components.update(delta);
 
-        const { waveState } = this.gameSimulator.gameState;
+        const { playerState, waveState } = this.gameSimulator.gameState;
         const phaseBefore = waveState.phase;
         this.highlightCopies();
         this.applyWealth();
         this.gameSimulator.update(time, delta);
         if (phaseBefore == WavePhase.BattlePhase && waveState.phase == WavePhase.BuyPhase) {
             this.refreshTowers(); // some of them grow every round
+        }
+        if (playerState.movingTile != undefined && !this.gameSimulator.canMoveTowers) {
+            this.cancelDrag(); // the battle started in the middle of it
         }
 
         if (this.gameSimulator.isGameOver) {
@@ -697,7 +700,7 @@ export default class GameScene extends Phaser.Scene {
         const point = this.toMapPoint(at);
         const tile = point && this.towerNear(point);
         // with something else in hand, this is a press to put that down
-        if (tile == undefined || playerState.selectedCard != undefined || playerState.aimingSpell || this.gameSimulator.isGameOver) {
+        if (tile == undefined || playerState.selectedCard != undefined || playerState.aimingSpell || !this.gameSimulator.canMoveTowers) {
             return;
         }
         this.pickedUp = true;
