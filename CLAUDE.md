@@ -47,7 +47,7 @@ Located in `lib/lambda/`:
 Vue 3 app in `frontend/` using Vue Router with hash history. Key directories:
 - `src/pages/` - Route components (Home, Posts, Games, Survivor, BattleTD, Auth, Editor)
 - `src/components/` - Reusable Vue components
-- `src/phaser/` - Phaser 3 game code (BattleTD tower defense)
+- `src/phaser/` - Phaser 4 game code (BattleTD tower defense, and snap, a 3D photography game that's only on the dev site, see `docs/snap.md`)
 - `src/auth/` - Authentication utilities
 
 Authentication is handled via AWS Amplify connecting to Cognito. The API endpoint and Cognito IDs are configured in `main.ts` and injected as environment variables during build.
