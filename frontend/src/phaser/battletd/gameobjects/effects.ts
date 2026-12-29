@@ -175,17 +175,20 @@ function jaggedLine(from: Point, to: Point): Point[] {
 
 export interface BlastColors {
   readonly ring: number,
+  /** The edge of the ring. Pale yellow, if left out. */
+  readonly edge?: number,
   readonly particles: number[],
 }
 export const fireColors: BlastColors = { ring: 0xffa630, particles: [0xfff0b0, 0xffa630, 0xe0482a, 0x5a4a44] };
 export const sporeColors: BlastColors = { ring: 0xa8d84a, particles: [0xe6ffb0, 0xa8d84a, 0x7a4a9c] };
 
+export const iceColors: BlastColors = { ring: 0x9fe4ff, edge: 0xe6f8ff, particles: [0xffffff, 0xbdeeff, 0x6fc1ff] };
 export const goldColors: BlastColors = { ring: 0xffd23a, particles: [0xfff6c0, 0xffd23a, 0xc9761a] };
 
 /** A blast whose ring grows to exactly the splash radius, so what you see is what gets hit. */
 export function explosion(scene: Phaser.Scene, at: Point, radius: number, colors: BlastColors = fireColors) {
   const ring = scene.add.circle(at.x, at.y, radius, colors.ring, 0.45)
-    .setStrokeStyle(2, 0xfff0b0)
+    .setStrokeStyle(2, colors.edge ?? 0xfff0b0)
     .setDepth(Depth.Effect)
     .setScale(0.2);
   scene.tweens.add({

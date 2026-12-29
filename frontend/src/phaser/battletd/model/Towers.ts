@@ -126,7 +126,7 @@ export interface TowerProjectile {
     readonly lifespan?: number,
     readonly drag?: number,
     readonly growth?: number,
-    /** Lobbed projectiles only: everything within this many pixels of the landing point takes damage. */
+    /** Everything within this many pixels of the impact takes damage. Not for piercing or chaining projectiles. */
     readonly splashRadius?: number,
     /** How lightning arcs onward from the first enemy hit. */
     readonly chain?: ChainEffect,
@@ -456,7 +456,7 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
     },
     [TowerId.IceCrystal]: {
         towerId: TowerId.IceCrystal,
-        description: "Ice shards slow a lot",
+        description: "Ice shards shatter and slow",
         synergies: [SynergyId.Water],
         reloadTime: 1100,
         range: 110,
@@ -465,6 +465,7 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
             size: 4,
             speed: 300,
             impactDamage: 38,
+            splashRadius: 22,
             slow: { factor: 0.4, duration: 1500 },
         },
     },

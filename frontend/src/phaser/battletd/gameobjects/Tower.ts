@@ -1,7 +1,7 @@
 import Phaser from "phaser";
 import { Monster } from "@/phaser/battletd/gameobjects/Monster";
 import GameScene from "@/phaser/battletd/scenes/GameScene";
-import { BlastColors, Depth, explosion, fireColors, goldColors, levelUp, lightning, lobShell, plasmaTrail, sawSparks, shieldBlock, sporeColors } from "@/phaser/battletd/gameobjects/effects";
+import { BlastColors, Depth, explosion, fireColors, goldColors, iceColors, levelUp, lightning, lobShell, plasmaTrail, sawSparks, shieldBlock, sporeColors } from "@/phaser/battletd/gameobjects/effects";
 import {
   AttackTowerDefinition,
   projectileSpriteInfos,
@@ -25,6 +25,7 @@ const LIGHTNING_SOAK_FACTOR = 2;
 const blastColors: { [key in ProjectileType]?: BlastColors } = {
   [ProjectileType.Spore]: sporeColors,
   [ProjectileType.MoltenGold]: goldColors,
+  [ProjectileType.Ice]: iceColors,
   [ProjectileType.Coin]: goldColors,
 };
 
@@ -521,7 +522,10 @@ export class Tower extends PlacedTower {
     } else {
       shot.destroy();
     }
-    if (this.towerDefinition.projectile.chain) {
+    const { chain, splashRadius } = this.towerDefinition.projectile;
+    if (splashRadius) {
+      this.blast(new Phaser.Math.Vector2(target.x, target.y), splashRadius, damage);
+    } else if (chain) {
       const struck = this.chainFrom(target);
       if (struck.length > 1) {
         lightning(this.scene, struck.map(({ x, y }) => ({ x, y })));
