@@ -323,7 +323,7 @@ describe('playing a tower', () => {
   test('is described the way it works', () => {
     const describe = (towerId: TowerId, strength?: number) => describeOnPlay(towerDefinitions[towerId].onPlay!, strength);
     expect(describe(TowerId.ScribesQuill)).toBe('On play: +15% speed to a Magic tower');
-    expect(describe(TowerId.StoneWell, 2)).toBe('On play: +80% speed to a Water tower for 2 rounds');
+    expect(describe(TowerId.Campfire, 2)).toBe('On play: +50% damage to a random tower for 3 rounds');
     expect(describe(TowerId.MoonMirror)).toBe('On play: copies a random tower on your bench');
     expect(describe(TowerId.MoonMirror, 2)).toBe('On play: copies a random tower on your bench twice');
     expect(describe(TowerId.WarDrum)).toBe('On play: +5% speed to all towers');

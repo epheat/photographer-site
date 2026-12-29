@@ -12,7 +12,6 @@
       <span>Level {{ level }} ({{ progress }})</span>
       <span v-if="support">Nearby: {{ describeGains(auraOf(tower, gameState.playerState.selectedTile, gameState)) }}</span>
       <span v-else>{{ Math.round(stats.damage) }} damage, {{ rate }}, {{ range }} range{{ stats.hitsFlying ? "" : ", ground only" }}</span>
-      <span v-if="huntsLeaders">Aims at bosses, then raid leaders</span>
       <span v-if="details">{{ details }}</span>
       <span v-if="onPlay" class="on-play">{{ onPlay }}</span>
       <span v-if="champion">{{ champion }}</span>
@@ -34,7 +33,7 @@ import { GameState, TowerInstance } from "@/phaser/battletd/model/GameState";
 import { towerLimit } from "@/phaser/battletd/model/Relics";
 import { towerSynergies } from "@/phaser/battletd/model/Cards";
 import { describeGains, describeOnPlay, onPlayStrength } from "@/phaser/battletd/model/OnPlay";
-import { AbilityId, isRipe, isSupport, SynergyId, targetsLeadersFirst, towerDefinitions } from "@/phaser/battletd/model/Towers";
+import { isRipe, isSupport, SynergyId, towerDefinitions } from "@/phaser/battletd/model/Towers";
 import {
   auraOf, championBonus, COPIES_TO_COMBINE, countCopies, levelForXp, MAX_LEVEL, MAX_STARS, sellValue, strongestTower, TowerContext, towerContext, TowerStats, towerStats, xpForLevel
 } from "@/phaser/battletd/model/Upgrades";
@@ -77,12 +76,6 @@ export default defineComponent({
     },
     support(): boolean {
       return isSupport(towerDefinitions[this.tower!.towerId]);
-    },
-    /** A storm doesn't have to choose. */
-    huntsLeaders(): boolean {
-      const { towerId } = this.tower!;
-      const definition = towerDefinitions[towerId];
-      return !isSupport(definition) && definition.ability != AbilityId.Storm && targetsLeadersFirst(towerId);
     },
     /** What it gets from the support towers around it. */
     boost(): string {

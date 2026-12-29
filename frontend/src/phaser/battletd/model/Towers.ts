@@ -828,17 +828,17 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
     },
     [TowerId.StoneWell]: {
         towerId: TowerId.StoneWell,
-        description: "Splashes slow enemies",
+        description: "Slowing splashes in all directions",
         synergies: [SynergyId.Water],
-        onPlay: { target: { synergy: SynergyId.Water }, fireRate: 0.4, rounds: 2 },
-        reloadTime: 900,
-        range: 100,
+        reloadTime: 1200,
+        range: 90,
         projectile: {
             type: ProjectileType.Water,
             size: 4,
             speed: 240,
-            impactDamage: 27,
-            slow: { factor: 0.2, duration: 1000 },
+            impactDamage: 14,
+            volley: { count: 8, spread: 360 },
+            slow: { factor: 0.25, duration: 1200 },
         },
     },
     [TowerId.TollGate]: {
@@ -852,7 +852,7 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
             size: 4,
             speed: 280,
             impactDamage: 30,
-            tossChance: 0.2,
+            tossChance: 0.45,
         },
     },
     [TowerId.SpearTrap]: {

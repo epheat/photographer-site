@@ -23,7 +23,7 @@ export interface MonsterProps {
 const ROOT_MILLIS = 900;
 const ROOT_IMMUNITY_MILLIS = 2500;
 /** Thrown into the air. Coming down takes as long as going up. */
-const TOSS = { millis: 700, height: 18 };
+const TOSS = { millis: 700, height: 18, immunityMillis: 1200 };
 const BURN_TICK_MILLIS = 400;
 const BURN_PER_TICK = 0.3;
 const BOSS_SLOW_RESISTANCE = 0.5;
@@ -282,7 +282,7 @@ export class Monster extends Phaser.GameObjects.Container {
   public toss() {
     if (this.rootImmunity <= 0 && !this.isBoss && this.trait != EnemyTrait.Swift) {
       this.tossRemaining = TOSS.millis;
-      this.rootImmunity = TOSS.millis + ROOT_IMMUNITY_MILLIS;
+      this.rootImmunity = TOSS.millis + TOSS.immunityMillis;
       this.shadow ??= this.createShadow();
       this.shadow.setVisible(true);
     }
