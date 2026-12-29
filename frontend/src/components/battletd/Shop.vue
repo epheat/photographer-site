@@ -154,7 +154,7 @@ export default defineComponent({
   grid-template-columns: 1fr 122px 164px;
   align-items: center;
   gap: 8px;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
 }
 
 @container battletd (max-width: 560px) {
@@ -166,13 +166,46 @@ export default defineComponent({
     gap: 6px;
     margin-bottom: 8px;
 
-    // the controls of the shop itself first, and then everything about levels
-    .title { order: 1; }
-    .pair { order: 2; }
-    .player-level { order: 3; }
-    .buy-xp { order: 4; }
-    .odds { order: 5; }
-    .refresh { order: 6; }
+    // the controls of the shop itself first, and then everything about levels in the height of one button
+    grid-template-areas: "refresh pair" "level buy-xp" "odds buy-xp";
+    .refresh { grid-area: refresh; }
+    .pair { grid-area: pair; }
+    .player-level { grid-area: level; }
+    .buy-xp { grid-area: buy-xp; }
+    .odds { grid-area: odds; }
+
+    .player-level {
+      font-size: 13px;
+      line-height: 16px;
+    }
+    .xp-bar {
+      height: 14px;
+      margin-right: 0;
+      font-size: 11px;
+      line-height: 14px;
+    }
+    .odds {
+      height: 16px;
+      margin-top: -3px;
+      border-radius: 5px;
+      font-size: 11px;
+      line-height: 16px;
+    }
+    .title {
+      display: contents;
+
+      h2 { display: none; }
+    }
+    .notice {
+      position: absolute;
+      top: -4px;
+      left: 50%;
+      z-index: 3;
+      padding: 1px 8px;
+      border-radius: 8px;
+      background-color: var(--td-surface);
+      transform: translateX(-50%);
+    }
   }
 }
 
@@ -267,7 +300,7 @@ export default defineComponent({
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  min-height: 262px;
+  min-height: 220px;
   padding: 4px 2px;
   border: 1px dashed var(--td-border);
   border-radius: 12px;

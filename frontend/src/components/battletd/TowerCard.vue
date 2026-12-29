@@ -9,10 +9,11 @@
   >
     <div v-if="purchaseResult" class="trail" :class="purchaseResult" />
     <div class="tower-image">
-      <TowerSprite :towerId="card.towerId" :scale="compact ? 2.5 : 4" />
+      <TowerSprite :towerId="card.towerId" :scale="compact ? 2.5 : 3" />
       <Confetti v-if="celebrating" :count="stars == 2 ? 18 : 42" :reach="stars == 2 ? 80 : 150" />
       <div class="stars" v-if="stars > 1">{{ "★".repeat(stars) }}</div>
       <div class="level" v-if="level > 1">{{ level }}</div>
+      <div class="owned" v-if="owned > 0" :aria-label="`${owned} owned`">x{{ owned }}</div>
     </div>
     <template v-if="!compact">
       <div class="name">{{ card.towerId }}</div>
@@ -20,7 +21,6 @@
         <SynergyIcon v-for="synergy in synergies" :key="synergy" :synergy="synergy" />
       </div>
       <div class="description">{{ description }}</div>
-      <div class="owned">{{ owned > 0 ? `${owned} owned` : "" }}</div>
       <dl class="stats">
         <div v-for="(value, name) in stats" :key="name"><dt>{{ name }}</dt><dd>{{ value }}</dd></div>
       </dl>
@@ -286,7 +286,7 @@ export default defineComponent({
   display: flex;
   justify-content: center;
   align-items: center;
-  padding: 10px 0;
+  padding: 4px 0;
   border-radius: 8px;
   background-color: var(--rarity);
 
@@ -306,10 +306,9 @@ export default defineComponent({
   paint-order: stroke fill;
 }
 
-.level {
+.level, .owned {
   position: absolute;
   top: 0;
-  left: 0;
   min-width: 14px;
   padding: 1px 2px;
   border-radius: 6px;
@@ -317,31 +316,37 @@ export default defineComponent({
   color: white;
   font-size: 11px;
 }
-
-.name {
-  margin-top: 8px;
-  font-size: 15px;
+.level {
+  left: 0;
+}
+.owned {
+  right: 0;
+  color: var(--td-accent);
+  font-size: 12px;
   font-weight: 700;
 }
 
+.name {
+  margin-top: 6px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+// next to the image
 .synergies {
+  position: absolute;
+  top: 9px;
+  left: 9px;
   display: flex;
-  justify-content: center;
-  gap: 4px;
-  margin: 6px 0;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .description {
-  min-height: 30px;
+  min-height: 45px;
+  margin-top: 2px;
   color: var(--td-muted);
   font-size: 12px;
-}
-
-.owned {
-  height: 16px;
-  color: var(--td-accent);
-  font-size: 12px;
-  font-weight: 600;
 }
 
 .stats {
@@ -368,7 +373,7 @@ export default defineComponent({
     padding: 4px;
 
     .tower-image {
-      padding: 4px 0;
+      padding: 2px 0;
     }
     .name {
       display: flex;
@@ -379,7 +384,12 @@ export default defineComponent({
       font-size: 13px;
       line-height: 1.1;
     }
+    // no room for them next to the image
     .synergies {
+      position: static;
+      flex-direction: row;
+      justify-content: center;
+      gap: 4px;
       margin: 4px 0;
     }
     .description, .stats {
@@ -391,6 +401,13 @@ export default defineComponent({
     .stats {
       margin: 2px 0 6px;
     }
+  }
+}
+
+@container battletd (max-width: 380px) {
+  .battletd-tower-card:not(.compact) .stats {
+    margin: 0 0 4px;
+    font-size: 10px;
   }
 }
 
