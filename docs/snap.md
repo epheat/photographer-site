@@ -12,10 +12,37 @@ It's at `/games/snap`, only on dev.evanheaton.com and local dev servers. See "De
 - Shutter speed does what it does on a real camera: moving things blur and mix, like a waterfall, or wildlife crossing the frame. Aperture is configurable for now. Whether it stays in the game is undecided.
 - The camera can also capture things that aren't visible under normal circumstances. How that fits the story is undecided.
 - A time loop: the player returns to camp every night and wakes up again the same morning. Major events unfold each day, like a tree falling down, which block paths or open new ones. The player may be able to cause events, through the environment or the wildlife.
-- The goal is to take photos of rare species and phenomena, to uncover the story. The story still needs work.
+- The goal is to take photos of rare species and phenomena, to uncover the story. See "Story".
 - A simple, mountainous, forested alpine area with some lakes and exposed trails, and a chairlift to a higher area, a bit like Big Walk.
 - Looks: somewhat like Queen's Domain. Simple models and textures, with a pixel art filter on top for a retro look.
 - Made in Phaser 4.
+
+## Story
+
+**Evan's direction (2026-12-29)**
+- Slight horror vibes, from the atmosphere only. No jump scares.
+- People have been disappearing in this area lately. The main character is there to look for an explanation. A cryptid, maybe?
+- Later, it turns out that the people have been turning into the animals that live there.
+- So some animals are really main characters, and need more personality and uniqueness than the rest.
+
+**Suggestions, for Evan to pick from or throw out.** None of this is decided or built.
+
+How the camera tells it: an ordinary photo shows an animal. The right photo shows who it was, such as a person's shadow behind a deer at dusk, or a standing figure in a long exposure of an animal that holds still. The player finds missing person posters at camp, and matches photos to them.
+
+Each character has a habit that no animal would have, so that the player notices something is off before knowing why:
+
+| Animal | Was | What gives them away |
+| --- | --- | --- |
+| Marmot at the top of the lift | The lift operator | Whistles just before each chair arrives. The lift still runs, and nobody else is there to run it. |
+| Fox at the lookout | The fire lookout | Walks the same round every hour, and stops to face each compass direction. |
+| Buck in the forest | A volunteer from the search party | Walks in straight lines, back and forth, as if searching a grid. Never grazes. |
+| Hare near the camp | A child who was camping here | Isn't afraid. Comes to the tent at night, and sits on the empty side of the fire. |
+| Eagle over the lake | The first to disappear | Always circles the same spot. Something lies at the bottom there. |
+| Pale elk | The cryptid that everyone blames | Only the camera sees it. It may be the cause, or the only one trying to warn people. |
+
+The other animals stay ordinary, which makes these stand out.
+
+How the horror could grow: the forest gets quieter with each loop, the animals start looking at the player rather than running, and a small thing about the player's own shadow or hands changes each morning. The loop could be how long the change takes, starting over each time.
 
 ## What's in the first version
 
@@ -31,7 +58,7 @@ It's at `/games/snap`, only on dev.evanheaton.com and local dev servers. See "De
 
 ## Open questions
 
-- The story: who is the player, why does the day repeat, and what do the photos uncover?
+- The story: what turns people into animals, and can it be undone? Is the player changing too? Why does the day repeat? Who is the player to the people who are missing?
 - Do photos survive the loop within the story? Now they do.
 - Does aperture stay? And is manual exposure fun, or only for camera people?
 - Is film limited, such as 36 photos a day?
