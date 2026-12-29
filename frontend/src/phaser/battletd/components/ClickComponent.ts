@@ -1,3 +1,4 @@
+import Phaser from "phaser";
 import ComponentSystem, { IComponent } from "@/phaser/battletd/system/ComponentSystem";
 
 export default class ClickComponent implements IComponent {

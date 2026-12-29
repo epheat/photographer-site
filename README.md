@@ -10,7 +10,7 @@ Live at **evanheaton.com** · API at **api.evanheaton.com**
 
 | Layer | Tech |
 |---|---|
-| Frontend | Vue 3, Vue Router, Phaser 3, AWS Amplify |
+| Frontend | Vue 3, Vue Router, Phaser 4, AWS Amplify |
 | Backend | AWS Lambda (Node.js/TypeScript) |
 | API | API Gateway HTTP API |
 | Auth | Amazon Cognito |
@@ -46,7 +46,7 @@ Live at **evanheaton.com** · API at **api.evanheaton.com**
 
 - **Blog** — markdown posts stored in DynamoDB, rendered with `marked`
 - **Fantasy Survivor** — predictions, leaderboard, and inventory system
-- **BattleTD** — Phaser 3 tower defense game
+- **BattleTD** — Phaser 4 tower defense game
 - **Recipes** — recipe editor with draggable ingredient sections
 - **Image management** — S3-backed uploads with metadata indexing
 

@@ -459,6 +459,7 @@ export default class GameScene extends Phaser.Scene {
     private drawMap() {
         this.mapImage.clear();
         this.map.layers.forEach(layer => this.mapImage.draw(layer));
+        this.mapImage.render();
     }
 
     private createPlacementPreview() {

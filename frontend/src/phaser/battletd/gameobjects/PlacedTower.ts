@@ -108,14 +108,14 @@ export abstract class PlacedTower extends Phaser.GameObjects.Container {
     return this.frozenRemaining > 0;
   }
 
-  private createStars(): Phaser.GameObjects.Star[] {
+  private createStars(): Phaser.GameObjects.Image[] {
     const { stars } = this.instance;
     if (stars == 1) {
       return [];
     }
     const y = -this.towerSprite.displayHeight / 2 - 2;
     return Array.from({ length: stars }, (_, i) =>
-      this.scene.add.star((i - (stars - 1) / 2) * 7, y, 5, 1.8, 4, 0xffe14a).setStrokeStyle(1, 0x5a3a00));
+      this.scene.add.image((i - (stars - 1) / 2) * 7, y, 'tower-star').setScale(0.5));
   }
 
   /** Changes while the tower grows. */
