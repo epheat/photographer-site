@@ -101,6 +101,13 @@ describe('a saved game', () => {
     }
   });
 
+  test('still has the mines that nothing has stepped on', () => {
+    const simulator = playTo(2, classicRules);
+    const mines = [{ x: 10, y: 20 }, { x: 30, y: 40 }];
+    simulator.gameState.mapState.towers['1,1'].mines = mines;
+    expect(reload(simulator.save(), classicRules).gameState.mapState.towers['1,1'].mines).toEqual(mines);
+  });
+
   test('can only be made after a wave', () => {
     const simulator = new BattleTDGameSimulator(new BattleTDGameState(classicRules, true));
     const saves: [number, number][] = [];

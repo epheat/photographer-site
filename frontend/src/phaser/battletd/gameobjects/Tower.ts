@@ -15,7 +15,7 @@ import { SpriteInfo } from "@/phaser/battletd/model/Common";
 import FilterMode = Phaser.Textures.FilterMode;
 import ArcadePhysicsCallback = Phaser.Types.Physics.Arcade.ArcadePhysicsCallback;
 
-const DOUBLE_ATTACK_DELAY_MILLIS = 120;
+export const DOUBLE_ATTACK_DELAY_MILLIS = 120;
 /** Damage at the very edge of a blast, compared to its center. */
 const EDGE_DAMAGE = 0.3;
 /** Damage of burning ground every time it hurts, compared to the blast that caused it. */
@@ -24,6 +24,7 @@ const LIGHTNING_SOAK_FACTOR = 2;
 const blastColors: { [key in ProjectileType]?: BlastColors } = {
   [ProjectileType.Spore]: sporeColors,
   [ProjectileType.MoltenGold]: goldColors,
+  [ProjectileType.Coin]: goldColors,
 };
 
 /** How far ahead of an enemy a saw blade comes down, in seconds. */
@@ -41,15 +42,21 @@ interface Blade {
 
 /** A tower that attacks. */
 export class Tower extends PlacedTower {
+  /** Shots can land after the tower is gone, when it doesn't have a scene anymore. */
+  protected readonly gameScene: GameScene;
   private readonly reloadIndicator: Phaser.GameObjects.Rectangle;
-  private readonly towerDefinition: AttackTowerDefinition;
+  protected readonly towerDefinition: AttackTowerDefinition;
   private readonly projectiles: Phaser.Physics.Arcade.Group;
   private readonly collider: Phaser.Physics.Arcade.Collider;
   private blades: Blade[] = [];
   private reloading: boolean = false;
+  private reloadTween?: Phaser.Tweens.Tween;
+  private surge = { fireRate: 0, remaining: 0 };
+  private surgeGlow?: Phaser.GameObjects.Arc;
 
   constructor(scene: Phaser.Scene, x: number, y: number, props: TowerProps, definition: AttackTowerDefinition) {
     super(scene, x, y, props);
+    this.gameScene = scene as GameScene;
     this.towerDefinition = definition;
     this.reloadIndicator = this.createReloadIndicator();
     this.add(this.reloadIndicator);
@@ -63,6 +70,7 @@ export class Tower extends PlacedTower {
       this.scene.tweens.killTweensOf(this.reloadIndicator);
       this.collider.destroy();
       this.projectiles.destroy(true);
+      this.endSurge();
       this.blades.forEach(({ sprite }) => {
         this.scene.tweens.killTweensOf(sprite);
         sprite.destroy();
@@ -71,7 +79,7 @@ export class Tower extends PlacedTower {
     super.destroy(fromScene);
   }
 
-  private canHit(monster: Monster): boolean {
+  protected canHit(monster: Monster): boolean {
     return this.stats.hitsFlying || !monster.flying;
   }
 
@@ -81,7 +89,7 @@ export class Tower extends PlacedTower {
   }
 
   /** A direct hit is one on the enemy that was aimed at, rather than one that was merely close to it or behind it. */
-  private hit(monster: Monster, damage: number, direct: boolean) {
+  protected hit(monster: Monster, damage: number, direct: boolean) {
     if (!monster.active || !this.canHit(monster)) {
       return;
     }
@@ -115,7 +123,7 @@ export class Tower extends PlacedTower {
     this.dealDamage(monster, executes ? Infinity : absorbed);
   }
 
-  private dealDamage = (monster: Monster, damage: number) => {
+  protected dealDamage = (monster: Monster, damage: number) => {
     if (!monster.takeDamage(damage) || !this.active) {
       return;
     }
@@ -138,13 +146,45 @@ export class Tower extends PlacedTower {
   update(time: number, delta: number) {
     this.removeStrayProjectiles();
     this.updateBlades(delta);
-    if (this.updateFrozen(delta) || this.reloading) {
-      return;
+    this.updateSurge(delta);
+    if (!this.updateFrozen(delta) && !this.reloading) {
+      this.act();
     }
+  }
+
+  /** Called on every frame that the tower is ready to attack. */
+  protected act() {
     const monsterToAttack = this.getFurthestInPath((this.scene as GameScene).monsters);
     if (monsterToAttack) {
       this.fireAt(monsterToAttack);
     }
+  }
+
+  /** Attacks faster for a while. */
+  public startSurge(fireRate: number, duration: number) {
+    this.surge = { fireRate, remaining: duration };
+    this.reloadTween?.setTimeScale(1 + fireRate);
+    if (!this.surgeGlow) {
+      this.surgeGlow = this.scene.add.circle(0, 0, 12, 0xffe14a, 0.6);
+      this.addAt(this.surgeGlow, 0);
+    }
+  }
+
+  private updateSurge(delta: number) {
+    if (this.surge.remaining <= 0) {
+      return;
+    }
+    this.surge.remaining -= delta;
+    if (this.surge.remaining <= 0) {
+      this.endSurge();
+    }
+  }
+
+  private endSurge() {
+    this.surge = { fireRate: 0, remaining: 0 };
+    this.reloadTween?.setTimeScale(1);
+    this.surgeGlow?.destroy();
+    this.surgeGlow = undefined;
   }
 
   protected getNearest(monsters: Phaser.GameObjects.Group): Monster | undefined {
@@ -179,15 +219,16 @@ export class Tower extends PlacedTower {
     this.reloadIndicator.setVisible(true);
     this.reloadIndicator.setScale(1);
 
-    this.scene.tweens.add({
+    this.reloadTween = this.scene.tweens.add({
       targets: this.reloadIndicator,
       duration: this.stats.reloadTime,
       scaleX: 0.0,
       onComplete: () => {
         this.reloadIndicator.setVisible(false);
         this.reloading = false;
+        this.reloadTween = undefined;
       }
-    });
+    }).setTimeScale(1 + this.surge.fireRate);
   }
 
   protected fireAt(monster: Monster) {
@@ -342,18 +383,24 @@ export class Tower extends PlacedTower {
     const scene = this.scene as GameScene;
     const damage = this.stats.damage;
     lobShell(scene, projectileSpriteInfos[type].texture, { x: this.x, y: this.y }, landing, flightTime * 1000, () => {
-      explosion(scene, landing, splashRadius, blastColors[type] ?? fireColors);
-      if (this.stats.leavesFire && this.active) {
-        scene.burnGround(landing, splashRadius, damage * GROUND_FIRE_DAMAGE, this.dealDamage);
-      }
-      scene.monstersWithin(landing, splashRadius)
-        .filter(({ monster }) => this.canHit(monster))
-        .sort((a, b) => a.distance - b.distance)
-        .forEach(({ monster, distance }, i) => {
-          const falloff = 1 - (1 - EDGE_DAMAGE) * distance / splashRadius;
-          this.hit(monster, damage * falloff, i == 0);
-        });
+      this.blast(landing, splashRadius, damage);
     });
+  }
+
+  /** Hits everything around a point, and what is in the middle of it the hardest. */
+  protected blast(at: Phaser.Math.Vector2, radius: number, damage: number) {
+    const scene = this.gameScene;
+    explosion(scene, at, radius, blastColors[this.towerDefinition.projectile.type] ?? fireColors);
+    if (this.stats.leavesFire && this.active) {
+      scene.burnGround(at, radius, damage * GROUND_FIRE_DAMAGE, this.dealDamage);
+    }
+    scene.monstersWithin(at, radius)
+      .filter(({ monster }) => this.canHit(monster))
+      .sort((a, b) => a.distance - b.distance)
+      .forEach(({ monster, distance }, i) => {
+        const falloff = 1 - (1 - EDGE_DAMAGE) * distance / radius;
+        this.hit(monster, damage * falloff, i == 0);
+      });
   }
 
   /** Shots that miss would otherwise keep flying, and be simulated, forever. */

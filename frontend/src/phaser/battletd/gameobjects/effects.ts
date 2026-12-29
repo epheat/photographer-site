@@ -5,10 +5,13 @@ type Point = { x: number, y: number };
 /** Draw order for everything that sits on top of the map. */
 export enum Depth {
   Plot = 1,
-  Tower,
+  Mine = 1.5,
+  Tower = 2,
   Monster,
   Boss,
-  Projectile,
+  /** Whatever fights for the player away from its tower. Bosses that fly are half a step above the others. */
+  Ally = 4.7,
+  Projectile = 5,
   Effect,
   Overlay,
 }
@@ -109,6 +112,14 @@ function burst(scene: Phaser.Scene, key: string, at: Point, count: number, confi
   emitter.emitParticleAt(at.x, at.y, count);
 }
 
+const lightningSparks: EmitterConfig = {
+  speed: { min: 30, max: 110 },
+  lifespan: 260,
+  scale: { start: 0.5, end: 0 },
+  tint: [0xffffff, 0x9fd8ff, 0x5aa2ff],
+  blendMode: Phaser.BlendModes.ADD,
+};
+
 /** A jagged bolt running through each of the points in order. It re-forks a few times so that it crackles. */
 export function lightning(scene: Phaser.Scene, points: Point[]) {
   const bolt = scene.add.graphics().setDepth(Depth.Effect).setBlendMode(Phaser.BlendModes.ADD);
@@ -128,13 +139,7 @@ export function lightning(scene: Phaser.Scene, points: Point[]) {
   scene.time.addEvent({ delay: 45, repeat: 3, callback: draw });
   scene.tweens.add({ targets: bolt, alpha: 0, delay: 120, duration: 140, onComplete: () => bolt.destroy() });
 
-  points.slice(1).forEach(point => burst(scene, 'lightning', point, 5, {
-    speed: { min: 30, max: 110 },
-    lifespan: 260,
-    scale: { start: 0.5, end: 0 },
-    tint: [0xffffff, 0x9fd8ff, 0x5aa2ff],
-    blendMode: Phaser.BlendModes.ADD,
-  }));
+  points.slice(1).forEach(point => burst(scene, 'lightning', point, 5, lightningSparks));
 }
 
 function jaggedLine(from: Point, to: Point): Point[] {
@@ -300,6 +305,84 @@ export function spellBlast(scene: Phaser.Scene, at: Point, radius: number) {
     lightning(scene, [{ x: target.x, y: target.y - 160 }, target]);
   }
   scene.cameras.main.shake(200, 0.006);
+}
+
+/** Clouds over the whole map, for as long as a storm lasts. */
+export function darkenSky(scene: Phaser.Scene, duration: number) {
+  const { width, height } = scene.physics.world.bounds;
+  const sky = scene.add.rectangle(0, 0, width, height, 0x0a1230).setOrigin(0).setDepth(Depth.Projectile).setAlpha(0);
+  scene.tweens.add({ targets: sky, alpha: 0.5, duration: 120, hold: duration, yoyo: true, onComplete: () => sky.destroy() });
+  scene.cameras.main.shake(duration, 0.004);
+}
+
+/** Lightning that comes straight down on each of the points. */
+export function skyLightning(scene: Phaser.Scene, points: Point[]) {
+  // all of it in one object, because there can be an enemy on every one of a lot of points
+  const bolts = scene.add.graphics().setDepth(Depth.Effect).setBlendMode(Phaser.BlendModes.ADD);
+  points.forEach(point => {
+    const from = { x: point.x + Phaser.Math.Between(-25, 25), y: point.y - 150 };
+    const jagged = [from, ...jaggedLine(from, point)];
+    bolts.lineStyle(7, 0x3a7bff, 0.3).strokePoints(jagged);
+    bolts.lineStyle(3, 0x7fc4ff, 0.8).strokePoints(jagged);
+    bolts.lineStyle(1, 0xffffff, 1).strokePoints(jagged);
+    burst(scene, 'lightning', point, 4, lightningSparks);
+  });
+  scene.tweens.add({ targets: bolts, alpha: 0, delay: 90, duration: 200, onComplete: () => bolts.destroy() });
+}
+
+/** A stream of fire from a dragon to its target. */
+export function dragonBreath(scene: Phaser.Scene, from: Point, to: Point, radius: number) {
+  const steps = 5;
+  for (let i = 1; i <= steps; i++) {
+    const at = { x: Phaser.Math.Linear(from.x, to.x, i / steps), y: Phaser.Math.Linear(from.y, to.y, i / steps) };
+    burst(scene, `breath-${i}`, at, 1 + i, {
+      speed: { min: 5, max: radius * 2.5 * i / steps },
+      lifespan: { min: 200, max: 420 },
+      scale: { start: 0.5 + 0.8 * i / steps, end: 0 },
+      tint: [0xfff0b0, 0xffa630, 0xe0482a],
+    });
+  }
+}
+
+/** Leaves flying off a treant. */
+export function leafBurst(scene: Phaser.Scene, at: Point) {
+  burst(scene, 'leaves', at, 6, {
+    speed: { min: 30, max: 90 },
+    lifespan: 350,
+    scale: { start: 0.7, end: 0 },
+    tint: [0xa8ca58, 0x468232, 0xd0da91],
+  });
+}
+
+/** The ray that turns an enemy into gold. */
+export function goldenRay(scene: Phaser.Scene, from: Point, to: Point) {
+  const ray = scene.add.graphics().setDepth(Depth.Effect);
+  ray.lineStyle(9, 0xffa630, 0.5).lineBetween(from.x, from.y, to.x, to.y);
+  ray.lineStyle(4, 0xffd23a, 0.8).lineBetween(from.x, from.y, to.x, to.y);
+  ray.lineStyle(1.5, 0xffffff, 1).lineBetween(from.x, from.y, to.x, to.y);
+  scene.tweens.add({ targets: ray, alpha: 0, delay: 120, duration: 260, onComplete: () => ray.destroy() });
+}
+
+/** Light that washes over the whole map. */
+export function surgeWave(scene: Phaser.Scene, at: Point) {
+  const { width, height } = scene.physics.world.bounds;
+  const ring = scene.add.circle(at.x, at.y, Math.max(width, height), 0xffe9a0, 0.3).setStrokeStyle(8, 0xfff6c0).setDepth(Depth.Effect).setScale(0.02);
+  scene.tweens.add({ targets: ring, scale: 1, alpha: 0, duration: 900, ease: 'Sine.easeOut', onComplete: () => ring.destroy() });
+}
+
+/** A legendary tower being built: a pillar of light, and a wave that rolls away from it. */
+export function legendaryArrival(scene: Phaser.Scene, at: Point) {
+  const pillar = scene.add.rectangle(at.x, at.y + 8, 22, at.y + 40, 0xffa552, 0.8).setOrigin(0.5, 1).setDepth(Depth.Effect).setBlendMode(Phaser.BlendModes.ADD);
+  scene.tweens.add({ targets: pillar, scaleX: 0, alpha: 0, duration: 700, ease: 'Cubic.easeIn', onComplete: () => pillar.destroy() });
+  const ring = scene.add.circle(at.x, at.y, 110, 0xffa552, 0.35).setStrokeStyle(4, 0xffe9c0).setDepth(Depth.Effect).setScale(0.1);
+  scene.tweens.add({ targets: ring, scale: 1, alpha: 0, duration: 700, ease: 'Cubic.easeOut', onComplete: () => ring.destroy() });
+  burst(scene, 'legendary', at, 30, {
+    speed: { min: 40, max: 200 },
+    lifespan: { min: 300, max: 800 },
+    scale: { start: 1, end: 0 },
+    tint: [0xffffff, 0xffe9a0, 0xffa552],
+  });
+  scene.cameras.main.shake(220, 0.006);
 }
 
 /** An icy ring that spreads over everything a boss is about to freeze. */

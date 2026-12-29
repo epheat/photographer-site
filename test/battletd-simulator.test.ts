@@ -1,10 +1,11 @@
+import { RarityType, towerCards } from '@/phaser/battletd/model/Cards';
 import { combineRules, DailyRuleId } from '@/phaser/battletd/model/DailyRules';
 import { classicRules, GameRules } from '@/phaser/battletd/model/GameRules';
 import { BattleTDGameSimulator } from '@/phaser/battletd/model/GameSimulator';
 import { bossesInWave } from '@/phaser/battletd/model/GameRules';
 import { RelicId, relicSynergies } from '@/phaser/battletd/model/Relics';
-import { SynergyId, TowerId } from '@/phaser/battletd/model/Towers';
-import { towerContext, towerStats } from '@/phaser/battletd/model/Upgrades';
+import { isSupport, SynergyId, towerDefinitions, TowerId } from '@/phaser/battletd/model/Towers';
+import { surgeOf, towerContext, towerStats } from '@/phaser/battletd/model/Upgrades';
 import { BattleTDGameState, TowerInstance } from '@/phaser/battletd/model/GameState';
 
 const tower = (id: number): TowerInstance => ({ id, towerId: 'Rusty Cannon', stars: 1, xp: 0, roundsSurvived: 0 } as TowerInstance);
@@ -142,5 +143,33 @@ describe('relics', () => {
       expect(offer.some(relic => relicSynergies[relic] == SynergyId.Nature)).toBe(true);
       offer.forEach(relic => expect([SynergyId.Light, SynergyId.Trade]).not.toContain(relicSynergies[relic]));
     }
+  });
+});
+
+describe('legendary towers', () => {
+  const definitions = towerCards.filter(({ rarity }) => rarity == RarityType.Legendary).map(({ towerId }) => towerDefinitions[towerId]);
+
+  test('come with every synergy', () => {
+    expect(new Set(definitions.flatMap(({ synergies }) => synergies))).toEqual(new Set(Object.values(SynergyId)));
+  });
+
+  test('all have an ability of their own', () => {
+    const abilities = definitions.map(definition => isSupport(definition) ? definition.surge : definition.ability);
+    expect(abilities).not.toContain(undefined);
+    expect(new Set(abilities).size).toBe(definitions.length);
+  });
+
+  test('can reach the whole map, whatever changes their range', () => {
+    const state = new BattleTDGameState(classicRules, true);
+    state.playerState.relics = [RelicId.Spyglass];
+    const stats = towerStats({ ...tower(1), towerId: TowerId.AuroraDome }, towerContext(state, '1,1'), true);
+    expect(stats.range).toBe(Infinity);
+  });
+
+  test('give stronger surges with more stars', () => {
+    const [one, two, three] = [1, 2, 3].map(stars => surgeOf({ ...tower(1), towerId: TowerId.Sanctum, stars })!.fireRate);
+    expect(one).toBeLessThan(two);
+    expect(two).toBeLessThan(three);
+    expect(surgeOf({ ...tower(1), towerId: TowerId.Beacon })).toBeUndefined();
   });
 });

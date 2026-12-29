@@ -10,7 +10,7 @@ import {
 import { defaultModifiers, Modifiers } from "@/phaser/battletd/model/DailyRules";
 import { TILE_SIZE } from "@/phaser/battletd/model/Common";
 import { towerCost } from "@/phaser/battletd/model/Cards";
-import { Aura, AURA_REACH, isSupport, SlowEffect, SynergyId, towerDefinitions, TowerId } from "@/phaser/battletd/model/Towers";
+import { Aura, AURA_REACH, isSupport, SlowEffect, Surge, SynergyId, towerDefinitions, TowerId } from "@/phaser/battletd/model/Towers";
 
 /**
  * --- STARS --- three of the same tower combine into one with an extra star
@@ -35,6 +35,8 @@ const starUpgrades: { [key in TowerId]?: StarUpgrade[] } = {
     [TowerId.CompoundBow]: [{ damage: 1 }, { damage: 2.4, fireRate: 1.5 }, { damage: 7, fireRate: 2.4 }],
     [TowerId.Flamethrower]: [{ damage: 1 }, { damage: 3.2, range: 1.25 }, { damage: 14, range: 1.6 }],
     [TowerId.TeslaCoil]: [{ damage: 1 }, { damage: 3, extraJumps: 2 }, { damage: 12, extraJumps: 5 }],
+    // what it kills outright doesn't depend on its damage, so it has to do that more often
+    [TowerId.GoldenPyramid]: [{ damage: 1 }, { damage: 2.2, fireRate: 1.6 }, { damage: 6, fireRate: 2.7 }],
 }
 
 export function starUpgrade({ towerId, stars }: TowerInstance): StarUpgrade {
@@ -86,6 +88,12 @@ export function auraOf(tower: TowerInstance, tile: string | undefined, gameState
         * (tile != undefined && gameState.mapState.plots.includes(tile) ? modifiers.plotBonus : 1)
         * (1 + synergyBonuses(gameState)[SynergyId.Light]);
     return { damage: damage * strength, fireRate: fireRate * strength, range: range * strength };
+}
+
+export function surgeOf({ towerId, stars }: TowerInstance): Surge | undefined {
+    const definition = towerDefinitions[towerId];
+    const surge = isSupport(definition) ? definition.surge : undefined;
+    return surge && { ...surge, fireRate: surge.fireRate * AURA_BY_STARS[stars - 1] };
 }
 
 /** How many tiles support towers reach. */

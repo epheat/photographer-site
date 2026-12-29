@@ -11,7 +11,8 @@
       </div>
       <span>Level {{ level }} ({{ progress }})</span>
       <span v-if="support">Nearby: {{ describeAura(auraOf(tower, gameState.playerState.selectedTile, gameState)) }}</span>
-      <span v-else>{{ Math.round(stats.damage) }} damage, {{ (1000 / stats.reloadTime).toFixed(1) }} shots/s, {{ range }} range{{ stats.hitsFlying ? "" : ", ground only" }}</span>
+      <span v-else>{{ Math.round(stats.damage) }} damage, {{ rate }}, {{ range }} range{{ stats.hitsFlying ? "" : ", ground only" }}</span>
+      <span v-if="details">{{ details }}</span>
       <span v-if="boost" class="boost">{{ boost }} from support</span>
     </div>
     <div class="actions">
@@ -84,7 +85,20 @@ export default defineComponent({
     },
     range(): string {
       const { minRange, range } = this.stats;
+      if (range == Infinity) {
+        return "unlimited";
+      }
       return minRange > 0 ? `${minRange}-${Math.round(range)}` : `${Math.round(range)}`;
+    },
+    rate(): string {
+      const { reloadTime } = this.stats;
+      const definition = towerDefinitions[this.tower!.towerId];
+      // most abilities take several seconds
+      return !isSupport(definition) && definition.ability && reloadTime > 1000 ? `every ${(reloadTime / 1000).toFixed(1)} s`
+        : `${(1000 / reloadTime).toFixed(1)} shots/s`;
+    },
+    details(): string | undefined {
+      return towerDefinitions[this.tower!.towerId].details;
     },
     level(): number {
       return levelForXp(this.tower!.xp);

@@ -34,7 +34,7 @@
 <script lang="ts">
 import { TowerCard, towerCost, towerSynergies } from "@/phaser/battletd/model/Cards";
 import { GameRules } from "@/phaser/battletd/model/GameRules";
-import { AURA_REACH, isSupport, SynergyId, TowerDefinition, towerDefinitions } from "@/phaser/battletd/model/Towers";
+import { AbilityId, AURA_REACH, isSupport, SynergyId, TowerDefinition, towerDefinitions } from "@/phaser/battletd/model/Towers";
 import { TowerInstance } from "@/phaser/battletd/model/GameState";
 import { hitsFlying, levelForXp, PurchaseResult } from "@/phaser/battletd/model/Upgrades";
 import Confetti from "@/components/battletd/Confetti.vue";
@@ -115,12 +115,14 @@ export default defineComponent({
           Reach: `${AURA_REACH} tiles`,
         };
       }
-      const { projectile: { impactDamage, volley }, reloadTime, range } = this.definition;
+      const { projectile: { impactDamage, volley }, reloadTime, range, ability } = this.definition;
       return {
         Damage: volley ? `${volley.count}x${impactDamage}` : `${impactDamage}`,
-        "Shots/s": (1000 / reloadTime).toFixed(1),
+        ...(ability && ability != AbilityId.Dragon
+          ? { Every: `${reloadTime / 1000} s` }
+          : { "Shots/s": (1000 / reloadTime).toFixed(1) }),
         Hits: hitsFlying(this.card.towerId, this.rules.synergies) ? "all" : "ground",
-        Range: `${range}`, // the details of a tower on the bench have its minimum range too
+        Range: range == Infinity ? "map" : `${range}`, // the details of a tower on the bench have its minimum range too
       };
     },
   }

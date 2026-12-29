@@ -38,6 +38,7 @@ export class BattleTDGameSimulator {
     /** Size of a wave that comes with a boss, compared to a normal one. */
     private static readonly ESCORT_SIZE: number = 0.5;
 
+    private static readonly STATUE_GOLD: number = 1;
     private static readonly BASE_SPELL_COST: number = 20;
     private static readonly SPELL_BOSS_FACTOR: number = 0.2;
     private static readonly ARMOR: number = 8;
@@ -204,6 +205,11 @@ export class BattleTDGameSimulator {
         playerState.tradeProgress = 0;
         playerState.gold++;
         return 1;
+    }
+
+    /** For an enemy that was turned into gold. */
+    public payForStatue() {
+        this.gameState.playerState.gold += BattleTDGameSimulator.STATUE_GOLD;
     }
 
     /** The fraction of an enemy's health that the spell takes. */

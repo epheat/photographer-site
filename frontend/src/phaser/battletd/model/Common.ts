@@ -20,3 +20,11 @@ export const TILE_SIZE = 16;
 export function tileKey(col: number, row: number): string {
     return `${col},${row}`;
 }
+
+/** The direction that something faces when it moves like this. */
+export function directionOf({ x, y }: { x: number, y: number }): Direction {
+    if (Math.abs(x) > Math.abs(y)) {
+        return x < 0 ? Direction.LEFT : Direction.RIGHT;
+    }
+    return y < 0 ? Direction.UP : Direction.DOWN;
+}

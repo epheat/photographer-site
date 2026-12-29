@@ -2,7 +2,7 @@ import {eventBus, events} from "@/phaser/battletd/events/EventBus";
 import {BossDefinition, bossDefinitions, EnemyDefinition, enemyDefinitions, EnemyRank, EnemyTrait, EnemyType, getEnemySheet} from "@/phaser/battletd/model/Enemies";
 import {shieldBreak} from "@/phaser/battletd/gameobjects/effects";
 import {FOCUS_MAX_HITS} from "@/phaser/battletd/model/Synergies";
-import {Direction} from "@/phaser/battletd/model/Common";
+import {Direction, directionOf} from "@/phaser/battletd/model/Common";
 import Vector2 = Phaser.Math.Vector2;
 import FilterMode = Phaser.Textures.FilterMode;
 
@@ -164,6 +164,10 @@ export class Monster extends Phaser.GameObjects.Container {
     this.hpBar.setScale(this.hpFraction, 1);
   }
 
+  public get health(): number {
+    return this.hp;
+  }
+
   public get fullHealth(): number {
     return this.maxHp;
   }
@@ -242,6 +246,13 @@ export class Monster extends Phaser.GameObjects.Container {
     }
   }
 
+  /** Something stands in its way for a moment. Unlike with roots, that can happen again right after. */
+  public holdUp(duration: number) {
+    if (!this.boss && !this.flying && this.trait != EnemyTrait.Swift) {
+      this.rootRemaining = Math.max(this.rootRemaining, duration);
+    }
+  }
+
   /** Damage that is dealt bit by bit. The callback deals it, so that the tower gets credit for the kill. */
   public applyBurn(damage: number, deal: (monster: Monster, damage: number) => void) {
     this.burn.pool += damage;
@@ -297,7 +308,7 @@ export class Monster extends Phaser.GameObjects.Container {
     this.setPosition(nextPosition.x, nextPosition.y);
     this.velocity = nextPosition.subtract(currentPosition).scale(1 / delta * 1000);
     if (this.velocity.lengthSq() > 0) {
-      this.playWalk(this.getDirection(this.velocity));
+      this.playWalk(directionOf(this.velocity));
     }
   }
 
@@ -369,21 +380,5 @@ export class Monster extends Phaser.GameObjects.Container {
       return true;
     }
     return false;
-  }
-
-  private getDirection(velocity: Vector2): Direction {
-    if (Math.abs(velocity.x) > Math.abs(velocity.y)) {
-      if (velocity.x < 0) {
-        return Direction.LEFT;
-      } else {
-        return Direction.RIGHT;
-      }
-    } else {
-      if (velocity.y < 0) {
-        return Direction.UP;
-      } else {
-        return Direction.DOWN;
-      }
-    }
   }
 }

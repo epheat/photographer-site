@@ -41,6 +41,8 @@ export enum TowerId {
     Watchtower = "Watchtower",
     Sanctum = "Sanctum",
     SawLauncher = "Saw Launcher",
+    PowderKeg = "Powder Keg",
+    DragonNest = "Dragon Nest",
 }
 
 /** Towers that share a synergy strengthen each other, see Synergies.ts. */
@@ -74,6 +76,21 @@ export enum ProjectileType {
     Coin = "coin",
     MoltenGold = "molten-gold",
     Saw = "saw",
+    Mine = "mine",
+}
+
+/** What a legendary tower does instead of shooting, see gameobjects/abilities. */
+export enum AbilityId {
+    /** Lightning strikes every enemy on the map. */
+    Storm = "storm",
+    /** Mines on the path, which stay there until something steps on them. */
+    Mines = "mines",
+    /** Walking trees that hold enemies up. */
+    Treants = "treants",
+    /** A dragon that goes after the strongest enemy. */
+    Dragon = "dragon",
+    /** Turns the strongest enemy into gold. */
+    GoldenCurse = "golden-curse",
 }
 
 /**
@@ -135,6 +152,7 @@ export const projectileSpriteInfos: { [key in ProjectileType]: SpriteInfo } = {
     [ProjectileType.Coin]: { texture: 'coin', orientation: 'spin' },
     [ProjectileType.MoltenGold]: { texture: 'molten-gold' },
     [ProjectileType.Saw]: { texture: 'saw', orientation: 'spin' },
+    [ProjectileType.Mine]: { texture: 'mine' },
 }
 
 /**
@@ -154,16 +172,21 @@ export const AURA_REACH = 2;
 export interface TowerDefinitionBase {
     readonly towerId: TowerId,
     readonly description: string,
+    /** For an ability that takes more than a few words to explain. */
+    readonly details?: string,
     readonly synergies: SynergyId[],
 }
 
 /** A tower that attacks. */
 export interface AttackTowerDefinition extends TowerDefinitionBase {
     readonly reloadTime: number,
+    /** Infinity for the whole map. */
     readonly range: number,
     /** Enemies closer than this are out of reach. */
     readonly minRange?: number,
     readonly projectile: TowerProjectile,
+    /** Used instead of firing the projectile, which then only describes the hits. */
+    readonly ability?: AbilityId,
 }
 
 /** A tower that doesn't attack, but makes others better at it. */
@@ -171,6 +194,15 @@ export interface SupportTowerDefinition extends TowerDefinitionBase {
     readonly aura: Aura,
     /** Gold that it pays after every round. */
     readonly income?: number,
+    readonly surge?: Surge,
+}
+
+/** Every now and then, all towers on the map attack faster for a moment. */
+export interface Surge {
+    readonly interval: number,
+    readonly duration: number,
+    /** Extra fire rate, as a fraction. */
+    readonly fireRate: number,
 }
 
 export type TowerDefinition = AttackTowerDefinition | SupportTowerDefinition;
@@ -469,34 +501,38 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
     },
     [TowerId.ElderTree]: {
         towerId: TowerId.ElderTree,
-        description: "A storm of piercing leaves",
+        description: "Its treants hold enemies up",
+        details: "Treants fight the enemies in range, and hold up the ones on the ground",
         synergies: [SynergyId.Nature, SynergyId.Archery],
-        reloadTime: 1100,
+        reloadTime: 7000,
         range: 145,
+        ability: AbilityId.Treants,
         projectile: {
             type: ProjectileType.Leaf,
             size: 5,
-            speed: 300,
-            impactDamage: 30,
-            pierce: true,
-            volley: { count: 7, spread: 50 },
+            speed: 80,
+            impactDamage: 110,
+            splashRadius: 26,
         },
     },
+
     [TowerId.AuroraDome]: {
         towerId: TowerId.AuroraDome,
-        description: "Freezing chain lightning",
+        description: "Lightning strikes all enemies",
+        details: "A storm strikes and slows every enemy on the map",
         synergies: [SynergyId.Magic, SynergyId.Water],
-        reloadTime: 1300,
-        range: 145,
+        reloadTime: 8000,
+        range: Infinity,
+        ability: AbilityId.Storm,
         projectile: {
             type: ProjectileType.Lightning,
             size: 4,
             speed: 0,
-            impactDamage: 90,
-            chain: { jumps: 6, jumpRange: 80, falloff: 0.85 },
-            slow: { factor: 0.35, duration: 1200 },
+            impactDamage: 200,
+            slow: { factor: 0.35, duration: 2000 },
         },
     },
+
     [TowerId.ArcaneCandles]: {
         towerId: TowerId.ArcaneCandles,
         description: "Fires bolts of raw magic",
@@ -590,19 +626,21 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
     },
     [TowerId.GoldenPyramid]: {
         towerId: TowerId.GoldenPyramid,
-        description: "Showers of piercing coins",
+        description: "Turns the strongest into gold",
+        details: "The strongest enemy in range bursts into gold and pays 1. Bosses lose 5% health instead",
         synergies: [SynergyId.Trade, SynergyId.Artillery],
-        reloadTime: 900,
-        range: 145,
+        reloadTime: 6000,
+        range: 160,
+        ability: AbilityId.GoldenCurse,
         projectile: {
             type: ProjectileType.Coin,
             size: 6,
-            speed: 280,
-            impactDamage: 26,
-            pierce: true,
-            volley: { count: 6, spread: 45 },
+            speed: 0,
+            impactDamage: 900,
+            splashRadius: 50,
         },
     },
+
     [TowerId.Beacon]: {
         towerId: TowerId.Beacon,
         description: "Strengthens towers nearby",
@@ -623,10 +661,13 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
     },
     [TowerId.Sanctum]: {
         towerId: TowerId.Sanctum,
-        description: "Blesses towers nearby",
+        description: "Bursts of speed for all towers",
+        details: "Every 12 seconds, all towers on the map attack much faster for 4 seconds",
         synergies: [SynergyId.Light, SynergyId.Magic],
         aura: { damage: 0.35, fireRate: 0.35 },
+        surge: { interval: 12_000, duration: 4000, fireRate: 1 },
     },
+
     [TowerId.SawLauncher]: {
         towerId: TowerId.SawLauncher,
         description: "Blades hover over the path",
@@ -640,6 +681,38 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
             impactDamage: 20,
             lifespan: 5000,
             hoverTick: 250,
+        },
+    },
+    [TowerId.PowderKeg]: {
+        towerId: TowerId.PowderKeg,
+        description: "Mines that outlast the wave",
+        details: "Lays up to 12 mines on the path in range. They stay until something steps on them, even into the next wave",
+        synergies: [SynergyId.Artillery, SynergyId.Fire],
+        reloadTime: 1500,
+        range: 140,
+        ability: AbilityId.Mines,
+        projectile: {
+            type: ProjectileType.Mine,
+            size: 9,
+            speed: 0,
+            impactDamage: 340,
+            splashRadius: 42,
+        },
+    },
+    [TowerId.DragonNest]: {
+        towerId: TowerId.DragonNest,
+        description: "A dragon hunts the strongest",
+        details: "The dragon chases the strongest enemy across the whole map",
+        synergies: [SynergyId.Fire, SynergyId.Nature],
+        reloadTime: 450,
+        range: Infinity,
+        ability: AbilityId.Dragon,
+        projectile: {
+            type: ProjectileType.Fire,
+            size: 4,
+            speed: 130,
+            impactDamage: 95,
+            splashRadius: 28,
         },
     },
 }

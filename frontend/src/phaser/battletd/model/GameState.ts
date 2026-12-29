@@ -125,6 +125,8 @@ export interface TowerInstance {
     xp: number,
     /** Rounds that it has stood on the map for. */
     roundsSurvived: number,
+    /** The mines that it has on the path, for a tower that lays them. */
+    mines?: { x: number, y: number }[],
 }
 
 export interface PlayerState {
