@@ -287,7 +287,7 @@ describe('playing a tower', () => {
     const describe = (towerId: TowerId, strength?: number) => describeOnPlay(towerDefinitions[towerId].onPlay!, strength);
     expect(describe(TowerId.ScribesQuill)).toBe('On play: +15% speed to a Magic tower');
     expect(describe(TowerId.StoneWell, 2)).toBe('On play: +80% speed to a Water tower for 2 rounds');
-    expect(describe(TowerId.WarDrum)).toBe('On play: +25% speed to all towers for 1 round');
+    expect(describe(TowerId.WarDrum)).toBe('On play: +5% speed to all towers');
   });
 
   test('buffs add up, separately for each duration', () => {

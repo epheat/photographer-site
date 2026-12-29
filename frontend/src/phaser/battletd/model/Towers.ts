@@ -1036,7 +1036,7 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
         towerId: TowerId.WarDrum,
         description: "Speeds up the towers nearby",
         synergies: [SynergyId.Light, SynergyId.Artillery],
-        onPlay: { target: { count: Infinity }, fireRate: 0.25, rounds: 1 },
+        onPlay: { target: { count: Infinity }, fireRate: 0.05 },
         aura: { fireRate: 0.35 },
     },
     [TowerId.SwordInTheStone]: {
