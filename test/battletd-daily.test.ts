@@ -4,7 +4,7 @@ import { classicRules, dailyChallengeRules, dayNumber, GameRules } from '@/phase
 import { countCrossings, generateMap, MAP_COLUMNS, MAP_ROWS, MAX_PATH_LENGTH, MIN_BUILDABLE, MIN_PATH_LENGTH, pathLength } from '@/phaser/battletd/model/MapGenerator';
 import { synergyDefinitions } from '@/phaser/battletd/model/Synergies';
 import { ThemeId } from '@/phaser/battletd/model/Themes';
-import { SynergyId, towerDefinitions } from '@/phaser/battletd/model/Towers';
+import { SynergyId, TowerId } from '@/phaser/battletd/model/Towers';
 
 const MILLIS_PER_DAY = 24 * 60 * 60 * 1000;
 const days = Array.from({ length: 730 }, (_, i) =>
@@ -100,11 +100,10 @@ describe('daily rules', () => {
   });
 });
 
-test('the classic map keeps its own towers', () => {
-  const added = [SynergyId.Light, SynergyId.Trade];
-  allTowers(classicRules).forEach(towerId =>
-    expect(towerDefinitions[towerId].synergies.some(synergy => added.includes(synergy))).toBe(false));
-  expect(allTowers(classicRules)).toHaveLength(28);
+test('the classic map has every tower with at least one of its synergies', () => {
+  const towers = allTowers(classicRules);
+  expect(towers).toContain(TowerId.Sanctum); // Magic is in, Light isn't
+  [TowerId.Beacon, TowerId.MarketStall, TowerId.GoldenIdol].forEach(towerId => expect(towers).not.toContain(towerId));
 });
 
 function allTowers(rules: GameRules) {

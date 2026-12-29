@@ -76,6 +76,10 @@ export function createEffectTextures(scene: Phaser.Scene) {
   graphics.fillStyle(0xfff6c0).fillRect(3, 3, 2, 2);
   graphics.generateTexture('molten-gold', 12, 12).clear();
 
+  graphics.fillStyle(0xffffff, 0.45).fillCircle(5, 5, 5);
+  graphics.fillStyle(0xffffff, 0.7).fillCircle(4, 5, 3);
+  graphics.generateTexture('steam', 10, 10).clear();
+
   graphics.fillStyle(0x000000).fillCircle(8, 8, 8);
   graphics.generateTexture('shadow', 16, 16).clear();
 
@@ -428,13 +432,17 @@ export function bossDeath(scene: Phaser.Scene, at: Point) {
 
 /** A golden sparkle and a floating label over a tower that gained a level. */
 export function levelUp(scene: Phaser.Scene, at: Point) {
+  goldenSparkle(scene, at, 'Level up!');
+}
+
+function goldenSparkle(scene: Phaser.Scene, at: Point, text: string) {
   burst(scene, 'level-up', at, 10, {
     speed: { min: 20, max: 70 },
     lifespan: 450,
     scale: { start: 0.6, end: 0 },
     tint: [0xffe14a, 0xfff6c0],
   });
-  const label = scene.add.text(at.x, at.y - 12, 'Level up!', {
+  const label = scene.add.text(at.x, at.y - 12, text, {
     fontFamily: 'sans-serif',
     fontSize: '10px',
     fontStyle: 'bold',
@@ -444,6 +452,24 @@ export function levelUp(scene: Phaser.Scene, at: Point) {
     resolution: 2,
   }).setOrigin(0.5).setDepth(Depth.Effect);
   scene.tweens.add({ targets: label, y: at.y - 28, alpha: 0, delay: 200, duration: 700, onComplete: () => label.destroy() });
+}
+
+/** Something flies from a tower that was just played to one that gets stronger from it. */
+export function gift(scene: Phaser.Scene, from: Point, to: Point, text: string) {
+  const orb = scene.add.circle(from.x, from.y, 4, 0xfff0a0).setStrokeStyle(2, 0xffb52e).setDepth(Depth.Effect);
+  scene.tweens.add({
+    targets: orb,
+    x: to.x,
+    y: to.y,
+    duration: 350,
+    ease: 'Sine.easeIn',
+    onComplete: () => {
+      orb.destroy();
+      goldenSparkle(scene, to, text);
+      const ring = scene.add.circle(to.x, to.y, 16, 0xffd84a, 0.4).setStrokeStyle(2, 0xfff0a0).setDepth(Depth.Effect).setScale(0.3);
+      scene.tweens.add({ targets: ring, scale: 1.4, alpha: 0, duration: 500, ease: 'Cubic.easeOut', onComplete: () => ring.destroy() });
+    },
+  });
 }
 
 /** A coin that pops up where an enemy was, and fades. */

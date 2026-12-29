@@ -125,8 +125,19 @@ export interface TowerInstance {
     xp: number,
     /** Rounds that it has stood on the map for. */
     roundsSurvived: number,
+    /** What it got from other towers when they were played. */
+    buffs?: TowerBuff[],
     /** The mines that it has on the path, for a tower that lays them. */
     mines?: { x: number, y: number }[],
+}
+
+/** The numbers are fractions. */
+export interface TowerBuff {
+    readonly damage?: number,
+    readonly fireRate?: number,
+    readonly range?: number,
+    /** Battles that it still lasts for. Forever, if left out. */
+    readonly rounds?: number,
 }
 
 export interface PlayerState {

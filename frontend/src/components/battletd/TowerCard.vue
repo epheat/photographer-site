@@ -19,7 +19,7 @@
       <div class="synergies">
         <SynergyIcon v-for="synergy in synergies" :key="synergy" :synergy="synergy" />
       </div>
-      <div class="description">{{ definition.description }}</div>
+      <div class="description">{{ description }}</div>
       <div class="owned">{{ owned > 0 ? `${owned} owned` : "" }}</div>
       <dl class="stats">
         <div v-for="(value, name) in stats" :key="name"><dt>{{ name }}</dt><dd>{{ value }}</dd></div>
@@ -34,6 +34,7 @@
 <script lang="ts">
 import { TowerCard, towerCost, towerSynergies } from "@/phaser/battletd/model/Cards";
 import { GameRules } from "@/phaser/battletd/model/GameRules";
+import { describeOnPlay } from "@/phaser/battletd/model/OnPlay";
 import { AbilityId, AURA_REACH, isSupport, SynergyId, TowerDefinition, towerDefinitions } from "@/phaser/battletd/model/Towers";
 import { TowerInstance } from "@/phaser/battletd/model/GameState";
 import { hitsFlying, levelForXp, PurchaseResult } from "@/phaser/battletd/model/Upgrades";
@@ -91,6 +92,10 @@ export default defineComponent({
   computed: {
     definition(): TowerDefinition {
       return towerDefinitions[this.card.towerId];
+    },
+    description(): string {
+      const { onPlay, description } = this.definition;
+      return onPlay ? describeOnPlay(onPlay) : description;
     },
     stars(): number {
       return this.tower?.stars ?? 1;
@@ -381,7 +386,7 @@ export default defineComponent({
       font-size: 11px;
     }
     .description {
-      min-height: 39px;
+      min-height: 65px;
     }
     .stats {
       margin: 2px 0 6px;

@@ -19,35 +19,35 @@ export const GROWTH_MAX_ROUNDS = 15;
 
 export const synergyDefinitions: { [key in SynergyId]: SynergyDefinition } = {
     [SynergyId.Archery]: {
-        tiers: [{ count: 2, bonus: 0.05 }, { count: 4, bonus: 0.1 }, { count: 6, bonus: 0.18 }],
+        tiers: [{ count: 2, bonus: 0.05 }, { count: 4, bonus: 0.1 }, { count: 6, bonus: 0.18 }, { count: 8, bonus: 0.28 }],
         describe: percent => `Each hit on an enemy adds ${percent}% to the next ones, up to ${FOCUS_MAX_HITS} times`,
     },
     [SynergyId.Artillery]: {
-        tiers: [{ count: 2, bonus: 0.3 }, { count: 4, bonus: 0.7 }, { count: 6, bonus: 1.2 }],
+        tiers: [{ count: 2, bonus: 0.3 }, { count: 4, bonus: 0.7 }, { count: 6, bonus: 1.2 }, { count: 8, bonus: 1.8 }],
         describe: percent => `Direct hits deal ${percent}% more damage`,
     },
     [SynergyId.Fire]: {
-        tiers: [{ count: 2, bonus: 0.3 }, { count: 3, bonus: 0.7 }, { count: 5, bonus: 1.4 }],
+        tiers: [{ count: 2, bonus: 0.3 }, { count: 3, bonus: 0.7 }, { count: 5, bonus: 1.4 }, { count: 7, bonus: 2.2 }],
         describe: percent => `Hits burn for ${percent}% extra. Fire spreads when an enemy dies`,
     },
     [SynergyId.Light]: {
-        tiers: [{ count: 2, bonus: 0.15 }, { count: 3, bonus: 0.3 }, { count: 5, bonus: 0.5 }],
-        describe: percent => `What they do for the towers around them is ${percent}% stronger`,
+        tiers: [{ count: 2, bonus: 0.15 }, { count: 3, bonus: 0.3 }, { count: 5, bonus: 0.5 }, { count: 7, bonus: 0.75 }],
+        describe: percent => `What they do for other towers is ${percent}% stronger`,
     },
     [SynergyId.Magic]: {
-        tiers: [{ count: 2, bonus: 0.25 }, { count: 4, bonus: 0.45 }, { count: 6, bonus: 0.7 }],
+        tiers: [{ count: 2, bonus: 0.25 }, { count: 4, bonus: 0.45 }, { count: 6, bonus: 0.7 }, { count: 8, bonus: 0.9 }],
         describe: percent => `Kills charge a spell that takes ${percent}% of enemies' health`,
     },
     [SynergyId.Nature]: {
-        tiers: [{ count: 2, bonus: 0.04 }, { count: 3, bonus: 0.07 }, { count: 5, bonus: 0.12 }],
+        tiers: [{ count: 2, bonus: 0.04 }, { count: 3, bonus: 0.07 }, { count: 5, bonus: 0.12 }, { count: 7, bonus: 0.18 }],
         describe: percent => `Towers deal ${percent}% more for each round they've stood, up to ${GROWTH_MAX_ROUNDS}`,
     },
     [SynergyId.Trade]: {
-        tiers: [{ count: 2, bonus: 0.1 }, { count: 3, bonus: 0.2 }, { count: 5, bonus: 0.33 }],
+        tiers: [{ count: 2, bonus: 0.1 }, { count: 3, bonus: 0.2 }, { count: 5, bonus: 0.33 }, { count: 7, bonus: 0.5 }],
         describe: percent => `Every ${Math.round(100 / percent)} kills pay 1 gold`,
     },
     [SynergyId.Water]: {
-        tiers: [{ count: 2, bonus: 0.08 }, { count: 3, bonus: 0.14 }, { count: 5, bonus: 0.2 }],
+        tiers: [{ count: 2, bonus: 0.08 }, { count: 3, bonus: 0.14 }, { count: 5, bonus: 0.2 }, { count: 7, bonus: 0.28 }],
         describe: percent => `Soaks enemies: they take ${percent}% more damage, and lightning gets twice that`,
     },
 }

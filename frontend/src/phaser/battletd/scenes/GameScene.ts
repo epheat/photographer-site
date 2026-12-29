@@ -35,7 +35,7 @@ import { PlacedTower } from "@/phaser/battletd/gameobjects/PlacedTower";
 import { SupportTower } from "@/phaser/battletd/gameobjects/SupportTower";
 import { createClassicMap, createGeneratedMap, GameMap } from "@/phaser/battletd/scenes/GameMap";
 import {
-    bossDeath, coinPop, createEffectTextures, Depth, fireSpread, flyToBench, frostPulse, groundFire, legendaryArrival, rallyPulse, shatter, soldBurst,
+    bossDeath, coinPop, createEffectTextures, Depth, fireSpread, flyToBench, frostPulse, gift, groundFire, legendaryArrival, rallyPulse, shatter, soldBurst,
     spellBlast, surgeWave
 } from "@/phaser/battletd/gameobjects/effects";
 import { enemyImages } from "@/phaser/battletd/model/EnemyImages";
@@ -128,6 +128,7 @@ export default class GameScene extends Phaser.Scene {
         this.towers = this.add.group({ runChildUpdate: true });
         this.plots = this.add.group({ runChildUpdate: false });
         this.gameSimulator = (this.game as BattleTDGame).gameSimulator;
+        this.gameSimulator.onGift = (from, to, text) => to.forEach(tile => gift(this, this.tileCenter(from), this.tileCenter(tile), text));
         this.createMap();
         this.createPlacementPreview();
         Object.keys(this.gameSimulator.gameState.mapState.towers).forEach(tile => this.addTower(tile)); // when picking up a running game
@@ -472,6 +473,11 @@ export default class GameScene extends Phaser.Scene {
         const col = Math.floor(x / TILE_SIZE);
         const row = Math.floor(y / TILE_SIZE);
         return { col, row, key: tileKey(col, row), x: (col + 0.5) * TILE_SIZE, y: (row + 0.5) * TILE_SIZE };
+    }
+
+    private tileCenter(key: string): Phaser.Types.Math.Vector2Like {
+        const [col, row] = key.split(",").map(Number);
+        return { x: (col + 0.5) * TILE_SIZE, y: (row + 0.5) * TILE_SIZE };
     }
 
     private canBuildAt(col: number, row: number): boolean {

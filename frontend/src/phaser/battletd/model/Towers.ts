@@ -43,6 +43,26 @@ export enum TowerId {
     SawLauncher = "Saw Launcher",
     PowderKeg = "Powder Keg",
     DragonNest = "Dragon Nest",
+    WheatField = "Wheat Field",
+    ScribesQuill = "Scribe's Quill",
+    TrainingTarget = "Training Target",
+    Signpost = "Signpost",
+    StoneWell = "Stone Well",
+    TollGate = "Toll Gate",
+    SpearTrap = "Spear Trap",
+    Campfire = "Campfire",
+    FortuneTeller = "Fortune Teller",
+    RuneStone = "Rune Stone",
+    Windmill = "Windmill",
+    Chapel = "Chapel",
+    BountyBoard = "Bounty Board",
+    SteamBoiler = "Steam Boiler",
+    SunkenChest = "Sunken Chest",
+    MoonMirror = "Moon Mirror",
+    WitchsCauldron = "Witch's Cauldron",
+    FireArchers = "Fire Archers",
+    WarDrum = "War Drum",
+    SwordInTheStone = "Sword in the Stone",
 }
 
 /** Towers that share a synergy strengthen each other, see Synergies.ts. */
@@ -77,6 +97,7 @@ export enum ProjectileType {
     MoltenGold = "molten-gold",
     Saw = "saw",
     Mine = "mine",
+    Steam = "steam",
 }
 
 /** What a legendary tower does instead of shooting, see gameobjects/abilities. */
@@ -153,6 +174,7 @@ export const projectileSpriteInfos: { [key in ProjectileType]: SpriteInfo } = {
     [ProjectileType.MoltenGold]: { texture: 'molten-gold' },
     [ProjectileType.Saw]: { texture: 'saw', orientation: 'spin' },
     [ProjectileType.Mine]: { texture: 'mine' },
+    [ProjectileType.Steam]: { texture: 'steam' },
 }
 
 /**
@@ -171,10 +193,35 @@ export const AURA_REACH = 2;
 
 export interface TowerDefinitionBase {
     readonly towerId: TowerId,
+    /** For a tower with an onPlay, the card in the shop shows that instead. */
     readonly description: string,
     /** For an ability that takes more than a few words to explain. */
     readonly details?: string,
     readonly synergies: SynergyId[],
+    /** Happens once, when the player puts the tower on the map. */
+    readonly onPlay?: OnPlay,
+    /** Gold that its price goes up by every round, for when the player sells it. */
+    readonly ripening?: number,
+    /** Chance for each tower in the shop to be one that the player already owns, on top of the normal one. */
+    readonly foresight?: number,
+}
+
+/** A lasting gift to other towers. Its numbers are fractions, and get higher with the stars of the tower that gives it. */
+export interface OnPlay {
+    readonly target: {
+        /** Only towers of this synergy. */
+        readonly synergy?: SynergyId,
+        /** How many random towers get it. One, if left out. */
+        readonly count?: number,
+    },
+    readonly damage?: number,
+    readonly fireRate?: number,
+    readonly range?: number,
+    /** How many battles the numbers above last for. Forever, if left out. */
+    readonly rounds?: number,
+    readonly levels?: number,
+    /** Counts as this many extra rounds on the map. */
+    readonly growth?: number,
 }
 
 /** A tower that attacks. */
@@ -187,6 +234,12 @@ export interface AttackTowerDefinition extends TowerDefinitionBase {
     readonly projectile: TowerProjectile,
     /** Used instead of firing the projectile, which then only describes the hits. */
     readonly ability?: AbilityId,
+    /** Extra damage to bosses and raid leaders, as a fraction. */
+    readonly leaderBonus?: number,
+    /** Gold for each enemy it kills, as a fraction. */
+    readonly goldPerKill?: number,
+    /** Extra damage dealt over time, as a fraction of each hit. */
+    readonly burn?: number,
 }
 
 /** A tower that doesn't attack, but makes others better at it. */
@@ -195,6 +248,8 @@ export interface SupportTowerDefinition extends TowerDefinitionBase {
     /** Gold that it pays after every round. */
     readonly income?: number,
     readonly surge?: Surge,
+    /** Extra damage for the strongest tower on the map, as a fraction. */
+    readonly champion?: number,
 }
 
 /** Every now and then, all towers on the map attack faster for a moment. */
@@ -714,6 +769,281 @@ export const towerDefinitions: { [key in TowerId]: TowerDefinition } = {
             impactDamage: 95,
             splashRadius: 28,
         },
+    },
+
+    [TowerId.WheatField]: {
+        towerId: TowerId.WheatField,
+        description: "Sells for more as it grows",
+        details: "Sells for 1 more gold every 2 rounds",
+        synergies: [SynergyId.Nature, SynergyId.Trade],
+        ripening: 0.5,
+        reloadTime: 550,
+        range: 95,
+        projectile: {
+            type: ProjectileType.Leaf,
+            size: 4,
+            speed: 260,
+            impactDamage: 12,
+        },
+    },
+    [TowerId.ScribesQuill]: {
+        towerId: TowerId.ScribesQuill,
+        description: "Weak bolts of magic",
+        synergies: [SynergyId.Magic],
+        onPlay: { target: { synergy: SynergyId.Magic }, levels: 1 },
+        reloadTime: 550,
+        range: 100,
+        projectile: {
+            type: ProjectileType.Arcane,
+            size: 5,
+            speed: 260,
+            impactDamage: 15,
+        },
+    },
+    [TowerId.TrainingTarget]: {
+        towerId: TowerId.TrainingTarget,
+        description: "Slow arrows",
+        synergies: [SynergyId.Archery],
+        onPlay: { target: { synergy: SynergyId.Archery }, damage: 0.1 },
+        reloadTime: 900,
+        range: 115,
+        projectile: {
+            type: ProjectileType.Arrow,
+            size: 4,
+            speed: 400,
+            impactDamage: 18,
+        },
+    },
+    [TowerId.Signpost]: {
+        towerId: TowerId.Signpost,
+        description: "Extends the range of towers nearby",
+        synergies: [SynergyId.Light],
+        onPlay: { target: {}, range: 0.12 },
+        aura: { range: 0.12 },
+    },
+    [TowerId.StoneWell]: {
+        towerId: TowerId.StoneWell,
+        description: "Splashes slow enemies",
+        synergies: [SynergyId.Water],
+        onPlay: { target: { synergy: SynergyId.Water }, fireRate: 0.4, rounds: 2 },
+        reloadTime: 900,
+        range: 100,
+        projectile: {
+            type: ProjectileType.Water,
+            size: 4,
+            speed: 240,
+            impactDamage: 27,
+            slow: { factor: 0.2, duration: 1000 },
+        },
+    },
+    [TowerId.TollGate]: {
+        towerId: TowerId.TollGate,
+        description: "Enemies may stop for its coins",
+        synergies: [SynergyId.Trade],
+        reloadTime: 800,
+        range: 95,
+        projectile: {
+            type: ProjectileType.Coin,
+            size: 4,
+            speed: 280,
+            impactDamage: 30,
+            rootChance: 0.12,
+        },
+    },
+    [TowerId.SpearTrap]: {
+        towerId: TowerId.SpearTrap,
+        description: "Stabs through enemies up close",
+        synergies: [SynergyId.Archery],
+        reloadTime: 1100,
+        range: 70,
+        projectile: {
+            type: ProjectileType.Bolt,
+            size: 5,
+            speed: 320,
+            impactDamage: 24,
+            lifespan: 250,
+            pierce: true,
+            volley: { count: 3, spread: 50 },
+        },
+    },
+    [TowerId.Campfire]: {
+        towerId: TowerId.Campfire,
+        description: "Throws embers",
+        synergies: [SynergyId.Light, SynergyId.Fire],
+        onPlay: { target: {}, damage: 0.25, rounds: 3 },
+        reloadTime: 650,
+        range: 95,
+        projectile: {
+            type: ProjectileType.Fire,
+            size: 4,
+            speed: 220,
+            impactDamage: 20,
+        },
+    },
+    [TowerId.FortuneTeller]: {
+        towerId: TowerId.FortuneTeller,
+        description: "Finds more copies of your towers",
+        details: "The shop offers towers that you already own more often",
+        synergies: [SynergyId.Magic, SynergyId.Trade],
+        foresight: 0.25,
+        reloadTime: 700,
+        range: 105,
+        projectile: {
+            type: ProjectileType.Arcane,
+            size: 5,
+            speed: 260,
+            impactDamage: 24,
+        },
+    },
+    [TowerId.RuneStone]: {
+        towerId: TowerId.RuneStone,
+        description: "Big, slow bolts pierce",
+        synergies: [SynergyId.Magic],
+        reloadTime: 1700,
+        range: 130,
+        projectile: {
+            type: ProjectileType.Arcane,
+            size: 6,
+            speed: 150,
+            impactDamage: 85,
+            pierce: true,
+            growth: 2.5,
+        },
+    },
+    [TowerId.Windmill]: {
+        towerId: TowerId.Windmill,
+        description: "Gusts of leaves pierce",
+        synergies: [SynergyId.Nature],
+        onPlay: { target: { synergy: SynergyId.Nature }, growth: 4 },
+        reloadTime: 1300,
+        range: 100,
+        projectile: {
+            type: ProjectileType.Leaf,
+            size: 5,
+            speed: 200,
+            impactDamage: 14,
+            pierce: true,
+            volley: { count: 5, spread: 60 },
+        },
+    },
+    [TowerId.Chapel]: {
+        towerId: TowerId.Chapel,
+        description: "Blesses the towers nearby",
+        synergies: [SynergyId.Light],
+        aura: { damage: 0.2, fireRate: 0.2 },
+    },
+    [TowerId.BountyBoard]: {
+        towerId: TowerId.BountyBoard,
+        description: "Double damage to leaders",
+        details: "Deals double damage to bosses and raid leaders",
+        synergies: [SynergyId.Archery, SynergyId.Trade],
+        leaderBonus: 1,
+        reloadTime: 800,
+        range: 150,
+        projectile: {
+            type: ProjectileType.Arrow,
+            size: 4,
+            speed: 440,
+            impactDamage: 44,
+        },
+    },
+    [TowerId.SteamBoiler]: {
+        towerId: TowerId.SteamBoiler,
+        description: "Clouds of steam scald and slow",
+        synergies: [SynergyId.Fire, SynergyId.Water],
+        reloadTime: 110,
+        range: 85,
+        projectile: {
+            type: ProjectileType.Steam,
+            size: 4,
+            speed: 120,
+            impactDamage: 20,
+            slow: { factor: 0.25, duration: 1000 },
+            pierce: true,
+            drag: 0.4,
+            lifespan: 1100,
+            growth: 3,
+        },
+    },
+    [TowerId.SunkenChest]: {
+        towerId: TowerId.SunkenChest,
+        description: "Coin showers, kills pay gold",
+        details: "Every 10 kills pay 1 gold. Its wet coins slow enemies",
+        synergies: [SynergyId.Water, SynergyId.Trade],
+        goldPerKill: 0.1,
+        reloadTime: 1100,
+        range: 120,
+        projectile: {
+            type: ProjectileType.Coin,
+            size: 4,
+            speed: 280,
+            impactDamage: 48,
+            slow: { factor: 0.25, duration: 1000 },
+            volley: { count: 5, spread: 40 },
+        },
+    },
+    [TowerId.MoonMirror]: {
+        towerId: TowerId.MoonMirror,
+        description: "Moonbeams slow enemies",
+        synergies: [SynergyId.Light, SynergyId.Water],
+        onPlay: { target: { count: 3 }, fireRate: 0.3, rounds: 3 },
+        reloadTime: 1100,
+        range: 140,
+        projectile: {
+            type: ProjectileType.Lightning,
+            size: 4,
+            speed: 0,
+            impactDamage: 125,
+            slow: { factor: 0.35, duration: 1500 },
+        },
+    },
+    [TowerId.WitchsCauldron]: {
+        towerId: TowerId.WitchsCauldron,
+        description: "Lobs a slowing brew",
+        synergies: [SynergyId.Magic, SynergyId.Nature],
+        onPlay: { target: {}, damage: 0.3 },
+        reloadTime: 1500,
+        range: 140,
+        minRange: 40,
+        projectile: {
+            type: ProjectileType.Spore,
+            size: 5,
+            speed: 160,
+            impactDamage: 125,
+            splashRadius: 40,
+            slow: { factor: 0.3, duration: 2000 },
+        },
+    },
+    [TowerId.FireArchers]: {
+        towerId: TowerId.FireArchers,
+        description: "Three burning arrows at a time",
+        details: "Burns for 40% extra, on top of the Fire synergy",
+        synergies: [SynergyId.Archery, SynergyId.Fire],
+        burn: 0.4,
+        reloadTime: 900,
+        range: 145,
+        projectile: {
+            type: ProjectileType.Arrow,
+            size: 4,
+            speed: 440,
+            impactDamage: 42,
+            volley: { count: 3, spread: 14 },
+        },
+    },
+    [TowerId.WarDrum]: {
+        towerId: TowerId.WarDrum,
+        description: "Speeds up the towers nearby",
+        synergies: [SynergyId.Light, SynergyId.Artillery],
+        onPlay: { target: { count: Infinity }, fireRate: 0.25, rounds: 1 },
+        aura: { fireRate: 0.35 },
+    },
+    [TowerId.SwordInTheStone]: {
+        towerId: TowerId.SwordInTheStone,
+        description: "Your strongest tower deals double damage",
+        details: "Your strongest tower is the one with the most stars, then the highest rarity",
+        synergies: [SynergyId.Light, SynergyId.Nature],
+        champion: 1,
+        aura: { damage: 0.3 },
     },
 }
 

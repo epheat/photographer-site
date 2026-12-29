@@ -10,11 +10,14 @@
         <span v-for="synergy in synergies" :key="synergy"><SynergyIcon :synergy="synergy" /> {{ synergy }}</span>
       </div>
       <span>Level {{ level }} ({{ progress }})</span>
-      <span v-if="support">Nearby: {{ describeAura(auraOf(tower, gameState.playerState.selectedTile, gameState)) }}</span>
+      <span v-if="support">Nearby: {{ describeGains(auraOf(tower, gameState.playerState.selectedTile, gameState)) }}</span>
       <span v-else>{{ Math.round(stats.damage) }} damage, {{ rate }}, {{ range }} range{{ stats.hitsFlying ? "" : ", ground only" }}</span>
       <span v-if="huntsLeaders">Aims at bosses, then raid leaders</span>
       <span v-if="details">{{ details }}</span>
+      <span v-if="onPlay" class="on-play">{{ onPlay }}</span>
+      <span v-if="champion">{{ champion }}</span>
       <span v-if="boost" class="boost">{{ boost }} from support</span>
+      <span v-for="buff in buffs" :key="buff" class="boost">{{ buff }}</span>
     </div>
     <div class="actions">
       <GameButton variant="danger" @click="sell">Sell <span class="coin" /> {{ sellValue(tower, gameState.rules) }}</GameButton>
@@ -30,9 +33,10 @@ import { eventBus, events } from "@/phaser/battletd/events/EventBus";
 import { GameState, TowerInstance } from "@/phaser/battletd/model/GameState";
 import { towerLimit } from "@/phaser/battletd/model/Relics";
 import { towerSynergies } from "@/phaser/battletd/model/Cards";
-import { AbilityId, Aura, isSupport, SynergyId, targetsLeadersFirst, towerDefinitions } from "@/phaser/battletd/model/Towers";
+import { describeGains, describeOnPlay, onPlayStrength } from "@/phaser/battletd/model/OnPlay";
+import { AbilityId, isSupport, SynergyId, targetsLeadersFirst, towerDefinitions } from "@/phaser/battletd/model/Towers";
 import {
-  auraOf, COPIES_TO_COMBINE, countCopies, levelForXp, MAX_LEVEL, MAX_STARS, sellValue, TowerContext, towerContext, TowerStats, towerStats, xpForLevel
+  auraOf, championBonus, COPIES_TO_COMBINE, countCopies, levelForXp, MAX_LEVEL, MAX_STARS, sellValue, strongestTower, TowerContext, towerContext, TowerStats, towerStats, xpForLevel
 } from "@/phaser/battletd/model/Upgrades";
 
 export default defineComponent({
@@ -82,7 +86,7 @@ export default defineComponent({
     },
     /** What it gets from the support towers around it. */
     boost(): string {
-      return this.support ? "" : this.describeAura(this.context.aura);
+      return this.support ? "" : describeGains(this.context.aura);
     },
     progress(): string {
       return this.level == MAX_LEVEL ? "max" : `${Math.round(this.tower!.xp)} / ${xpForLevel(this.level + 1)} XP`;
@@ -105,7 +109,26 @@ export default defineComponent({
         : `${(1000 / reloadTime).toFixed(1)} shots/s`;
     },
     details(): string | undefined {
-      return towerDefinitions[this.tower!.towerId].details;
+      const { details, description, onPlay } = towerDefinitions[this.tower!.towerId];
+      return details ?? (onPlay && description);
+    },
+    /** Only before that happens, which is when it is placed. */
+    onPlay(): string | undefined {
+      const { onPlay } = towerDefinitions[this.tower!.towerId];
+      return onPlay && !this.placed ? describeOnPlay(onPlay, onPlayStrength(this.tower!, this.gameState)) : undefined;
+    },
+    /** For the tower that crowns one: which one that is. */
+    champion(): string | undefined {
+      const definition = towerDefinitions[this.tower!.towerId];
+      const strongest = strongestTower(this.gameState);
+      return isSupport(definition) && definition.champion && this.placed && strongest
+        ? `Champion: ${strongest.towerId} ${"★".repeat(strongest.stars)}, +${Math.round(100 * championBonus(this.gameState))}% damage`
+        : undefined;
+    },
+    /** What it got from towers that were played. */
+    buffs(): string[] {
+      return (this.tower!.buffs ?? []).map(({ rounds, ...gains }) =>
+        `${describeGains(gains)} ${rounds == undefined ? "for good" : rounds == 1 ? "for 1 round" : `for ${rounds} rounds`}`);
     },
     level(): number {
       return levelForXp(this.tower!.xp);
@@ -118,12 +141,7 @@ export default defineComponent({
   methods: {
     auraOf,
     sellValue,
-    describeAura({ damage, fireRate, range }: Required<Aura>): string {
-      return Object.entries({ damage, speed: fireRate, range })
-        .filter(([, bonus]) => bonus > 0)
-        .map(([name, bonus]) => `+${Math.round(100 * bonus)}% ${name}`)
-        .join(", ");
-    },
+    describeGains,
     sell() {
       eventBus.emit(events.sellSelected);
     },
