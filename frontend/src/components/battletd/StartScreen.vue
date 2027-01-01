@@ -22,11 +22,11 @@
       </template>
       <h2 v-else>Classic</h2>
       <div class="actions">
-        <GameButton v-if="save" :variant="isSameMap ? 'primary' : 'default'" @click="$emit('continue', save)">
-          <span>Continue<small>{{ saveDescription }}</small></span>
+        <GameButton v-if="save" variant="primary" @click="$emit('continue', save)">
+          <span>Continue<small>Wave {{ save.wave }}</small></span>
         </GameButton>
-        <GameButton :variant="isSameMap ? 'default' : 'primary'" :disabled="savesStatus == 'loading'" @click="$emit('start')">
-          {{ isSameMap ? "New game" : "Play" }}
+        <GameButton :variant="save ? 'default' : 'primary'" :disabled="savesStatus == 'loading'" @click="$emit('start')">
+          {{ save ? "New game" : "Play" }}
         </GameButton>
       </div>
       <p v-if="savesStatus == 'failed'">Couldn't look for a saved game. <button type="button" @click="$emit('retry')">Try again</button></p>
@@ -48,7 +48,7 @@ import { GameSaves, SavedGame, SavesStatus } from "@/components/battletd/gameSav
 import { ruleIcons } from "@/components/battletd/icons";
 import { authStore } from "@/auth/store";
 import { dailyRules } from "@/phaser/battletd/model/DailyRules";
-import { DailyChallenge, dayNumber, GameRules, today } from "@/phaser/battletd/model/GameRules";
+import { DailyChallenge, GameRules, today } from "@/phaser/battletd/model/GameRules";
 import { themeDefinitions } from "@/phaser/battletd/model/Themes";
 
 export default defineComponent({
@@ -79,10 +79,10 @@ export default defineComponent({
     daily(): DailyChallenge | undefined {
       return this.rules.daily;
     },
+    /** Every day has its own map, so a game from another day isn't offered. */
     dailySave(): SavedGame | undefined {
       const { daily: save } = this.saves;
-      const isRecent = save && (save.day == this.daily?.day || dayNumber(today())! - dayNumber(save.day!)! <= 1);
-      return isRecent ? save : undefined; // it's too late to get on the leaderboard with an older one
+      return save?.day == (this.daily?.day ?? today()) ? save : undefined;
     },
     save(): SavedGame | undefined {
       return this.daily ? this.dailySave : this.saves.classic;
@@ -90,15 +90,6 @@ export default defineComponent({
     /** The one for the map that this screen can switch to. */
     otherSave(): SavedGame | undefined {
       return this.daily ? this.saves.classic : this.dailySave;
-    },
-    /** A saved game can be from yesterday's challenge. */
-    isSameMap(): boolean {
-      return this.save != undefined && this.save.day == this.daily?.day;
-    },
-    saveDescription(): string {
-      const { day, wave } = this.save!;
-      const date = !this.isSameMap && new Date(day!).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-      return `${date ? `${date}, wave` : "Wave"} ${wave}`;
     },
     themeName(): string {
       return themeDefinitions[this.daily!.theme].name;

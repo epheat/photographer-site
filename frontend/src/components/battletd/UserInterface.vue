@@ -136,6 +136,8 @@ export default defineComponent({
       selectedBonus: undefined as DailyRuleId | RelicId | undefined,
       dragging: false,
       overTrash: false,
+      /** The pointers that were pressed outside of the open shop, and not let go yet. */
+      pressedOutside: new Set<number>(),
       heartIcon,
       towerIcon,
       trashIcon,
@@ -220,17 +222,33 @@ export default defineComponent({
     }
   },
   mounted() {
+    document.addEventListener("pointerdown", this.pressOutsideShop, { capture: true });
     document.addEventListener("pointerup", this.closeShopFromOutside);
   },
   beforeUnmount() {
+    document.removeEventListener("pointerdown", this.pressOutsideShop, { capture: true });
     document.removeEventListener("pointerup", this.closeShopFromOutside);
   },
   methods: {
     sellValue,
     /** Anywhere but on something that has its own use while shopping, like the synergies. */
-    closeShopFromOutside({ target }: PointerEvent) {
+    isOutsideShop({ target }: PointerEvent): boolean {
       const inUse = target instanceof Element && target.closest(".battletd-shop, .battletd-synergy-drawer, button, a");
-      if (this.shopOpen && !this.gameState.playerState.relicOffer && !inUse) {
+      return this.shopOpen && !this.gameState.playerState.relicOffer && !inUse;
+    },
+    pressOutsideShop(event: PointerEvent) {
+      if (this.isOutsideShop(event)) {
+        this.pressedOutside.add(event.pointerId);
+      } else {
+        this.pressedOutside.delete(event.pointerId);
+      }
+    },
+    /**
+     * Only for a press that started outside too. Holding fast-forward until the wave is over doesn't count: that button
+     * is gone by then, so letting go lands on the map, next to the shop that has just opened.
+     */
+    closeShopFromOutside(event: PointerEvent) {
+      if (this.pressedOutside.delete(event.pointerId) && this.isOutsideShop(event)) {
         this.showShop = false;
       }
     },
