@@ -92,6 +92,14 @@ export function createEffectTextures(scene: Phaser.Scene) {
   graphics.fillStyle(0xffe14a).fillTriangle(1, 2, 4.5, 4.5, 1, 7).fillTriangle(6, 2, 9.5, 4.5, 6, 7);
   graphics.generateTexture('Swift', 11, 9).clear();
 
+  const drawLeap = (color: number, width: number, grow: number) => {
+    graphics.lineStyle(width, color).beginPath().arc(5, 8, 4, Math.PI, 0).strokePath();
+    graphics.fillStyle(color).fillTriangle(6 - grow, 7 - grow, 12 + grow, 7 - grow, 9, 11 + grow);
+  };
+  drawLeap(0x4a2400, 4, 1);
+  drawLeap(0xffa04a, 2, 0);
+  graphics.generateTexture('Leaping', 13, 12).clear();
+
   graphics.fillStyle(0x7fc8ff, 0.25).fillCircle(16, 16, 15);
   graphics.lineStyle(2, 0xc8ecff, 0.9).strokeCircle(16, 16, 14);
   graphics.generateTexture('Shielded', 32, 32).clear();
@@ -139,6 +147,17 @@ function burst(scene: Phaser.Scene, key: string, at: Point, count: number, confi
     sceneEmitters.set(key, emitter);
   }
   emitter.emitParticleAt(at.x, at.y, count);
+}
+
+/** Where something heavy came down. */
+export function landingDust(scene: Phaser.Scene, at: Point) {
+  burst(scene, 'landing', at, 7, {
+    speed: { min: 15, max: 50 },
+    lifespan: { min: 200, max: 400 },
+    scale: { start: 0.7, end: 0 },
+    alpha: 0.7,
+    tint: [0xffffff, 0xe0d0b0, 0xb89a70],
+  });
 }
 
 const lightningSparks: EmitterConfig = {

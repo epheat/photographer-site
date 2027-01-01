@@ -24,6 +24,7 @@ import { WavePhase } from "@/phaser/battletd/model/GameState";
 import { SpriteInfo, TILE_SIZE, tileKey } from "@/phaser/battletd/model/Common";
 import { enemyTrait } from "@/phaser/battletd/model/DailyRules";
 import { generateMap } from "@/phaser/battletd/model/MapGenerator";
+import { findShortcuts, Shortcut } from "@/phaser/battletd/model/Shortcuts";
 import { BattleTDGame } from "@/phaser/battletd/BattleTD";
 import { isSupport, towerDefinitions, towerSpriteInfo } from "@/phaser/battletd/model/Towers";
 import { surgeOf, towerContext, towerStats } from "@/phaser/battletd/model/Upgrades";
@@ -40,7 +41,7 @@ import {
 } from "@/phaser/battletd/gameobjects/effects";
 import { enemyImages } from "@/phaser/battletd/model/EnemyImages";
 import { RelicId, SHATTER_DAMAGE } from "@/phaser/battletd/model/Relics";
-import { abilityStrength, enemyDefinitions, EnemyRank, EnemyType, getEnemySheet, isLeader } from "@/phaser/battletd/model/Enemies";
+import { abilityStrength, enemyDefinitions, EnemyRank, EnemyTrait, EnemyType, getEnemySheet, isLeader } from "@/phaser/battletd/model/Enemies";
 import {BattleTDGameSimulator} from "@/phaser/battletd/model/GameSimulator";
 
 // how far monsters can stray from the center of the path, which is three tiles wide
@@ -68,6 +69,7 @@ export default class GameScene extends Phaser.Scene {
     private map!: GameMap;
     private mapImage!: Phaser.GameObjects.RenderTexture;
     private spawnTimer: number = 0;
+    private shortcuts!: Shortcut[];
     private stepMillis: number = 0;
     private lastGold: number = 0;
     private untilSurge: number = 0;
@@ -316,9 +318,10 @@ export default class GameScene extends Phaser.Scene {
         const laneWidth = isLeader(rank) ? 0 : LANE_WIDTH;
         const { bossHpMultiplier, raidLeaderHpMultiplier, enemyHpMultiplier } = this.gameSimulator;
         const { x, y } = this.monsterPath.getStartPoint();
+        const trait = enemyTrait(enemyType, this.gameSimulator.gameState.rules.modifiers);
         const monster = new Monster(this, this.monsterPath, x, y, {
             enemyType,
-            trait: enemyTrait(enemyType, this.gameSimulator.gameState.rules.modifiers),
+            trait,
             hpMultiplier: isBoss ? bossHpMultiplier : rank == EnemyRank.RaidLeader ? raidLeaderHpMultiplier : enemyHpMultiplier,
             armor: this.gameSimulator.armor,
             shieldHits: this.gameSimulator.shieldHits,
@@ -327,6 +330,7 @@ export default class GameScene extends Phaser.Scene {
                 y: Phaser.Math.Between(-laneWidth, laneWidth),
             },
             pathProgress,
+            shortcut: trait == EnemyTrait.Leaping ? Phaser.Utils.Array.GetRandom(this.shortcuts) : undefined,
         });
         const depth = isBoss ? Depth.Boss : rank == EnemyRank.RaidLeader ? Depth.RaidLeader : Depth.Monster;
         this.monsters.add(monster.setDepth(depth + (monster.flying ? 0.5 : 0)));
@@ -445,6 +449,8 @@ export default class GameScene extends Phaser.Scene {
         const [start, ...corners] = this.map.path;
         this.monsterPath = new Phaser.Curves.Path(start.x, start.y);
         corners.forEach(({ x, y }) => this.monsterPath.lineTo(x!, y!));
+
+        this.shortcuts = findShortcuts(this.map.path as Phaser.Math.Vector2[]);
 
         this.pathPoints = this.monsterPath.getSpacedPoints(Math.round(this.monsterPath.getLength() / PATH_POINT_SPACING));
 

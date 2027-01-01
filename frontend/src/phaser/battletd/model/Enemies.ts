@@ -94,12 +94,14 @@ export enum EnemyTrait {
     Armored = "Armored",
     Shielded = "Shielded",
     Swift = "Swift",
+    Leaping = "Leaping",
 }
 
 export const traitDescriptions: { [key in EnemyTrait]: string } = {
     [EnemyTrait.Armored]: "Takes little damage from small hits. Burning ignores armor.",
     [EnemyTrait.Shielded]: "Blocks the first few hits, however big they are.",
     [EnemyTrait.Swift]: "Can't be slowed or rooted.",
+    [EnemyTrait.Leaping]: "Leaps once, to a later part of the path.",
 }
 
 export interface EnemyDefinition {
@@ -305,7 +307,7 @@ export const enemyDefinitions: { [key in EnemyType]: EnemyDefinition } = {
         baseWeaknesses: [ DamageType.Ice ],
         rank: EnemyRank.Leader,
         castleDamage: 1,
-        trait: EnemyTrait.Shielded,
+        trait: EnemyTrait.Leaping,
     },
     [EnemyType.Elk]: {
         enemyType: EnemyType.Elk,
@@ -433,6 +435,7 @@ export const enemyDefinitions: { [key in EnemyType]: EnemyDefinition } = {
         baseWeaknesses: [ ],
         rank: EnemyRank.Commander,
         castleDamage: 1,
+        trait: EnemyTrait.Leaping,
     },
     [EnemyType.GreenSlimeKing]: {
         enemyType: EnemyType.GreenSlimeKing,
@@ -460,6 +463,7 @@ export const enemyDefinitions: { [key in EnemyType]: EnemyDefinition } = {
         baseWeaknesses: [ ],
         rank: EnemyRank.Commander,
         castleDamage: 1,
+        trait: EnemyTrait.Leaping,
     },
     [EnemyType.BlueSlimeKing]: {
         enemyType: EnemyType.BlueSlimeKing,
@@ -507,7 +511,7 @@ export const enemyDefinitions: { [key in EnemyType]: EnemyDefinition } = {
         baseWeaknesses: [ ],
         rank: EnemyRank.Leader,
         castleDamage: 1,
-        trait: EnemyTrait.Armored,
+        trait: EnemyTrait.Leaping,
     },
     [EnemyType.Necromancer]: {
         enemyType: EnemyType.Necromancer,
@@ -576,6 +580,7 @@ export const enemyDefinitions: { [key in EnemyType]: EnemyDefinition } = {
         baseWeaknesses: [ ],
         rank: EnemyRank.Elite,
         castleDamage: 2,
+        trait: EnemyTrait.Leaping,
     },
     [EnemyType.Ninja]: {
         enemyType: EnemyType.Ninja,
@@ -604,7 +609,7 @@ export const enemyDefinitions: { [key in EnemyType]: EnemyDefinition } = {
         baseWeaknesses: [ ],
         rank: EnemyRank.Leader,
         castleDamage: 1,
-        trait: EnemyTrait.Shielded,
+        trait: EnemyTrait.Leaping,
     },
     [EnemyType.Samurai]: {
         enemyType: EnemyType.Samurai,
