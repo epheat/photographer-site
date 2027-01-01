@@ -138,7 +138,15 @@ describe('a saved game', () => {
 
   test('of an older version is not loaded', () => {
     const save = playTo(2, classicRules).save();
-    expect(BattleTDGameState.canLoad(save)).toBe(true);
-    expect(BattleTDGameState.canLoad(JSON.stringify({ ...JSON.parse(save), version: '0.9' }))).toBe(false);
+    expect(BattleTDGameState.canLoad(save, false)).toBe(true);
+    expect(BattleTDGameState.canLoad(JSON.stringify({ ...JSON.parse(save), version: '0.9' }), false)).toBe(false);
+  });
+
+  test('of a daily challenge is not loaded from before its maps got smaller, unlike a classic one', () => {
+    const save = playTo(2, dailyChallengeRules('2027-01-01')).save();
+    expect(BattleTDGameState.canLoad(save, true)).toBe(true);
+    const older = JSON.stringify({ ...JSON.parse(save), version: '1.0' });
+    expect(BattleTDGameState.canLoad(older, true)).toBe(false);
+    expect(BattleTDGameState.canLoad(older, false)).toBe(true);
   });
 });

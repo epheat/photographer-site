@@ -36,7 +36,7 @@ export class GameSaves {
     }
     const { items } = await apiGet("/games/battletd/saves", { headers: await authHeaders() });
     (items as SavedGame[])
-      .filter(({ state }) => BattleTDGameState.canLoad(state))
+      .filter(({ day, state }) => BattleTDGameState.canLoad(state, day != undefined))
       .forEach(game => this.games[saveSlot(game.day)] = game);
   }
 

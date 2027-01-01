@@ -429,7 +429,7 @@ export default class GameScene extends Phaser.Scene {
 
     private createMap() {
         const { rules: { daily }, mapState } = this.gameSimulator.gameState;
-        this.map = daily ? createGeneratedMap(this, generateMap(daily.theme, daily.seed, daily.mapSize)) : createClassicMap(this);
+        this.map = daily ? createGeneratedMap(this, generateMap(daily.theme, daily.seed)) : createClassicMap(this);
         const width = this.map.columns * TILE_SIZE;
         const height = this.map.rows * TILE_SIZE;
         // the canvas can have more pixels than the map, to stay sharp on a phone
