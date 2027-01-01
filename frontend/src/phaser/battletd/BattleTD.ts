@@ -2,15 +2,14 @@ import * as Phaser from 'phaser'
 import GameScene from './scenes/GameScene'
 import { TILE_SIZE } from "@/phaser/battletd/model/Common";
 import { GameRules } from "@/phaser/battletd/model/GameRules";
-import { MAP_COLUMNS, MAP_ROWS } from "@/phaser/battletd/model/MapGenerator";
+import { mapSizeForDay } from "@/phaser/battletd/model/MapGenerator";
 import {BattleTDGameState} from "@/phaser/battletd/model/GameState";
 import {BattleTDGameSimulator} from "@/phaser/battletd/model/GameSimulator";
 
 /** In pixels. */
 export function mapSize({ daily }: GameRules): { width: number, height: number } {
-    return daily
-        ? { width: MAP_COLUMNS * TILE_SIZE, height: MAP_ROWS * TILE_SIZE }
-        : { width: 40 * TILE_SIZE, height: 30 * TILE_SIZE };
+    const { columns, rows } = daily ? mapSizeForDay(daily.day) : { columns: 40, rows: 30 };
+    return { width: columns * TILE_SIZE, height: rows * TILE_SIZE };
 }
 
 /** How long to wait for the graphics to come back by themselves. */

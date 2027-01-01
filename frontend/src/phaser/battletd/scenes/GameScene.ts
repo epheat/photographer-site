@@ -23,7 +23,7 @@ import { eventBus, events } from "@/phaser/battletd/events/EventBus";
 import { WavePhase } from "@/phaser/battletd/model/GameState";
 import { SpriteInfo, TILE_SIZE, tileKey } from "@/phaser/battletd/model/Common";
 import { enemyTrait } from "@/phaser/battletd/model/DailyRules";
-import { generateMap } from "@/phaser/battletd/model/MapGenerator";
+import { generateMap, mapSizeForDay } from "@/phaser/battletd/model/MapGenerator";
 import { BattleTDGame } from "@/phaser/battletd/BattleTD";
 import { isSupport, towerDefinitions, towerSpriteInfo } from "@/phaser/battletd/model/Towers";
 import { surgeOf, towerContext, towerStats } from "@/phaser/battletd/model/Upgrades";
@@ -429,7 +429,7 @@ export default class GameScene extends Phaser.Scene {
 
     private createMap() {
         const { rules: { daily }, mapState } = this.gameSimulator.gameState;
-        this.map = daily ? createGeneratedMap(this, generateMap(daily.theme, daily.seed)) : createClassicMap(this);
+        this.map = daily ? createGeneratedMap(this, generateMap(daily.theme, daily.seed, mapSizeForDay(daily.day))) : createClassicMap(this);
         const width = this.map.columns * TILE_SIZE;
         const height = this.map.rows * TILE_SIZE;
         // the canvas can have more pixels than the map, to stay sharp on a phone

@@ -1,7 +1,7 @@
 import { availableCards, RarityType, towerSynergies } from '@/phaser/battletd/model/Cards';
 import { DailyRuleId, dailyRules } from '@/phaser/battletd/model/DailyRules';
 import { classicRules, dailyChallengeRules, dayNumber, GameRules } from '@/phaser/battletd/model/GameRules';
-import { countCrossings, generateMap, MAP_COLUMNS, MAP_ROWS, MAX_PATH_LENGTH, MIN_BUILDABLE, MIN_PATH_LENGTH, pathLength } from '@/phaser/battletd/model/MapGenerator';
+import { countCrossings, generateMap, MAP_SIZE_SINCE, mapSizeForDay, MAX_PATH_LENGTH, MIN_BUILDABLE, MIN_PATH_LENGTH, pathLength } from '@/phaser/battletd/model/MapGenerator';
 import { synergyDefinitions } from '@/phaser/battletd/model/Synergies';
 import { ThemeId } from '@/phaser/battletd/model/Themes';
 import { SynergyId, TowerId } from '@/phaser/battletd/model/Towers';
@@ -21,21 +21,28 @@ describe('dayNumber', () => {
 describe('daily maps', () => {
   const maps = days.map(day => {
     const { theme, seed } = dailyChallengeRules(day).daily!;
-    return generateMap(theme, seed);
+    return generateMap(theme, seed, mapSizeForDay(day));
   });
 
   test('are the same for everyone', () => {
     const { theme, seed } = dailyChallengeRules(days[0]).daily!;
-    expect(generateMap(theme, seed)).toEqual(maps[0]);
+    expect(generateMap(theme, seed, mapSizeForDay(days[0]))).toEqual(maps[0]);
+  });
+
+  test('only changed their size from a certain day on, so that older scores and saves keep their map', () => {
+    const before = days.filter(day => day < MAP_SIZE_SINCE);
+    expect(before.length).toBeGreaterThan(0);
+    maps.forEach(({ columns, rows }, i) =>
+      expect([columns, rows]).toEqual(i < before.length ? [22, 30] : [18, 25]));
   });
 
   test('have a path of a fair length that ends on the map', () => {
-    maps.forEach(({ path }) => {
+    maps.forEach(({ path, columns, rows }) => {
       const tiles = toTiles(path);
       expect(pathLength(tiles)).toBeGreaterThanOrEqual(MIN_PATH_LENGTH);
       expect(pathLength(tiles)).toBeLessThanOrEqual(MAX_PATH_LENGTH);
       const { col, row } = tiles[tiles.length - 1];
-      expect(col >= 2 && col < MAP_COLUMNS - 2 && row >= 1 && row < MAP_ROWS - 1).toBe(true);
+      expect(col >= 2 && col < columns - 2 && row >= 1 && row < rows - 1).toBe(true);
     });
   });
 
@@ -56,8 +63,8 @@ describe('daily maps', () => {
   });
 
   test('leave room to build, also on the marked plots', () => {
-    maps.forEach(({ blocked, plots }) => {
-      expect(1 - blocked.size / (MAP_COLUMNS * MAP_ROWS)).toBeGreaterThanOrEqual(MIN_BUILDABLE);
+    maps.forEach(({ blocked, plots, columns, rows }) => {
+      expect(1 - blocked.size / (columns * rows)).toBeGreaterThanOrEqual(MIN_BUILDABLE);
       plots.forEach(({ col, row }) => expect(blocked.has(`${col},${row}`)).toBe(false));
     });
   });
