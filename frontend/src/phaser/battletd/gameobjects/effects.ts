@@ -1,4 +1,5 @@
 import Phaser from "phaser";
+import { Shortcut } from "@/phaser/battletd/model/Shortcuts";
 
 type Point = { x: number, y: number };
 
@@ -16,6 +17,8 @@ export enum Depth {
   Effect,
   Overlay,
 }
+
+const LEAP_COLOR = 0xffa04a;
 
 /** Small round texture shared by all particle effects. Tint it to taste. */
 export function createEffectTextures(scene: Phaser.Scene) {
@@ -92,6 +95,14 @@ export function createEffectTextures(scene: Phaser.Scene) {
   graphics.fillStyle(0xffe14a).fillTriangle(1, 2, 4.5, 4.5, 1, 7).fillTriangle(6, 2, 9.5, 4.5, 6, 7);
   graphics.generateTexture('Swift', 11, 9).clear();
 
+  const drawLeap = (color: number, width: number, grow: number) => {
+    graphics.lineStyle(width, color).beginPath().arc(5, 8, 4, Math.PI, 0).strokePath();
+    graphics.fillStyle(color).fillTriangle(6 - grow, 7 - grow, 12 + grow, 7 - grow, 9, 11 + grow);
+  };
+  drawLeap(0x4a2400, 4, 1);
+  drawLeap(LEAP_COLOR, 2, 0);
+  graphics.generateTexture('Leaping', 13, 12).clear();
+
   graphics.fillStyle(0x7fc8ff, 0.25).fillCircle(16, 16, 15);
   graphics.lineStyle(2, 0xc8ecff, 0.9).strokeCircle(16, 16, 14);
   graphics.generateTexture('Shielded', 32, 32).clear();
@@ -139,6 +150,39 @@ function burst(scene: Phaser.Scene, key: string, at: Point, count: number, confi
     sceneEmitters.set(key, emitter);
   }
   emitter.emitParticleAt(at.x, at.y, count);
+}
+
+/** Where something heavy came down. */
+export function landingDust(scene: Phaser.Scene, at: Point) {
+  burst(scene, 'landing', at, 7, {
+    speed: { min: 15, max: 50 },
+    lifespan: { min: 200, max: 400 },
+    scale: { start: 0.7, end: 0 },
+    alpha: 0.7,
+    tint: [0xffffff, 0xe0d0b0, 0xb89a70],
+  });
+}
+
+const SHORTCUT_DOTS = 9;
+const SHORTCUT_HEIGHT = 20;
+
+/** A dotted arc over each shortcut, with an arrowhead where enemies land. */
+export function shortcutMarks(scene: Phaser.Scene, shortcuts: Shortcut[]): Phaser.GameObjects.Graphics {
+  const graphics = scene.add.graphics().setDepth(Depth.Plot).setVisible(false);
+  shortcuts.forEach(({ from, to }) => {
+    const arc = (t: number) => new Phaser.Math.Vector2(
+      Phaser.Math.Linear(from.x, to.x, t), Phaser.Math.Linear(from.y, to.y, t) - 4 * SHORTCUT_HEIGHT * t * (1 - t));
+    const [beforeEnd, end] = [arc(0.9), arc(1)];
+    const angle = Phaser.Math.Angle.BetweenPoints(beforeEnd, end);
+    const head = (size: number) => [0, 2.5, -2.5].map(turn =>
+      end.clone().add(new Phaser.Math.Vector2().setToPolar(angle + turn, size)));
+    const dots = Array.from({ length: SHORTCUT_DOTS }, (_, i) => arc(i / SHORTCUT_DOTS));
+    graphics.fillStyle(0x4a2400, 0.8).fillPoints(head(10), true);
+    dots.forEach(({ x, y }) => graphics.fillCircle(x, y, 3));
+    graphics.fillStyle(LEAP_COLOR).fillPoints(head(7), true);
+    dots.forEach(({ x, y }) => graphics.fillCircle(x, y, 2));
+  });
+  return graphics;
 }
 
 const lightningSparks: EmitterConfig = {

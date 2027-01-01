@@ -1,9 +1,10 @@
 import Phaser from "phaser";
 import {eventBus, events} from "@/phaser/battletd/events/EventBus";
 import {abilityStrength, bossDefinitions, EnemyDefinition, enemyDefinitions, EnemyRank, EnemyTrait, EnemyType, getEnemySheet, Haste, LeaderDefinition, raidLeaderDefinitions} from "@/phaser/battletd/model/Enemies";
-import {shieldBreak, thinBar} from "@/phaser/battletd/gameobjects/effects";
+import {landingDust, shieldBreak, thinBar} from "@/phaser/battletd/gameobjects/effects";
 import {FOCUS_MAX_HITS} from "@/phaser/battletd/model/Synergies";
 import {Direction, directionOf} from "@/phaser/battletd/model/Common";
+import {Shortcut} from "@/phaser/battletd/model/Shortcuts";
 import Vector2 = Phaser.Math.Vector2;
 import FilterMode = Phaser.Textures.FilterMode;
 
@@ -19,12 +20,16 @@ export interface MonsterProps {
   laneOffset?: Phaser.Types.Math.Vector2Like;
   /** How far along the path it appears, normalized between 0 and 1. */
   pathProgress?: number;
+  /** Where it leaves the path, if it is leaping. */
+  shortcut?: Shortcut;
 }
 
 const ROOT_MILLIS = 900;
 const ROOT_IMMUNITY_MILLIS = 2500;
 /** Thrown into the air. Coming down takes as long as going up. */
 const TOSS = { millis: 700, height: 18, immunityMillis: 1200 };
+/** In pixels, and in pixels per second. Every leap takes at least a moment, to be easy to follow. */
+const LEAP = { height: 26, speed: 150, minMillis: 450 };
 const BURN_TICK_MILLIS = 400;
 const BURN_PER_TICK = 0.3;
 const BOSS_SLOW_RESISTANCE = 0.5;
@@ -78,6 +83,8 @@ export class Monster extends Phaser.GameObjects.Container {
   private rootRemaining: number = 0;
   private rootImmunity: number = 0;
   private tossRemaining: number = 0;
+  private readonly shortcut?: Shortcut;
+  private leap?: { millis: number, remaining: number };
   /** How far it is above where it normally is, in pixels. */
   private lift: number = 0;
   private shadow?: Phaser.GameObjects.Image;
@@ -136,6 +143,7 @@ export class Monster extends Phaser.GameObjects.Container {
 
     this.pathProgressSpeed = enemyDefinition.baseSpeed / this.path.getLength();
     this.pathProgress = props.pathProgress ?? 0;
+    this.shortcut = props.shortcut;
   }
 
   /** On the ground, below everything else. */
@@ -186,7 +194,7 @@ export class Monster extends Phaser.GameObjects.Container {
 
   /** Path progress per second, after everything that holds it back. */
   private get currentSpeed(): number {
-    return this.rootRemaining > 0 || this.tossRemaining > 0 ? 0
+    return this.rootRemaining > 0 || this.tossRemaining > 0 || this.leap ? 0
       : this.pathProgressSpeed * (1 - this.slow.factor) * (this.isEnraged ? ENRAGED_SPEED : 1)
         * this.haste.factor * (this.chargeRemaining > 0 ? CHARGE.factor : 1);
   }
@@ -276,8 +284,13 @@ export class Monster extends Phaser.GameObjects.Container {
     }
   }
 
+  /** Not in the middle of a leap, so that it always lands on the path. */
+  private get canBeRooted(): boolean {
+    return this.rootImmunity <= 0 && !this.leap && !this.isBoss && this.trait != EnemyTrait.Swift;
+  }
+
   public applyRoot() {
-    if (this.rootImmunity <= 0 && !this.isBoss && this.trait != EnemyTrait.Swift) {
+    if (this.canBeRooted) {
       this.rootRemaining = ROOT_MILLIS;
       this.rootImmunity = ROOT_MILLIS + ROOT_IMMUNITY_MILLIS;
     }
@@ -285,36 +298,67 @@ export class Monster extends Phaser.GameObjects.Container {
 
   /** Throws it into the air. It lands where it was, and can't be thrown or rooted again right after. */
   public toss() {
-    if (this.rootImmunity <= 0 && !this.isBoss && this.trait != EnemyTrait.Swift) {
+    if (this.canBeRooted) {
       this.tossRemaining = TOSS.millis;
       this.rootImmunity = TOSS.millis + TOSS.immunityMillis;
-      this.shadow ??= this.createShadow();
-      this.shadow.setVisible(true);
+      this.showShadow();
     }
   }
 
-  /** Moves everything but the shadow and the ring on the ground up and down. */
+  private showShadow() {
+    this.shadow ??= this.createShadow();
+    this.shadow.setVisible(true);
+  }
+
   private updateToss(delta: number) {
     if (this.tossRemaining <= 0) {
       return;
     }
     this.tossRemaining = Math.max(0, this.tossRemaining - delta);
-    const time = this.tossRemaining / TOSS.millis;
-    const lift = 4 * TOSS.height * time * (1 - time);
+    this.setLift(TOSS.height, this.tossRemaining / TOSS.millis);
+  }
+
+  /** Leaves the path when it gets to its shortcut, and comes down on another part of it. */
+  private updateLeap(delta: number, progressBefore: number) {
+    if (!this.shortcut) {
+      return;
+    }
+    const { from, to, fromProgress, toProgress } = this.shortcut;
+    if (!this.leap) {
+      if (progressBefore >= fromProgress || this.pathProgress < fromProgress) {
+        return;
+      }
+      const millis = Math.max(LEAP.minMillis, 1000 * Phaser.Math.Distance.BetweenPoints(from, to) / LEAP.speed);
+      this.leap = { millis, remaining: millis };
+      this.pathProgress = toProgress; // towers that go for whoever is in front notice right away
+      this.showShadow();
+    } else {
+      this.leap.remaining = Math.max(0, this.leap.remaining - delta);
+    }
+    this.setLift(LEAP.height, this.leap.remaining / this.leap.millis);
+    if (this.leap.remaining == 0) {
+      this.leap = undefined;
+      landingDust(this.scene, { x: this.x, y: this.y + this.monster.displayHeight / 2 });
+    }
+  }
+
+  /** Moves everything but the shadow and the ring on the ground up and down. The time goes from 1 to 0, in which it comes back down. */
+  private setLift(height: number, time: number) {
+    const lift = 4 * height * time * (1 - time);
     this.each((part: Phaser.GameObjects.Image) => {
       if (part != this.shadow && part.texture?.key != 'leader-ring') {
         part.y += this.lift - lift;
       }
     });
     this.lift = lift;
-    if (this.tossRemaining == 0 && !this.flying) {
+    if (time == 0 && !this.flying) {
       this.shadow?.setVisible(false);
     }
   }
 
   /** Something stands in its way for a moment. Unlike with roots, that can happen again right after. */
   public holdUp(duration: number) {
-    if (!this.isBoss && !this.flying && this.trait != EnemyTrait.Swift) {
+    if (!this.isBoss && !this.flying && !this.leap && this.trait != EnemyTrait.Swift) {
       this.rootRemaining = Math.max(this.rootRemaining, duration);
     }
   }
@@ -362,7 +406,9 @@ export class Monster extends Phaser.GameObjects.Container {
     }
     this.updateLeader(delta);
     this.updateToss(delta);
+    const progressBefore = this.pathProgress;
     this.pathProgress += this.currentSpeed * delta / 1000;
+    this.updateLeap(delta, progressBefore);
     if (this.pathProgress >= 1) {
       eventBus.emit(events.monsterReachedPathEnd, this);
       this.destroy();
@@ -374,7 +420,7 @@ export class Monster extends Phaser.GameObjects.Container {
       this.monster.y = -this.altitude - this.lift + 1.5 * Math.sin(this.flightTime / 180);
     }
     const currentPosition = new Vector2(this.x, this.y);
-    const nextPosition = this.path.getPoint(this.pathProgress).add(this.laneOffset as Vector2);
+    const nextPosition = this.predictPosition(0);
     this.setPosition(nextPosition.x, nextPosition.y);
     this.velocity = nextPosition.subtract(currentPosition).scale(1 / delta * 1000);
     if (this.velocity.lengthSq() > 0) {
@@ -429,11 +475,16 @@ export class Monster extends Phaser.GameObjects.Container {
 
   /** Where this monster will be on the path after the given number of seconds. */
   public predictPosition(seconds: number): Vector2 {
-    return this.path.getPoint(Math.min(1, this.pathProgress + this.currentSpeed * seconds)).add(this.laneOffset as Vector2);
+    return this.predictPathPoint(seconds).add(this.laneOffset as Vector2);
   }
 
-  /** The middle of the path where this monster will be after the given number of seconds. */
+  /** The middle of the path where this monster will be after the given number of seconds. In a leap, it can be off the path. */
   public predictPathPoint(seconds: number): Vector2 {
+    if (this.shortcut && this.leap) {
+      const { from, to } = this.shortcut;
+      const time = Math.min(1, 1 - (this.leap.remaining - 1000 * seconds) / this.leap.millis);
+      return new Vector2(from.x, from.y).lerp(to as Vector2, time);
+    }
     return this.path.getPoint(Math.min(1, this.pathProgress + this.currentSpeed * seconds));
   }
 

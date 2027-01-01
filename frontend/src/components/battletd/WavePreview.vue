@@ -174,5 +174,8 @@ export default defineComponent({
   &.swift {
     color: #ffe14a;
   }
+  &.leaping {
+    color: #ffa04a;
+  }
 }
 </style>

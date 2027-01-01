@@ -24,6 +24,7 @@ import { WavePhase } from "@/phaser/battletd/model/GameState";
 import { SpriteInfo, TILE_SIZE, tileKey } from "@/phaser/battletd/model/Common";
 import { enemyTrait } from "@/phaser/battletd/model/DailyRules";
 import { generateMap } from "@/phaser/battletd/model/MapGenerator";
+import { findShortcuts, Shortcut } from "@/phaser/battletd/model/Shortcuts";
 import { BattleTDGame } from "@/phaser/battletd/BattleTD";
 import { isSupport, towerDefinitions, towerSpriteInfo } from "@/phaser/battletd/model/Towers";
 import { surgeOf, towerContext, towerStats } from "@/phaser/battletd/model/Upgrades";
@@ -35,12 +36,12 @@ import { PlacedTower } from "@/phaser/battletd/gameobjects/PlacedTower";
 import { SupportTower } from "@/phaser/battletd/gameobjects/SupportTower";
 import { createClassicMap, createGeneratedMap, GameMap } from "@/phaser/battletd/scenes/GameMap";
 import {
-    bossDeath, coinPop, createEffectTextures, Depth, fireSpread, flyToBench, frostPulse, gift, groundFire, legendaryArrival, rallyPulse, shatter, soldBurst,
+    bossDeath, coinPop, createEffectTextures, Depth, fireSpread, flyToBench, frostPulse, gift, groundFire, legendaryArrival, rallyPulse, shatter, shortcutMarks, soldBurst,
     spellBlast, surgeWave
 } from "@/phaser/battletd/gameobjects/effects";
 import { enemyImages } from "@/phaser/battletd/model/EnemyImages";
 import { RelicId, SHATTER_DAMAGE } from "@/phaser/battletd/model/Relics";
-import { abilityStrength, enemyDefinitions, EnemyRank, EnemyType, getEnemySheet, isLeader } from "@/phaser/battletd/model/Enemies";
+import { abilityStrength, enemyDefinitions, EnemyRank, EnemyTrait, EnemyType, getEnemySheet, isLeader } from "@/phaser/battletd/model/Enemies";
 import {BattleTDGameSimulator} from "@/phaser/battletd/model/GameSimulator";
 
 // how far monsters can stray from the center of the path, which is three tiles wide
@@ -68,6 +69,9 @@ export default class GameScene extends Phaser.Scene {
     private map!: GameMap;
     private mapImage!: Phaser.GameObjects.RenderTexture;
     private spawnTimer: number = 0;
+    private shortcuts!: Shortcut[];
+    /** Shows the shortcuts while there are enemies that take them. */
+    private shortcutMarks!: Phaser.GameObjects.Graphics;
     private stepMillis: number = 0;
     private lastGold: number = 0;
     private untilSurge: number = 0;
@@ -289,6 +293,7 @@ export default class GameScene extends Phaser.Scene {
         this.spawnMonsters(delta);
         this.updateSurge(delta);
         this.updateBosses();
+        this.updateShortcutMarks();
     }
 
     /** Shows where the other copies are of the tower that is selected on the bench. */
@@ -310,15 +315,28 @@ export default class GameScene extends Phaser.Scene {
         this.lastGold = gold;
     }
 
+    private traitOf(enemyType: EnemyType): EnemyTrait | undefined {
+        return enemyTrait(enemyType, this.gameSimulator.gameState.rules.modifiers);
+    }
+
+    /** Players see where enemies are going to leap before the wave starts, in time to build there. */
+    private updateShortcutMarks() {
+        const { nextWave, spawnQueue } = this.gameSimulator.gameState.waveState;
+        const leaps = (enemyType: EnemyType) => this.traitOf(enemyType) == EnemyTrait.Leaping;
+        this.shortcutMarks.setVisible(nextWave.some(leaps) || spawnQueue.some(leaps)
+            || (this.monsters.getChildren() as Monster[]).some(({ enemyType }) => leaps(enemyType)));
+    }
+
     private spawnMonster(enemyType: EnemyType, pathProgress?: number) {
         const { rank } = enemyDefinitions[enemyType];
         const isBoss = rank == EnemyRank.Boss;
         const laneWidth = isLeader(rank) ? 0 : LANE_WIDTH;
         const { bossHpMultiplier, raidLeaderHpMultiplier, enemyHpMultiplier } = this.gameSimulator;
         const { x, y } = this.monsterPath.getStartPoint();
+        const trait = this.traitOf(enemyType);
         const monster = new Monster(this, this.monsterPath, x, y, {
             enemyType,
-            trait: enemyTrait(enemyType, this.gameSimulator.gameState.rules.modifiers),
+            trait,
             hpMultiplier: isBoss ? bossHpMultiplier : rank == EnemyRank.RaidLeader ? raidLeaderHpMultiplier : enemyHpMultiplier,
             armor: this.gameSimulator.armor,
             shieldHits: this.gameSimulator.shieldHits,
@@ -327,6 +345,7 @@ export default class GameScene extends Phaser.Scene {
                 y: Phaser.Math.Between(-laneWidth, laneWidth),
             },
             pathProgress,
+            shortcut: trait == EnemyTrait.Leaping ? Phaser.Utils.Array.GetRandom(this.shortcuts) : undefined,
         });
         const depth = isBoss ? Depth.Boss : rank == EnemyRank.RaidLeader ? Depth.RaidLeader : Depth.Monster;
         this.monsters.add(monster.setDepth(depth + (monster.flying ? 0.5 : 0)));
@@ -445,6 +464,9 @@ export default class GameScene extends Phaser.Scene {
         const [start, ...corners] = this.map.path;
         this.monsterPath = new Phaser.Curves.Path(start.x, start.y);
         corners.forEach(({ x, y }) => this.monsterPath.lineTo(x!, y!));
+
+        this.shortcuts = findShortcuts(this.map.path as Phaser.Math.Vector2[]);
+        this.shortcutMarks = shortcutMarks(this, this.shortcuts);
 
         this.pathPoints = this.monsterPath.getSpacedPoints(Math.round(this.monsterPath.getLength() / PATH_POINT_SPACING));
 
