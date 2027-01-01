@@ -4,8 +4,13 @@ import { Score } from "@/phaser/battletd/model/Score";
 import { GameRules } from "@/phaser/battletd/model/GameRules";
 import { EnemyType } from "@/phaser/battletd/model/Enemies";
 
-/** Bump this when a change to the game makes older saves impossible to continue, like removing a tower or moving the path. */
-const SAVE_VERSION = "1.0";
+/** Bump these when a change to the game makes older saves impossible to continue, like removing a tower or moving the path. */
+const CLASSIC_SAVE_VERSION = "1.0";
+const DAILY_SAVE_VERSION = "1.1";
+
+function saveVersion(isDaily: boolean): string {
+    return isDaily ? DAILY_SAVE_VERSION : CLASSIC_SAVE_VERSION;
+}
 
 export class BattleTDGameState implements GameState {
 
@@ -21,7 +26,7 @@ export class BattleTDGameState implements GameState {
     waveState: WaveState;
 
     constructor(rules: GameRules, started: boolean = false) {
-        this.version = SAVE_VERSION;
+        this.version = saveVersion(rules.daily != undefined);
         this.seed = Date.now();
         this.waveSeed = rules.daily?.seed ?? this.seed + 1;
         this.rules = rules;
@@ -83,8 +88,8 @@ export class BattleTDGameState implements GameState {
         });
     }
 
-    public static canLoad(save: string): boolean {
-        return JSON.parse(save).version == SAVE_VERSION;
+    public static canLoad(save: string, isDaily: boolean): boolean {
+        return JSON.parse(save).version == saveVersion(isDaily);
     }
 
     public static fromSave(save: string, rules: GameRules): BattleTDGameState {

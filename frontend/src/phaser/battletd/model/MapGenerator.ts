@@ -2,9 +2,9 @@ import { TILE_SIZE, tileKey } from "@/phaser/battletd/model/Common";
 import { Random } from "@/phaser/battletd/model/Random";
 import { Terrain, ThemeId, themeDefinitions } from "@/phaser/battletd/model/Themes";
 
-/** Portrait, so that it fills the screen of a phone. */
-export const MAP_COLUMNS = 22;
-export const MAP_ROWS = 30;
+/** Portrait, so that it fills the screen of a phone. Fewer tiles make each of them bigger, and easier to tap. */
+export const MAP_COLUMNS = 18;
+export const MAP_ROWS = 25;
 
 /** In pixels. The handmade map has a path of 1144. */
 export const MIN_PATH_LENGTH = 1040;

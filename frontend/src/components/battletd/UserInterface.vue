@@ -1,5 +1,5 @@
 <template>
-  <div class="battletd-ui" :class="{ portrait: gameState.rules.daily }">
+  <div class="battletd-ui" :class="{ portrait: gameState.rules.daily }" :style="{ '--map-ratio': mapAspectRatio }">
     <div class="top-bar">
       <GameButton variant="primary" :disabled="!gameState.started" @click="showShop = !showShop">Shop</GameButton>
       <div class="stat" role="img" :aria-label="`${gameState.playerState.gold} gold, and ${interest} more at the end of the round`">
@@ -342,8 +342,8 @@ export default defineComponent({
   // small enough to have the map, the bar above it and the bench below it on the screen together
   &.portrait {
     --chrome: 150px;
-    width: max(340px, min(480px, (100vh - var(--chrome)) * 22 / 30));
-    width: max(340px, min(480px, (100dvh - var(--chrome)) * 22 / 30));
+    width: max(340px, min(480px, (100vh - var(--chrome)) * var(--map-ratio)));
+    width: max(340px, min(480px, (100dvh - var(--chrome)) * var(--map-ratio)));
   }
 
   button {
