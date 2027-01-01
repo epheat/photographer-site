@@ -75,7 +75,9 @@ export class Chairlift {
 
     new Model().tube([0, 0, 0], [0, -1.7, 0.35], 0.04, 0.04, STEEL, "plain", 4).box([0, -HANGER - 0.02, 0], [1.25, 0.08, 0.5], 0x9a4a35, "planks")
       .box([0, -HANGER + 0.3, 0.28], [1.25, 0.5, 0.07], 0x9a4a35, "planks").box([0, -1.7, 0.33], [1.25, 0.05, 0.05], STEEL)
-      .box([-0.62, -2.1, 0.33], [0.05, 0.85, 0.05], STEEL).box([0.62, -2.1, 0.33], [0.05, 0.85, 0.05], STEEL).create(world, "chair");
+      .box([-0.62, -2.1, 0.33], [0.05, 0.85, 0.05], STEEL).box([0.62, -2.1, 0.33], [0.05, 0.85, 0.05], STEEL)
+      // the hook on its side is for a bike
+      .box([0.82, -1.7, 0.33], [0.42, 0.05, 0.05], STEEL).box([0.95, -1.7, 0.05], [0.05, 0.05, 0.56], STEEL).box([0.95, -1.64, -0.22], [0.05, 0.12, 0.05], STEEL).create(world, "chair");
     for (let i = 0; i < Math.floor(this.loop / SPACING); i++) {
       this.chairs.push(addModel(world, "chair").setDoubleSided());
     }
@@ -152,9 +154,9 @@ export class Chairlift {
     return Math.abs(d - (this.length - 1.2)) < 1 ? "top" : Math.abs(d - (2 * this.length + this.turn - 1.2)) < 1 ? "bottom" : undefined;
   }
 
-  seat(chair: number): { x: number, y: number, z: number } {
-    const { x, y, z } = this.place(this.distanceOf(chair));
-    return { x, y: y - HANGER, z };
+  seat(chair: number): { x: number, y: number, z: number, rotation: number } {
+    const { x, y, z, rotation } = this.place(this.distanceOf(chair));
+    return { x, y: y - HANGER, z, rotation };
   }
 
   /** Where people walk to when they get off. */

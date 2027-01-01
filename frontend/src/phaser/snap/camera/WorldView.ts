@@ -30,18 +30,28 @@ interface World3DInternals {
 export const DEPTH_SCALE = 0.5;
 
 const FRAGMENT_END = "gl_FragColor = color;\n}";
+const FOG = "uFogRange.x) * uFogRange.y, 0.0, 1.0);\n    color.rgb = mix(";
+const HARD_SHADOW = /float lit = mix\([\s\S]*?blend\.y\s*\);/;
+/** Averages 16 places of the shadow map, instead of 4. Its edges stay calm then, while the sun moves. */
+const SOFT_SHADOW = `float lit = 0.0;
+        for (int sy = -1; sy <= 2; sy++) {
+            for (int sx = -1; sx <= 2; sx++) {
+                vec2 weight = clamp(2.0 - abs(vec2(float(sx), float(sy)) - blend), 0.0, 1.0);
+                lit += weight.x * weight.y * shadowTap(texel + vec2(float(sx), float(sy)) * size, depth);
+            }
+        }
+        lit /= 9.0;`;
 
 /**
- * Draws the 3D world, with two things that Phaser's World3D doesn't do by itself, which simulating a camera needs:
+ * Draws the 3D world, with some things that Phaser's World3D doesn't do by itself:
  * - It keeps the distance of every pixel, in the alpha channel. So nothing in the world can be half transparent.
  * - It can look through any point of the lens, instead of through a single point in the middle of it.
+ * - Its shadows have softer edges, and fog doesn't hide what isn't lit, such as a lamp.
  */
 export class WorldView {
   readonly world: Phaser.GameObjects.World3D;
   /** Off centre by this much, in metres. */
   private lens = { x: 0, y: 0, focus: 0 };
-  /** Off by a part of a pixel, for smooth edges. */
-  private shift = { x: 0, y: 0 };
   private readonly internals: World3DInternals;
   private keepShadows = false;
 
@@ -49,27 +59,33 @@ export class WorldView {
     // it isn't shown as it is, only through the shader of the viewfinder
     this.world = scene.add.world3D(WIDTH / 2, HEIGHT / 2, WIDTH, HEIGHT).setVisible(false);
     this.internals = this.world as unknown as World3DInternals;
-    this.keepDistances();
+    this.patchShader();
     this.reuseShadows();
     this.offsetLens();
     this.world.camera.near = 0.1;
     this.world.camera.far = 520;
     this.world.setShadows(70, 1024, 0.85);
     this.world.setCulling(55);
+    // each number of lights in view has its own shader. Making one later on would be a hitch
+    for (let lights = 0; lights <= this.world.maxLights; lights++) {
+      this.internals.getProgram(lights);
+    }
   }
 
-  private keepDistances() {
+  private patchShader() {
     const { internals } = this;
     const getProgram = internals.getProgram;
     internals.getProgram = function (lights, spot) {
       const { renderer } = this;
       const createProgram = renderer.createProgram;
       renderer.createProgram = (vertex, fragment) => {
-        if (!fragment.endsWith(FRAGMENT_END)) {
-          throw new Error("The shader of World3D has changed, so the distances can't be added to it");
+        if (!fragment.endsWith(FRAGMENT_END) || !fragment.includes(FOG) || !HARD_SHADOW.test(fragment)) {
+          throw new Error("The shader of World3D has changed, so it can't be patched like this anymore");
         }
         // gl_FragCoord.w is 1 / the distance along the view
-        const patched = fragment.slice(0, -FRAGMENT_END.length) + `gl_FragColor = vec4(color.rgb, min(1.0, ${DEPTH_SCALE} * gl_FragCoord.w));\n}`;
+        const patched = fragment.slice(0, -FRAGMENT_END.length).replace(HARD_SHADOW, SOFT_SHADOW)
+          // what gives light by itself is seen through any fog
+          .replace(FOG, FOG.replace("1.0);", "1.0) * (1.0 - outFlags.x);")) + `gl_FragColor = vec4(color.rgb, min(1.0, ${DEPTH_SCALE} * gl_FragCoord.w));\n}`;
         return createProgram.call(renderer, vertex, patched);
       };
       try {
@@ -99,7 +115,7 @@ export class WorldView {
     const { camera } = this.world;
     const update = camera.update;
     camera.update = () => {
-      const { lens, shift } = this;
+      const { lens } = this;
       const { x, y, z } = camera;
       if (lens.x || lens.y) {
         camera.x += camera.right.x * lens.x + camera.up.x * lens.y;
@@ -109,8 +125,8 @@ export class WorldView {
       update.call(camera);
       const projection = camera.projectionMatrix.val;
       // skews the view, so that whatever is at the focused distance stays in the same place in the picture
-      projection[8] = -projection[0] * lens.x * lens.focus - shift.x * 2 / WIDTH;
-      projection[9] = -projection[5] * lens.y * lens.focus - shift.y * 2 / HEIGHT;
+      projection[8] = -projection[0] * lens.x * lens.focus;
+      projection[9] = -projection[5] * lens.y * lens.focus;
       camera.matrix.multiplyMatrices(camera.projectionMatrix, camera.viewMatrix);
       camera.setPosition(x, y, z);
       return camera;
@@ -128,20 +144,17 @@ export class WorldView {
 
   render() {
     this.lens = { x: 0, y: 0, focus: 0 };
-    this.shift = { x: 0, y: 0 };
     this.keepShadows = false;
     this.draw();
   }
 
   /** Draws the world as seen through one point of the lens. The camera must have been drawn with this rotation before. */
-  renderThrough(lens: { x: number, y: number, focus: number }, shift: { x: number, y: number }, first: boolean) {
+  renderThrough(lens: { x: number, y: number, focus: number }, first: boolean) {
     this.world.camera.update();
     this.lens = lens;
-    this.shift = shift;
     this.keepShadows = !first;
     this.draw();
     this.lens = { x: 0, y: 0, focus: 0 };
-    this.shift = { x: 0, y: 0 };
   }
 
   private draw() {

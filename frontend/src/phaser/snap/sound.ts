@@ -4,6 +4,7 @@ export class Sound {
   private noise!: AudioBuffer;
   private water!: GainNode;
   private wind!: GainNode;
+  private engines!: GainNode;
 
   /** Browsers only allow sound after a click. */
   start() {
@@ -21,6 +22,7 @@ export class Sound {
       this.context = context;
       this.water = this.loop("bandpass", 900, 0.5);
       this.wind = this.loop("lowpass", 260, 0.7);
+      this.engines = this.loop("lowpass", 105, 1.2);
     } catch {
       // the game is fine without sound
     }
@@ -60,11 +62,12 @@ export class Sound {
     source.start(at, Math.random() * 2, seconds);
   }
 
-  surroundings(toWater: number, height: number) {
+  surroundings(toWater: number, height: number, engines: number) {
     if (this.context) {
       const now = this.context.currentTime;
       this.water.gain.setTargetAtTime(0.3 / (1 + Math.pow(toWater / 9, 2)), now, 0.3);
       this.wind.gain.setTargetAtTime(0.05 + Math.min(1, height / 60) * 0.12, now, 0.8);
+      this.engines.gain.setTargetAtTime(engines * 0.55, now, 0.5);
     }
   }
 
@@ -85,6 +88,15 @@ export class Sound {
 
   step(quiet: boolean) {
     this.burst(500 + Math.random() * 300, 0.09, quiet ? 0.04 : 0.12, 0, "lowpass");
+  }
+
+  land(speed: number) {
+    this.burst(220, 0.16, Math.min(0.5, speed * 0.06), 0, "lowpass");
+  }
+
+  /** The freewheel of the bike. */
+  tick() {
+    this.burst(4200, 0.012, 0.05);
   }
 
   creak(volume: number) {

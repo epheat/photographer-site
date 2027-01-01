@@ -10,6 +10,8 @@ export interface Subject {
   present: boolean,
   /** Needs an exposure of at least this many seconds to show up as something. */
   minimumExposure?: number,
+  /** What a caption says instead of the distance. */
+  farAway?: string,
 }
 
 /** What animals notice of the player. */

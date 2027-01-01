@@ -1,9 +1,9 @@
-import { TRAIL_COLOR } from "../world/wildlife";
+import { TRAIL_COLOR } from "../world/unseen";
 import { Simulation } from "../world/Simulation";
 import { FilmCamera } from "./FilmCamera";
 import { apertureDiameter, lensPoint } from "./optics";
 import { develop } from "./develop";
-import { FRAME, mixPose, Pose, WorldView } from "./WorldView";
+import { FRAME, Pose, WorldView } from "./WorldView";
 
 /** How often the world is drawn for a photo, at least. */
 const MIN_SAMPLES = 128;
@@ -22,6 +22,9 @@ const TRAIL_LIGHT = [34, 52, 60];
 export class Exposure {
   readonly seconds: number;
   elapsed = 0;
+  /** Where the camera was at the start, and where it is now. */
+  first: Pose | undefined;
+  last: Pose | undefined;
   private readonly light = new Float32Array(FRAME.width * FRAME.height * 3);
   private readonly pixels = new Uint8Array(FRAME.width * FRAME.height * 4);
   private readonly samples: number;
@@ -37,21 +40,27 @@ export class Exposure {
   }
 
   /**
-   * Exposes the film during a frame of the game, in which the camera moved from one pose to another. A fast shutter only needs
-   * a part of it. Moves the world along, and returns how many seconds of the frame were used.
+   * Exposes the film for a while, and moves the world along with it. `poseAt` has to say where the camera is at a moment within
+   * it, from 0 to 1, after the world has moved to that moment. Returns how many of the seconds were used.
    */
-  advance(from: Pose, to: Pose, dt: number): number {
+  advance(dt: number, poseAt: (t: number) => Pose): number {
     const span = Math.min(dt, this.seconds - this.elapsed);
     const last = this.elapsed + span >= this.seconds - 1e-6;
     const count = last ? Math.max(1, this.samples - this.taken) : Math.max(1, Math.round(this.samples * span / this.seconds));
-    const { camera, view } = this;
+    const { camera, simulation, view } = this;
     const radius = apertureDiameter(camera.lens.focalLength, camera.fNumber) / 2;
     for (let i = 0; i < count; i++) {
-      this.simulation.step(span / count);
-      view.setPose(mixPose(from, to, dt ? (i + 0.5) / count * span / dt : 1));
+      simulation.step(span / count);
+      if (this.seconds > 0.4) {
+        // clouds and stars leave trails too
+        simulation.updateSky();
+      }
+      this.last = poseAt(dt ? (i + 0.5) / count * span / dt : 1);
+      this.first ??= this.last;
+      view.setPose(this.last);
+      simulation.plane.follow(this.last);
       const [x, y] = lensPoint(this.taken, camera.fNumber > camera.lens.widest);
-      const shift = { x: (this.taken * 0.618034) % 1 - 0.5, y: (this.taken * 0.754878) % 1 - 0.5 };
-      view.renderThrough({ x: x * radius, y: y * radius, focus: camera.focus }, shift, i == 0);
+      view.renderThrough({ x: x * radius, y: y * radius, focus: camera.focus }, i == 0);
       view.read(FRAME.x, FRAME.y, FRAME.width, FRAME.height, this.pixels);
       this.collect();
       this.taken++;

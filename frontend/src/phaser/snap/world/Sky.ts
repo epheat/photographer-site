@@ -1,5 +1,6 @@
 import Phaser from "phaser";
-import { clamp, fbm, mix, mixColor, random, smoothstep } from "./random";
+import { clamp, mix, mixColor, smoothstep } from "./random";
+import { skyShader } from "./skyShader";
 
 interface Light {
   hour: number,
@@ -40,107 +41,85 @@ function lightAt(hour: number): Light {
   };
 }
 
-const WIDTH = 512, HEIGHT = 256;
-const css = (color: number) => `#${color.toString(16).padStart(6, "0")}`;
+/** How wide the picture of the sky is. World3D needs a power of two for it. */
+const SIZE = 2048;
+const DUSK = 20.7, DAWN = 5.6;
+const channels = (color: number) => [(color >> 16) / 255, ((color >> 8) & 255) / 255, (color & 255) / 255];
 
 /** The sky, and all of the light that comes from it. */
 export class Sky {
   /** The exposure value that suits the light outside right now. */
   ev = 12;
-  private texture: Phaser.Textures.CanvasTexture;
-  private paintedAt = -1;
-  private stars: [number, number, number][];
+  /** The aurora is faint to the eye, and film catches a lot more of it. */
+  throughCamera = false;
+  /** Where a plane is, for the trail behind it. */
+  readonly trail = { from: [0, 0], direction: [1, 0], head: 0, speed: 1 };
+  private readonly picture: Phaser.GameObjects.Shader;
+  private seconds = 0;
+  private toSun = { x: 0, y: 1, z: 0 };
+  private night = false;
+  private light = lightAt(6);
+  private painted = "";
 
   constructor(scene: Phaser.Scene, private world: Phaser.GameObjects.World3D) {
     if (scene.textures.exists("snap-sky")) {
       scene.textures.remove("snap-sky");
     }
-    this.texture = scene.textures.createCanvas("snap-sky", WIDTH, HEIGHT)!;
-    const r = random(5);
-    this.stars = Array.from({ length: 420 }, () => [r() * WIDTH, Math.acos(r()) / Math.PI * HEIGHT, r()]);
-    this.update(6);
+    this.picture = scene.add.shader({
+      name: "SnapSky",
+      fragmentSource: skyShader,
+      setupUniforms: (setUniform: (name: string, value: unknown) => void) => {
+        const { light, toSun, trail } = this;
+        setUniform("uTime", this.seconds);
+        setUniform("uTop", channels(light.top));
+        setUniform("uHorizon", channels(light.horizon));
+        setUniform("uSunColor", channels(light.sun));
+        setUniform("uAmbient", channels(light.ambient));
+        setUniform("uToSun", [toSun.x, toSun.y, toSun.z]);
+        setUniform("uSunlight", light.sunlight);
+        setUniform("uMoon", this.night ? 1 : 0);
+        setUniform("uStars", 1 - smoothstep(2, 6, light.ev));
+        setUniform("uAurora", this.aurora * (this.throughCamera ? 1 : 0.28));
+        setUniform("uClear", smoothstep(22, 23.2, light.hour) * (1 - smoothstep(26.6, 27.4, light.hour)));
+        setUniform("uTrail", [...trail.from, ...trail.direction]);
+        setUniform("uTrailHead", [trail.head, trail.speed]);
+      },
+    }, 0, 0, SIZE, SIZE / 2);
+    this.picture.setRenderToTexture("snap-sky");
     world.setSky("snap-sky");
   }
 
-  update(hour: number) {
-    if (Math.abs(hour - this.paintedAt) < 0.05) {
-      return;
-    }
-    this.paintedAt = hour;
-    const light = lightAt(hour);
+  /** How strong the aurora is. It comes late, and not all at once. */
+  get aurora(): number {
+    const hour = this.light.hour;
+    return smoothstep(22.2, 23.4, hour) * (1 - smoothstep(26.6, 27.4, hour)) * (0.72 + 0.28 * Math.sin(this.seconds * 0.05));
+  }
+
+  /** `hour` can go past 24, as the night does. `seconds` is the same time, counted in seconds of the game. */
+  update(hour: number, seconds: number) {
+    const light = this.light = { ...lightAt(hour % 24), hour };
+    this.seconds = seconds;
     this.ev = light.ev;
 
     // the sun goes from east to west by way of the south, and the moon takes over at night
-    const night = hour < 5.6 || hour > 20.7;
-    const t = night ? ((hour + 24 - 20.7) % 24) / 8.9 : (hour - 5.6) / 15.1;
+    const time = hour % 24;
+    const night = this.night = time < DAWN || time > DUSK;
+    const t = night ? ((time + 24 - DUSK) % 24) / (24 - DUSK + DAWN) : (time - DAWN) / (DUSK - DAWN);
+    // both are weak when they change places, so that the shadows don't jump
+    light.sunlight *= smoothstep(0, 0.025, t) * (1 - smoothstep(0.975, 1, t));
     const azimuth = mix(0.05, 0.95, t) * Math.PI;
     const altitude = Math.max(0.09, Math.sin(clamp(t, 0, 1) * Math.PI) * (night ? 0.6 : 1));
-    const toSun = { x: Math.cos(azimuth) * Math.cos(altitude), y: Math.sin(altitude), z: Math.sin(azimuth) * Math.cos(altitude) };
-    this.world.setDirectionalLight(-toSun.x, -Math.max(0.22, toSun.y), -toSun.z, light.sun, light.sunlight);
+    this.toSun = { x: Math.cos(azimuth) * Math.cos(altitude), y: Math.sin(altitude), z: Math.sin(azimuth) * Math.cos(altitude) };
+    this.world.setDirectionalLight(-this.toSun.x, -Math.max(0.22, this.toSun.y), -this.toSun.z, light.sun, light.sunlight);
     this.world.setAmbientColor(light.ambient);
     this.world.setFog(light.horizon, 60, 400);
     this.world.setBackgroundColor(light.horizon, 0);
 
-    const c = this.texture.context;
-    const gradient = c.createLinearGradient(0, 0, 0, HEIGHT / 2);
-    gradient.addColorStop(0, css(light.top));
-    gradient.addColorStop(0.55, css(mixColor(light.top, light.horizon, 0.45)));
-    gradient.addColorStop(0.95, css(light.horizon));
-    c.fillStyle = gradient;
-    c.fillRect(0, 0, WIDTH, HEIGHT);
-
-    const starlight = 1 - smoothstep(2, 6, light.ev);
-    if (starlight > 0) {
-      for (const [x, y, size] of this.stars) {
-        c.fillStyle = `rgba(230, 236, 255, ${starlight * (0.35 + size * 0.65)})`;
-        c.fillRect(Math.floor(x), Math.floor(y), size > 0.93 ? 2 : 1, 1);
-      }
+    // the light has to change smoothly, but the picture only needs to be repainted a few times a second
+    const wanted = `${Math.floor(seconds * 15)}|${this.throughCamera}`;
+    if (this.painted != wanted) {
+      this.painted = wanted;
+      this.picture.renderImmediate();
     }
-
-    const sunX = (Math.atan2(toSun.x, -toSun.z) / (Math.PI * 2) + 0.5) * WIDTH;
-    const sunY = Math.acos(toSun.y) / Math.PI * HEIGHT;
-    const [red, green, blue] = [light.sun >> 16, (light.sun >> 8) & 255, light.sun & 255];
-    // the picture wraps around, so what goes off one side comes back in on the other
-    for (const x of [sunX - WIDTH, sunX, sunX + WIDTH]) {
-      const glow = c.createRadialGradient(x, sunY, 0, x, sunY, night ? 18 : 60);
-      glow.addColorStop(0, `rgba(${red}, ${green}, ${blue}, 0.75)`);
-      glow.addColorStop(1, `rgba(${red}, ${green}, ${blue}, 0)`);
-      c.fillStyle = glow;
-      c.fillRect(0, 0, WIDTH, HEIGHT);
-      c.fillStyle = night ? "#e8ecf8" : "#fffbe8";
-      c.beginPath();
-      c.arc(x, sunY, night ? 4 : 5, 0, Math.PI * 2);
-      c.fill();
-    }
-
-    // clouds are flat patches with hard edges
-    const cloud = mixColor(light.horizon, 0xffffff, 0.45 * light.sunlight);
-    c.fillStyle = css(cloud);
-    // they stay low, as the picture gets squeezed together towards its top
-    for (let y = 72; y < 120; y += 2) {
-      for (let x = 0; x < WIDTH; x += 2) {
-        const angle = x / WIDTH * Math.PI * 2;
-        // sampled around a circle, so that it has no seam
-        const density = fbm(Math.cos(angle) * 4 + hour * 0.12 + 20 + y * 0.08, Math.sin(angle) * 4 + 7 - y * 0.08, 4);
-        if (density > 0.2 && (density > 0.25 || (x + y) % 4 == 0)) {
-          c.fillRect(x, y, 2, 2);
-        }
-      }
-    }
-
-    // mountain ranges in the distance, the furthest the palest
-    for (const [i, range] of [{ height: 17, color: 0.72 }, { height: 9, color: 0.45 }].entries()) {
-      c.fillStyle = css(mixColor(mixColor(0x33425c, light.ambient, 0.4), light.horizon, range.color));
-      for (let x = 0; x < WIDTH; x++) {
-        const angle = x / WIDTH * Math.PI * 2;
-        const peak = Math.abs(fbm(Math.cos(angle) * 4 + i * 7, Math.sin(angle) * 4, 5)) * 1.9 + 0.35;
-        const top = HEIGHT / 2 - peak * range.height;
-        c.fillRect(x, top, 1, HEIGHT / 2 - top + 2);
-      }
-    }
-    // what's below the horizon only shows in reflections
-    c.fillStyle = css(mixColor(light.horizon, 0x31422f, 0.6));
-    c.fillRect(0, HEIGHT / 2 + 2, WIDTH, HEIGHT / 2);
-    this.texture.refresh();
   }
 }

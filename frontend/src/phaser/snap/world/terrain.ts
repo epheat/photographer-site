@@ -25,6 +25,18 @@ export const LIFT_BOTTOM = { x: 80, z: 12 };
 export const LIFT_TOP = { x: 84, z: -84 };
 export const LOOKOUT = { x: -96, z: 6 };
 
+export const CAVE = { x: -4, z: -50 };
+export const TOTEM = { x: 14, z: -17 };
+export const BOATHOUSE = { x: 64, z: 80 };
+export const HOMESTEAD = { x: 104, z: 82 };
+export const WEATHER_STATION = { x: 52, z: -104 };
+export const STONES = { x: 6, z: -108 };
+export const SEARCH_CAMP = { x: -84, z: 52 };
+/** Places without trees, with the radius of each. */
+export const CLEARINGS: [Point, number][] = [
+  [CAMP, 9], [LOOKOUT, 7], [CAVE, 8], [{ x: CAVE.x, z: CAVE.z + 9 }, 4], [TOTEM, 7], [BOATHOUSE, 6], [HOMESTEAD, 8], [WEATHER_STATION, 5], [STONES, 8], [SEARCH_CAMP, 7],
+];
+
 const UPPER_CREEK: Point[] = [{ x: -45, z: -86 }, { x: -41, z: -72 }, { x: -40, z: -57 }];
 const LOWER_CREEK: Point[] = [
   { x: -40, z: -53 }, { x: -40, z: -46 }, { x: -30, z: -32 }, { x: -36, z: -14 }, { x: -28, z: 4 },
@@ -40,6 +52,12 @@ export const TRAILS: Point[][] = [
   [LIFT_TOP, { x: 60, z: -92 }, { x: 24, z: -84 }, { x: -6, z: -94 }, { x: -24, z: -98 }],
   [{ x: 24, z: -84 }, { x: 14, z: -70 }, { x: -20, z: -66 }],
   [{ x: -40, z: 8 }, { x: -62, z: 14 }, LOOKOUT],
+  [{ x: -62, z: 14 }, { x: -70, z: 34 }, SEARCH_CAMP],
+  [{ x: -4, z: -8 }, { x: 5, z: -14 }, TOTEM],
+  // around through the east, and back along the lake. It's flat, for the bike
+  [LIFT_BOTTOM, { x: 93, z: 34 }, { x: 100, z: 60 }, { x: 95, z: 82 }, { x: 82, z: 92 }, { x: 69, z: 81 }, { x: 61, z: 62 }, { x: 53, z: 48 }, CAMP],
+  [{ x: 60, z: -92 }, WEATHER_STATION],
+  [{ x: 24, z: -84 }, { x: 16, z: -98 }, { x: 9, z: -103 }],
 ];
 
 export interface CreekPoint extends Point { level: number, halfWidth: number }
@@ -117,7 +135,8 @@ function build() {
   }
   const pads = [
     { ...CAMP, radius: 9 }, { ...LIFT_BOTTOM, radius: 7 }, { ...LIFT_TOP, radius: 7 }, { ...LOOKOUT, radius: 6 },
-  ].map(pad => ({ ...pad, level: Math.max(1.5, wildHeight(pad.x, pad.z)) }));
+    { ...CAVE, radius: 5, level: 16.7 }, { ...BOATHOUSE, radius: 5, level: 0.95 }, { ...TOTEM, radius: 4 }, { ...HOMESTEAD, radius: 6 }, { ...STONES, radius: 6 }, { ...SEARCH_CAMP, radius: 5 },
+  ].map(pad => ({ level: Math.max(1.5, wildHeight(pad.x, pad.z)), ...pad }));
   const allCreeks = [creeks.upper, creeks.lower, creeks.outflow];
 
   for (let row = 0; row < COUNT; row++) {

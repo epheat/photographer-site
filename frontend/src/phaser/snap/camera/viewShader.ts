@@ -1,4 +1,4 @@
-import { BAYER, SHADES } from "./develop";
+import { BAYER, BLURRED_SHADES, SHADES } from "./develop";
 import { DEPTH_SCALE, FRAME, HEIGHT, WIDTH } from "./WorldView";
 
 /**
@@ -85,6 +85,8 @@ float bayer(vec2 pixel) {
 void main() {
   vec2 pixel = floor(outTexCoord * SIZE) + 0.5;
   vec3 color;
+  float size = 1.0;
+  float shades = ${(SHADES - 1).toFixed(1)};
   float fromCenter = distance(pixel, CENTER);
   if (uCamera < 0.5) {
     color = toLight(look(pixel).rgb);
@@ -100,6 +102,13 @@ void main() {
     float off = clamp(misalignment(pixel) * 0.6, -9.0, 9.0);
     color = toLight(look(pixel + cell * off).rgb) * (1.0 - 0.1 * step(0.0, cell.x * cell.y));
   } else {
+    // photos have larger pixels where they're blurred, so the viewfinder has too
+    vec2 middle = (floor(pixel * 0.5) + 0.5) * 2.0;
+    if (abs(defocus(look(middle))) > 1.6) {
+      pixel = middle;
+      size = 2.0;
+      shades = ${(BLURRED_SHADES - 1).toFixed(1)};
+    }
     color = throughLens(pixel) * 0.97;
   }
   if (uCamera > 0.5) {
@@ -107,8 +116,7 @@ void main() {
     color *= ring < 0.55 ? 0.5 : 1.0;
   }
   color = pow(min(color, vec3(1.0)), vec3(1.0 / 2.2));
-  float shades = ${(SHADES - 1).toFixed(1)};
-  color = floor(clamp(color + (bayer(vec2(pixel.x, SIZE.y - pixel.y)) - 0.5) * 0.9 / shades, 0.0, 1.0) * shades + 0.5) / shades;
+  color = floor(clamp(color + (bayer(floor(vec2(pixel.x, SIZE.y - pixel.y) / size)) - 0.5) * 0.9 / shades, 0.0, 1.0) * shades + 0.5) / shades;
   gl_FragColor = vec4(color, 1.0);
 }
 `;
