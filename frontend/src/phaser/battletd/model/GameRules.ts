@@ -1,5 +1,6 @@
 import { combineRules, DailyRuleId, dailyRules, defaultModifiers, Modifiers } from "@/phaser/battletd/model/DailyRules";
 import { bossesForWave, classicRoster, EnemyType, Roster } from "@/phaser/battletd/model/Enemies";
+import { MapSize, mapSizeForDay } from "@/phaser/battletd/model/MapGenerator";
 import { Random } from "@/phaser/battletd/model/Random";
 import { ThemeId, themeDefinitions } from "@/phaser/battletd/model/Themes";
 import { SynergyId } from "@/phaser/battletd/model/Towers";
@@ -21,6 +22,7 @@ export interface DailyChallenge {
     readonly rules: DailyRuleId[],
     /** Everyone who plays on this day gets the same map and the same waves. */
     readonly seed: number,
+    readonly mapSize: MapSize,
 }
 
 /** The handmade map, with the synergies that it was made for. */
@@ -68,7 +70,7 @@ export function dailyChallengeRules(day: string): GameRules {
     const rules = pickRules(random, day);
     const synergies = random.shuffle(Object.values(SynergyId)).slice(0, SYNERGIES_PER_DAY).sort();
     return {
-        daily: { day, theme, rules, seed: random.nextInt(2 ** 31) },
+        daily: { day, theme, rules, seed: random.nextInt(2 ** 31), mapSize: mapSizeForDay(day) },
         synergies,
         modifiers: combineRules(rules),
         roster: themeDefinitions[theme].roster,

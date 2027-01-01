@@ -1,7 +1,7 @@
 import { availableCards, RarityType, towerSynergies } from '@/phaser/battletd/model/Cards';
 import { DailyRuleId, dailyRules } from '@/phaser/battletd/model/DailyRules';
 import { classicRules, dailyChallengeRules, dayNumber, GameRules } from '@/phaser/battletd/model/GameRules';
-import { countCrossings, generateMap, MAP_SIZE_SINCE, mapSizeForDay, MAX_PATH_LENGTH, MIN_BUILDABLE, MIN_PATH_LENGTH, pathLength } from '@/phaser/battletd/model/MapGenerator';
+import { countCrossings, generateMap, MAP_SIZE_SINCE, MAX_PATH_LENGTH, MIN_BUILDABLE, MIN_PATH_LENGTH, pathLength } from '@/phaser/battletd/model/MapGenerator';
 import { synergyDefinitions } from '@/phaser/battletd/model/Synergies';
 import { ThemeId } from '@/phaser/battletd/model/Themes';
 import { SynergyId, TowerId } from '@/phaser/battletd/model/Towers';
@@ -20,13 +20,13 @@ describe('dayNumber', () => {
 
 describe('daily maps', () => {
   const maps = days.map(day => {
-    const { theme, seed } = dailyChallengeRules(day).daily!;
-    return generateMap(theme, seed, mapSizeForDay(day));
+    const { theme, seed, mapSize } = dailyChallengeRules(day).daily!;
+    return generateMap(theme, seed, mapSize);
   });
 
   test('are the same for everyone', () => {
-    const { theme, seed } = dailyChallengeRules(days[0]).daily!;
-    expect(generateMap(theme, seed, mapSizeForDay(days[0]))).toEqual(maps[0]);
+    const { theme, seed, mapSize } = dailyChallengeRules(days[0]).daily!;
+    expect(generateMap(theme, seed, mapSize)).toEqual(maps[0]);
   });
 
   test('only changed their size from a certain day on, so that older scores and saves keep their map', () => {

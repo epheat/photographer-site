@@ -58,7 +58,7 @@ const CASTLE = [
 const TERRAIN_SHEET_COLUMNS = 32;
 
 /** The same seed always makes the same map. */
-export function generateMap(theme: ThemeId, seed: number, size: MapSize): GeneratedMap {
+export function generateMap(theme: ThemeId, seed: number, size: MapSize = MAP_SIZE): GeneratedMap {
     const random = new Random(seed);
     for (;;) {
         const map = tryGenerate(theme, random, size);
